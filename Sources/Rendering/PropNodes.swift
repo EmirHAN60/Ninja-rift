@@ -38,14 +38,15 @@ final class TargetNode: SKNode {
     }
 }
 
-/// The Oni. It grows out of the tear while it steps forward, and a cut makes its two halves slide apart.
+/// A guard or the Oni. It grows out of the tear while it steps forward, and a cut makes its two halves slide apart.
 final class EnemyNode: SKNode {
-    private let halves = PaperArt.enemyHalves()
+    private let halves: [SKSpriteNode]
     private let shade = PaperArt.groundShadow()
     private let figure = SKNode()
     private var cutAge: CGFloat = 0
 
-    init(at spot: LevelLayout.Spot) {
+    init(at spot: LevelLayout.EnemySpot) {
+        halves = PaperArt.enemyHalves(isElite: spot.isElite)
         super.init()
         position = CGPoint(x: spot.x, y: spot.y)
         shade.zPosition = -0.5
@@ -63,13 +64,13 @@ final class EnemyNode: SKNode {
         isHidden = true
     }
 
-    func update(_ player: PlayerController, elapsed: CGFloat) {
-        let state = player.enemy
+    func update(_ enemy: Enemy, times: GameConfig.Entrance, elapsed: CGFloat) {
+        let state = enemy.phase
         isHidden = state.rawValue < EnemyState.step.rawValue || (state == .cut && cutAge >= 0.7)
         guard !isHidden else { return }
         if state == .cut { cutAge += elapsed }
-        let facing = CGFloat(player.enemyFacing)
-        let share = state == .step ? min(1, CGFloat(player.enemyTime / player.config.entrance.step)) : 1
+        let facing = CGFloat(enemy.facing)
+        let share = state == .step ? min(1, CGFloat(enemy.time / times.step)) : 1
         // Phase 4: out of the dark and forwards. The shadow is full when the step is complete.
         let size = 0.72 + 0.28 * share
         figure.xScale = -facing * size
@@ -104,7 +105,7 @@ final class TearNode: SKNode {
     private var age: CGFloat = 0
     private var closing: CGFloat = 0
 
-    init(at spot: LevelLayout.Spot) {
+    init(at spot: LevelLayout.EnemySpot) {
         super.init()
         position = CGPoint(x: spot.x, y: spot.y)
         addChild(glow)
@@ -137,9 +138,9 @@ final class TearNode: SKNode {
         isHidden = true
     }
 
-    func update(_ player: PlayerController, elapsed: CGFloat) {
-        let state = player.enemy, times = player.config.entrance
-        guard state != .hidden else { return }
+    func update(_ enemy: Enemy, times: GameConfig.Entrance, elapsed: CGFloat) {
+        let state = enemy.phase
+        guard state != .hidden, closing < 1 else { return }
         age += elapsed
         if state == .standing || state == .cut { closing += elapsed / Self.closeTime }
         isHidden = closing >= 1
@@ -148,7 +149,7 @@ final class TearNode: SKNode {
         /// How far a phase is, from 0 to 1.
         func share(_ phase: EnemyState, _ time: Double) -> CGFloat {
             if state.rawValue > phase.rawValue { return 1 }
-            return state == phase ? min(1, CGFloat(player.enemyTime / time)) : 0
+            return state == phase ? min(1, CGFloat(enemy.time / time)) : 0
         }
         let blade = share(.blade, times.blade), slit = share(.slit, times.slit), curl = share(.curl, times.curl)
         let open = 1 - closing
@@ -161,7 +162,7 @@ final class TearNode: SKNode {
         glow.alpha = (0.14 + 0.14 * (0.5 + 0.5 * sin(age * 14))) * open
         eyes.isHidden = state != .curl || curl < 0.5
         showCurls(edges, amount: curl, open: open)
-        showTip(state, blade: blade, tipY: Self.top - height + 4, side: CGFloat(-player.enemyFacing))
+        showTip(state, blade: blade, tipY: Self.top - height + 4, side: CGFloat(-enemy.facing))
     }
 
     private func edgeLines(half: CGFloat, height: CGFloat) -> (left: [CGPoint], right: [CGPoint]) {
@@ -210,5 +211,60 @@ final class TearNode: SKNode {
             pt(-3, tipY + 5), pt(-side * out * 0.7, tipY + 1.5), pt(-side * out, tipY - 6),
             pt(-side * out * 0.6, tipY - 3.5), pt(2, tipY - 2)
         ])
+    }
+}
+
+/// A checkpoint. It glows once the ninja has passed it.
+final class LanternNode: SKNode {
+    private let dark = PaperArt.lantern(isLit: false)
+    private let lit = PaperArt.lantern(isLit: true)
+
+    init(at spot: LevelLayout.Spot) {
+        super.init()
+        position = CGPoint(x: spot.x, y: spot.y)
+        addChild(dark)
+        addChild(lit)
+        setLit(false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Created in code") }
+
+    func setLit(_ isLit: Bool) {
+        dark.isHidden = isLit
+        lit.isHidden = !isLit
+    }
+}
+
+/// The ink between the ledges, with two slow waves and a light rim.
+final class InkNode: SKNode {
+    private static let depth: CGFloat = 260
+
+    private let width: CGFloat
+    private let area = SKShapeNode.area(Theme.ink)
+    private let rim = SKShapeNode.stroke(Theme.inkRim, width: 2)
+
+    init(_ ink: LevelLayout.Ink) {
+        width = CGFloat(ink.right - ink.left)
+        super.init()
+        position = CGPoint(x: ink.left, y: ink.surface)
+        rim.zPosition = 0.1
+        addChild(area)
+        addChild(rim)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Created in code") }
+
+    func update(clock: CGFloat) {
+        var wave = stride(from: 0, to: width, by: 10).map { pt($0, height(at: $0, clock)) }
+        wave.append(pt(width, height(at: width, clock)))
+        area.path = .closed(wave + [pt(width, -Self.depth), pt(0, -Self.depth)])
+        rim.path = .open(wave)
+    }
+
+    private func height(at x: CGFloat, _ clock: CGFloat) -> CGFloat {
+        let place = x + position.x
+        return -sin(place * 0.06 + clock * 2) * 2.5 - sin(place * 0.023 - clock * 1.3) * 2
     }
 }

@@ -16,6 +16,17 @@ enum EnemyState: Int {
     case hidden, blade, slit, curl, step, standing, cut
 }
 
+/// One enemy of the stage during a run.
+struct Enemy {
+    let x: Double
+    let y: Double
+    var phase = EnemyState.hidden
+    /// Time in the current phase.
+    var time = 0.0
+    /// The way it looks: towards the ninja when it steps out.
+    var facing = -1.0
+}
+
 /// One moment of input. `jump`, `attack` and `slam` are fresh presses, not held buttons.
 struct PlayerInput {
     /// -1 is full speed to the left, 1 to the right.
@@ -30,7 +41,7 @@ struct PlayerEvent {
     enum Kind: String {
         case jumped, landed, wallTouched, wallLeft, wallJumped, slamStarted, slamLanded
         case attacked, targetCut, bladeShown, slitOpened, paperCurled, enemyStepped, enemyReady
-        case enemyCut, stumbled, cleared
+        case enemyCut, stumbled, lanternLit, fell, returned, cleared
     }
 
     let kind: Kind

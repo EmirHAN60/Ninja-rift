@@ -41,13 +41,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Climb between the walls, beat the Oni and reach the red gate."
+            "value": "Cross the paper valley, beat the Oni and reach the red gate."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Duvarların arasından tırman, Oni’yi yen ve kırmızı kapıya ulaş."
+            "value": "Kâğıt vadiyi geç, Oni’yi yen ve kırmızı kapıya ulaş."
           }
         }
       }
@@ -58,13 +58,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuts %1$d of 2   ·   Wall jumps %2$d   ·   %3$@ s"
+            "value": "Cuts %1$d of %2$d   ·   Falls %3$d   ·   %4$@ s"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kesilen %1$d / 2   ·   Duvar zıplaması %2$d   ·   %3$@ sn"
+            "value": "Kesilen %1$d / %2$d   ·   Düşme %3$d   ·   %4$@ sn"
           }
         }
       }
@@ -99,6 +99,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kılıç düğmesi"
+          }
+        }
+      }
+    },
+    "sign.ink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump over the ink"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mürekkebin üstünden zıpla"
           }
         }
       }

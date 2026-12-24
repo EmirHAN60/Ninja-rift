@@ -15,11 +15,10 @@ final class PlayerController {
     private(set) var action = ActionState.none
     private(set) var attackTime = 0.0
     private(set) var targetCut = false
-    private(set) var enemy = EnemyState.hidden
-    /// Time in the current phase of the entrance.
-    private(set) var enemyTime = 0.0
-    /// The way the enemy looks: towards the ninja when it steps out.
-    private(set) var enemyFacing = -1.0
+    private(set) var enemies: [Enemy] = []
+    /// The last lantern that was passed, as an index. -1 means none yet.
+    private(set) var lantern = -1
+    private(set) var falls = 0
     private(set) var wallJumps = 0
     private(set) var time = 0.0
     private(set) var clearedTime = 0.0
@@ -39,13 +38,13 @@ final class PlayerController {
     private var canPeel = false
     private var steering = 0.0
 
-    init(config: GameConfig = .standard, level: LevelLayout = .test) {
+    init(config: GameConfig = .standard, level: LevelLayout = .firstStage) {
         self.config = config
         self.level = level
         restart()
     }
 
-    var cuts: Int { (targetCut ? 1 : 0) + (enemy == .cut ? 1 : 0) }
+    var cuts: Int { (targetCut ? 1 : 0) + enemies.filter { $0.phase == .cut }.count }
     var isGrounded: Bool { movement == .run || (movement == .cleared && vy == 0) }
     var canRestart: Bool { movement == .cleared && clearedTime >= config.finish.restartDelay }
 
@@ -59,7 +58,9 @@ final class PlayerController {
         action = .none
         attackTime = 0
         targetCut = false
-        enemy = .hidden
+        enemies = level.enemies.map { Enemy(x: $0.x, y: $0.y) }
+        lantern = -1
+        falls = 0
         wallJumps = 0
         time = 0
         clearedTime = 0
@@ -72,8 +73,6 @@ final class PlayerController {
         slideTime = 0
         hangTime = 0
         stumbleTime = 0
-        enemyTime = 0
-        enemyFacing = -1
         contactPause = 0
         bounceTime = 0
         peelTime = 0
@@ -113,10 +112,52 @@ final class PlayerController {
         tryJump()
         updateTargets(dt)
 
-        if x >= level.finish {
+        updateLanterns()
+        if touchesInk {
+            returnToLantern()
+            return
+        }
+        if x >= level.finish.x, y >= level.finish.y - 1 {
             movement = .cleared
             emit(.cleared)
         }
+    }
+
+    // MARK: Ink and lanterns
+
+    private func updateLanterns() {
+        let next = lantern + 1
+        guard next < level.lanterns.count else { return }
+        let spot = level.lanterns[next]
+        guard x >= spot.x, y >= spot.y - 1 else { return }
+        lantern = next
+        emit(.lanternLit, x: spot.x, y: spot.y)
+    }
+
+    private var touchesInk: Bool {
+        level.ink.contains { x > $0.left && x < $0.right && y < $0.surface - config.ink.depth }
+    }
+
+    /// Beaten enemies stay beaten and the clock goes on.
+    private func returnToLantern() {
+        emit(.fell)
+        let spot = lantern >= 0 ? level.lanterns[lantern] : level.start
+        falls += 1
+        x = spot.x
+        y = spot.y
+        vx = 0
+        vy = 0
+        facing = 1
+        movement = .run
+        action = .none
+        jumpBuffer = 0
+        attackBuffer = 0
+        groundCoyote = 0
+        wallCoyote = 0
+        wallSide = 0
+        slideTime = 0
+        stumbleTime = 0
+        emit(.returned)
     }
 
     // MARK: Action
@@ -295,90 +336,95 @@ final class PlayerController {
         return max(abs(vx), entrance.slowest) * (entrance.duration + entrance.reaction) + entrance.clearance
     }
 
-    /// How far the enemy's place lies in front of the ninja. Negative means behind.
-    private var enemyAhead: Double { (level.enemy.x - x) * facing }
-
-    private var isEnemyInRange: Bool {
-        enemyAhead >= config.entrance.clearance && enemyAhead <= triggerDistance
+    /// The enemy's place must lie in front of the ninja, not too close, not too far, and on the same floor.
+    private func isInRange(_ enemy: Enemy) -> Bool {
+        let ahead = (enemy.x - x) * facing
+        return ahead >= config.entrance.clearance && ahead <= triggerDistance
+            && y >= enemy.y - 1 && y <= enemy.y + config.entrance.above
     }
 
-    private func updateEntrance(_ dt: Double) {
+    private func updateEntrance(_ index: Int, _ dt: Double) {
         let entrance = config.entrance
-        enemyTime += dt
-        switch enemy {
+        enemies[index].time += dt
+        let enemy = enemies[index]
+        switch enemy.phase {
         case .hidden:
-            if y >= level.enemy.y - 1, isEnemyInRange {
-                enter(.blade, .bladeShown)
-            }
+            if isInRange(enemy) { enter(index, .blade, .bladeShown) }
         case .blade:
-            if enemyTime >= entrance.blade { enter(.slit, .slitOpened) }
+            if enemy.time >= entrance.blade { enter(index, .slit, .slitOpened) }
         case .slit:
-            if enemyTime >= entrance.slit { enter(.curl, .paperCurled) }
+            if enemy.time >= entrance.slit { enter(index, .curl, .paperCurled) }
         case .curl:
             // The enemy waits in the open tear while its place is behind the ninja, too close, or far away.
-            if enemyTime >= entrance.curl, isEnemyInRange {
-                enemyFacing = -facing
-                enter(.step, .enemyStepped)
+            if enemy.time >= entrance.curl, isInRange(enemy) {
+                enemies[index].facing = -facing
+                enter(index, .step, .enemyStepped)
             }
         case .step:
-            if enemyTime >= entrance.step { enter(.standing, .enemyReady) }
+            if enemy.time >= entrance.step { enter(index, .standing, .enemyReady) }
         case .standing, .cut:
             break
         }
     }
 
-    private func enter(_ phase: EnemyState, _ event: PlayerEvent.Kind) {
-        enemy = phase
-        enemyTime = 0
-        emit(event, at: level.enemy)
+    private func enter(_ index: Int, _ phase: EnemyState, _ event: PlayerEvent.Kind) {
+        enemies[index].phase = phase
+        enemies[index].time = 0
+        emit(event, x: enemies[index].x, y: enemies[index].y)
     }
 
     // MARK: Targets
 
     private func updateTargets(_ dt: Double) {
-        updateEntrance(dt)
-        let enemySize = (width: config.enemy.width, height: config.enemy.height)
         let isStriking = action == .attacking
             && attackTime >= config.attack.hitFrom && attackTime <= config.attack.hitUntil
-        if isStriking {
-            if !targetCut, bladeReaches(level.target, (config.target.width, config.target.height)) { cutTarget() }
-            if enemy == .standing, bladeReaches(level.enemy, enemySize) { cutEnemy() }
+        let target = config.target, size = config.enemy
+        if isStriking, !targetCut, bladeReaches(x: level.target.x, y: level.target.y, target.width, target.height) {
+            cutTarget()
         }
-        // Only a complete entrance makes the enemy dangerous.
-        if enemy == .standing, contactPause == 0,
-           abs(x - level.enemy.x) < (config.body.width + enemySize.width) / 2,
-           y < level.enemy.y + enemySize.height, y + config.body.height > level.enemy.y {
-            contactPause = config.enemy.contactPause
-            stumbleTime = config.enemy.stumble
-            emit(.stumbled)
+        for index in enemies.indices {
+            updateEntrance(index, dt)
+            let enemy = enemies[index]
+            // Only a complete entrance makes an enemy dangerous.
+            guard enemy.phase == .standing else { continue }
+            if isStriking, bladeReaches(x: enemy.x, y: enemy.y, size.width, size.height) {
+                cutEnemy(index)
+            } else if contactPause == 0,
+                      abs(x - enemy.x) < (config.body.width + size.width) / 2,
+                      y < enemy.y + size.height, y + config.body.height > enemy.y {
+                contactPause = size.contactPause
+                stumbleTime = size.stumble
+                emit(.stumbled)
+            }
         }
     }
 
-    private func bladeReaches(_ spot: LevelLayout.Spot, _ size: (width: Double, height: Double)) -> Bool {
-        let half = size.width / 2
+    private func bladeReaches(x spotX: Double, y spotY: Double, _ width: Double, _ height: Double) -> Bool {
+        let half = width / 2
         let back = x - facing * config.body.width / 2
         let tip = x + facing * config.attack.reach
-        return max(back, tip) > spot.x - half && min(back, tip) < spot.x + half
-            && y - config.attack.below < spot.y + size.height
-            && y + config.body.height + config.attack.above > spot.y
+        return max(back, tip) > spotX - half && min(back, tip) < spotX + half
+            && y - config.attack.below < spotY + height
+            && y + config.body.height + config.attack.above > spotY
     }
 
     private func slamTargets() {
-        func isInReach(_ spot: LevelLayout.Spot) -> Bool {
-            abs(spot.x - x) <= config.slam.reach && abs(spot.y - y) < 1
+        func isInReach(_ spotX: Double, _ spotY: Double) -> Bool {
+            abs(spotX - x) <= config.slam.reach && abs(spotY - y) < 1
         }
-        if !targetCut, isInReach(level.target) { cutTarget() }
-        if enemy == .standing, isInReach(level.enemy) { cutEnemy() }
+        if !targetCut, isInReach(level.target.x, level.target.y) { cutTarget() }
+        for index in enemies.indices where enemies[index].phase == .standing {
+            if isInReach(enemies[index].x, enemies[index].y) { cutEnemy(index) }
+        }
     }
 
     private func cutTarget() {
         targetCut = true
-        emit(.targetCut, at: level.target)
+        emit(.targetCut, x: level.target.x, y: level.target.y)
     }
 
-    private func cutEnemy() {
-        enemy = .cut
-        emit(.enemyCut, at: level.enemy)
+    private func cutEnemy(_ index: Int) {
+        enter(index, .cut, .enemyCut)
     }
 
     // MARK: Helpers
@@ -387,8 +433,8 @@ final class PlayerController {
         events.append(PlayerEvent(kind: kind, x: x, y: y, side: side))
     }
 
-    private func emit(_ kind: PlayerEvent.Kind, at spot: LevelLayout.Spot) {
-        events.append(PlayerEvent(kind: kind, x: spot.x, y: spot.y))
+    private func emit(_ kind: PlayerEvent.Kind, x: Double, y: Double) {
+        events.append(PlayerEvent(kind: kind, x: x, y: y))
     }
 
     private static func approach(_ value: Double, _ goal: Double, _ step: Double) -> Double {

@@ -11,12 +11,13 @@ enum L10n {
     static var signWallsHow: String { text("sign.walls.how") }
     static var signSlam: String { text("sign.slam") }
     static var signSlamHow: String { text("sign.slam.how") }
+    static var signInk: String { text("sign.ink") }
     static var done: String { text("done") }
     static var again: String { text("again") }
 
-    static func result(cuts: Int, wallJumps: Int, seconds: Double) -> String {
+    static func result(cuts: Int, all: Int, falls: Int, seconds: Double) -> String {
         let time = seconds.formatted(.number.precision(.fractionLength(1)))
-        return String(format: text("result"), cuts, wallJumps, time)
+        return String(format: text("result"), cuts, all, falls, time)
     }
 
     private static func text(_ key: String) -> String {

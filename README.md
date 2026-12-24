@@ -1,10 +1,10 @@
 # Ninja Rift
 
-A playable prototype (V2) of a side-on ninja game for iPhone (iOS 17+, landscape), written in Swift and SpriteKit. The world is a layered Japanese paper diorama, drawn entirely in code.
+The first full stage of a side-on ninja game for iPhone (iOS 17+, landscape), written in Swift and SpriteKit. The world is a layered Japanese paper diorama, drawn entirely in code.
 
-**Climb between the walls, beat the Oni and reach the red gate.** One small test scene: a straw target, two walls to climb, a raised platform, one Oni that tears through the paper, and the finish gate.
+**Cross the paper valley, beat the Oni and reach the red gate.** One stage with three wall climbs, nine ink gaps, narrow pillars, eight guards and the Oni. A clean run takes about 50 seconds.
 
-There are no shops, ads, cosmetics, extra stages, alternate routes or pursuers.
+There are no shops, ads, cosmetics, further stages, alternate routes or pursuers.
 
 ## Open and run it
 
@@ -36,17 +36,17 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | Path | What it holds |
 | --- | --- |
 | `Sources/Config/GameConfig.swift` | Every movement, wall, slam, attack, entrance, camera and touch value |
-| `Sources/Config/LevelLayout.swift` | Positions in the test scene |
+| `Sources/Config/LevelLayout.swift` | Positions in the stage |
 | `Sources/Core/PlayerStates.swift` | `MovementState`, `ActionState`, `EnemyState`, input and events |
 | `Sources/Core/PlayerController.swift` | The rules, with no drawing code |
 | `Sources/Input/InputRouter.swift` | Touches, keys and mouse become one input |
 | `Sources/App/TestLevelScene.swift` | The scene: game loop, camera, effects, start and restart |
 | `Sources/App/GameView.swift` | Passes iOS touches, keys and mouse to the router |
 | `Sources/App/DemoPilot.swift` | Debug builds only: plays to a chosen moment for screenshots |
-| `Sources/Rendering/` | Paper, ninja, Oni, tear and effects |
+| `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
 | `Tests/` | Rules, input, and 26 runs recorded from the browser version |
-| `Web/index.html` | The same prototype for the browser |
+| `Web/index.html` | The same stage for the browser |
 
 `GameConfig.swift` and `LevelLayout.swift` hold the same numbers as `CONFIG` and `LEVEL` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
 
@@ -58,10 +58,12 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 
 **Wall jumps.** Only a jump press makes one. It counts from 0.13 s before the wall is reached, while the ninja holds on (0.9 s of sliding), and until 0.12 s after letting go. For the first 0.55 s, steering only bends a wall jump, so holding A or D cannot break a climb. A new push away from the wall lets go of it.
 
-**Enemy entrance.** The enemy has one fixed place and moves through `hidden`, `blade`, `slit`, `curl`, `step`, `standing` and `cut`, never backwards, so it can appear only once per run.
+**Ink and lanterns.** Falling into the ink leads back to the last lantern passed, or to the start. Beaten enemies stay beaten, the clock goes on, and the fall is counted. Restart begins the whole stage again.
+
+**Enemy entrance.** Guards and the Oni follow the same rules; only the Oni wears the ornate mask. Each enemy has one fixed place and moves through `hidden`, `blade`, `slit`, `curl`, `step`, `standing` and `cut`, never backwards, so it can appear only once per run.
 
 - Trigger distance = speed × (entrance 1.0 s + reaction 0.4 s) + 70. That is 434 points at full speed and 238 when standing or slow.
-- The place must be in front of the ninja.
+- The place must be in front of the ninja and on the same floor (at most 160 points below).
 - If the ninja turns away, passes the place or comes closer than 70 points, the enemy waits inside the open tear. It steps out only when it is in front of the ninja again.
 - It cannot hurt or be hurt before `standing`. Touching it then slows the ninja for 0.5 s.
 
@@ -76,6 +78,9 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 - [ ] Turn back during the entrance and return: the Oni never appears behind you or twice.
 - [ ] The slam shows the ink ring, and the ledges stay visible.
 - [ ] Restart in the middle of a run: everything is fresh at once.
+- [ ] After a fall you are back at the last lantern before it annoys you.
+- [ ] The stage gets harder step by step, with no sudden wall.
+- [ ] Guards in straw hats and the Oni are easy to tell apart.
 
 ## What was checked, and what was not
 

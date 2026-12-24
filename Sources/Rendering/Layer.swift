@@ -6,12 +6,15 @@ enum Layer {
     static let ridge: CGFloat = 1
     static let tear: CGFloat = 10
     static let solid: CGFloat = 30
+    static let ink: CGFloat = 35
     static let sign: CGFloat = 40
+    static let lantern: CGFloat = 42
     static let gate: CGFloat = 45
     static let fold: CGFloat = 50
     static let target: CGFloat = 55
     static let ninja: CGFloat = 60
     static let blots: CGFloat = 80
+    static let veil: CGFloat = 90
     static let buttons: CGFloat = 100
     static let card: CGFloat = 110
 }

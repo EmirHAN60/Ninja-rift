@@ -4,7 +4,7 @@ import SpriteKit
 /// The drawings have y pointing down, like the browser version.
 enum PaperArt {
     static let stripSize = CGSize(width: 1600, height: 520)
-    /// Solids are drawn down to here.
+    /// Solids are drawn down to here at most.
     static let drawnFrom = -200.0
 
     // MARK: Backdrop
@@ -102,23 +102,23 @@ enum PaperArt {
     // MARK: Level
 
     /// Cut-paper blocks, placed in the level. Wide ones come in slices that fit into a texture.
-    static func solid(_ solid: LevelLayout.Solid, seed: UInt64) -> SKNode {
+    static func solid(_ solid: LevelLayout.Solid, bordersInk: Bool, seed: UInt64) -> SKNode {
         let node = SKNode()
         let slice = 800.0
         var left = solid.left
         while left < solid.right {
             let right = min(left + slice, solid.right)
-            node.addChild(solidSlice(solid, from: left, to: right, seed: seed + UInt64(node.children.count) * 13))
+            node.addChild(solidSlice(solid, from: left, to: right, bordersInk: bordersInk, seed: seed + UInt64(node.children.count) * 13))
             left = right
         }
         return node
     }
 
-    private static func solidSlice(_ solid: LevelLayout.Solid, from: Double, to: Double, seed: UInt64) -> SKSpriteNode {
+    private static func solidSlice(_ solid: LevelLayout.Solid, from: Double, to: Double, bordersInk: Bool, seed: UInt64) -> SKSpriteNode {
         let isFirst = from == solid.left, isLast = to == solid.right
         let pad: CGFloat = 16
         let width = CGFloat(to - from), height = CGFloat(solid.top - max(solid.bottom, drawnFrom))
-        let isFloating = solid.bottom > drawnFrom
+        let isFloating = solid.right - solid.left < 60
         // Slices meet without a gap, so only the outer ends get room for the shadow and the slanted top.
         let padLeft = isFirst ? pad : 0, padRight = isLast ? pad : 0
         let size = CGSize(width: width + padLeft + padRight, height: height + pad * 2)
@@ -138,7 +138,7 @@ enum PaperArt {
             context.restoreGState()
             // Sides that can be gripped carry a gold edge with notches.
             if isFirst, solid.left > 0 { grip(context, x: 0, height: height) }
-            if isLast, isFloating { grip(context, x: width - 6, height: height) }
+            if isLast, isFloating || bordersInk { grip(context, x: width - 6, height: height) }
             topFace(context, width: width, isFirst: isFirst, isLast: isLast, seed: seed + 5)
             if isFloating {
                 var random = PaperRandom(seed: seed + 9)
@@ -233,23 +233,32 @@ enum PaperArt {
         return node
     }
 
-    /// The Oni, as two halves along the line of the cut. (0, 0) of each node is at the feet, and it looks left.
-    static func enemyHalves() -> [SKSpriteNode] {
-        [true, false].map { isUpper in
-            let node = sprite(size: CGSize(width: 150, height: 124), scale: 3) { context in
-                context.translateBy(x: 75, y: 116)
-                let far: CGFloat = isUpper ? -160 : 160
-                context.addLines(between: [pt(-90, -24), pt(90, -66), pt(90, far), pt(-90, far)])
-                context.clip()
-                oni(context)
-            }
+    private static let oniHalves = enemyHalves(oni)
+    private static let guardHalves = enemyHalves(paperGuard)
+
+    /// An enemy as two halves along the line of the cut. (0, 0) of each node is at the feet, and it looks left.
+    static func enemyHalves(isElite: Bool) -> [SKSpriteNode] {
+        (isElite ? oniHalves : guardHalves).map { half in
+            let node = SKSpriteNode(texture: half, size: CGSize(width: 150, height: 124))
             node.anchorPoint = CGPoint(x: 0.5, y: 8.0 / 124)
             return node
         }
     }
 
+    private static func enemyHalves(_ draw: (CGContext) -> Void) -> [SKTexture] {
+        [true, false].map { isUpper in
+            texture(size: CGSize(width: 150, height: 124), scale: 3) { context in
+                context.translateBy(x: 75, y: 116)
+                let far: CGFloat = isUpper ? -160 : 160
+                context.addLines(between: [pt(-90, -24), pt(90, -66), pt(90, far), pt(-90, far)])
+                context.clip()
+                draw(context)
+            }
+        }
+    }
+
     /// Broad where the ninja is slim: spread shoulder plates, horns, a mane, and an ornate mask.
-    /// It is the only enemy of the level, so it wears the full elite mask.
+    /// Only the last enemy of the stage wears it.
     private static func oni(_ context: CGContext) {
         fill(context, [
             pt(-14, -58), pt(-20, -72), pt(-13, -86), pt(0, -92), pt(14, -87), pt(22, -72), pt(30, -50), pt(20, -54), pt(16, -46)
@@ -292,6 +301,51 @@ enum PaperArt {
         for fang in [-10, 3] as [CGFloat] {
             fill(context, [pt(fang, -66), pt(fang + 3.5, -66), pt(fang + 1.5, -58)], Theme.torn)
         }
+    }
+
+    /// Broad like the Oni, but plain: a wide straw hat and a half mask.
+    private static func paperGuard(_ context: CGContext) {
+        fill(context, [pt(-23, 0), pt(-16, -34), pt(16, -34), pt(23, 0), pt(11, -5), pt(0, 0), pt(-11, -5)], Theme.robe)
+        fill(context, [pt(-17, -30), pt(-20, -56), pt(20, -56), pt(17, -30)], Theme.robe)
+        fill(context, [pt(-14, -34), pt(14, -34), pt(12, -14), pt(-12, -14)], Theme.guardArmor)
+        line(context, [pt(-17, -37), pt(17, -37)], Theme.torn, width: 4)
+        fill(context, [
+            pt(-25, -28), pt(-36, -52), pt(-48, -72), pt(-66, -88), pt(-53, -68), pt(-42, -49), pt(-30, -26)
+        ], Theme.ink)
+        fill(context, [
+            pt(-27, -31), pt(-37, -52), pt(-49, -71), pt(-62, -84), pt(-52, -68), pt(-41, -50), pt(-30, -30)
+        ], Theme.blade)
+        line(context, [pt(-26, -46), pt(-30, -31), pt(-21, -26)], Theme.robe, width: 7)
+        line(context, [pt(-33, -29), pt(-23, -33)], Theme.torn, width: 3)
+        for way in [-1, 1] as [CGFloat] {
+            fill(context, [pt(way * 10, -61), pt(way * 35, -55), pt(way * 30, -40), pt(way * 15, -45)], Theme.guardArmor)
+            line(context, [pt(way * 35, -55), pt(way * 30, -40), pt(way * 15, -45)], Theme.torn, width: 1.8)
+        }
+        fill(context, [pt(-12, -62), pt(-13, -76), pt(10, -76), pt(9, -60), pt(-2, -55)], Theme.ink)
+        fill(context, [pt(-13, -68), pt(5, -68), pt(2, -58), pt(-3, -55), pt(-9, -58)], Theme.red)
+        line(context, [pt(-11, -72), pt(-6, -71)], Theme.torn, width: 2.6)
+        line(context, [pt(0, -71), pt(4, -72)], Theme.torn, width: 2.6)
+        fill(context, [pt(-31, -73), pt(-4, -93), pt(2, -93), pt(28, -73), pt(12, -77), pt(-14, -77)], Theme.straw)
+        line(context, [pt(-31, -73), pt(-14, -77), pt(12, -77), pt(28, -73)], Theme.ink, width: 2)
+        line(context, [pt(-1, -92), pt(-10, -78)], Theme.strawBand, width: 1.2)
+        line(context, [pt(0, -92), pt(9, -78)], Theme.strawBand, width: 1.2)
+    }
+
+    /// A paper lantern on a post, dark or lit. (0, 0) of the node is at the foot.
+    static func lantern(isLit: Bool) -> SKSpriteNode {
+        let node = sprite(size: CGSize(width: 76, height: 104), scale: 3) { context in
+            context.translateBy(x: 38, y: 98)
+            if isLit { fillCircle(context, pt(0, -62), 34, Theme.lanternLight.faded(0.3)) }
+            line(context, [pt(0, 0), pt(0, -44)], Theme.ink, width: 5)
+            line(context, [pt(-9, -1), pt(9, -1)], Theme.ink, width: 4)
+            fill(context, [pt(-12, -46), pt(12, -46), pt(15, -76), pt(-15, -76)], Theme.ink)
+            fill(context, [pt(-9.5, -49), pt(9.5, -49), pt(12, -74), pt(-12, -74)], isLit ? Theme.lanternLight : Theme.lanternDark)
+            line(context, [pt(0, -48), pt(0, -75)], Theme.ink, width: 1.5)
+            line(context, [pt(-11, -61), pt(11, -61)], Theme.ink, width: 1.5)
+            fill(context, [pt(-21, -74), pt(21, -74), pt(8, -86), pt(-8, -86)], isLit ? Theme.red : Theme.ink)
+        }
+        node.anchorPoint = CGPoint(x: 0.5, y: 6.0 / 104)
+        return node
     }
 
     static func groundShadow() -> SKSpriteNode {

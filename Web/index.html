@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ninja Rift playtest</title>
-<meta name="claude:search" content="A playable prototype of a side-scrolling ninja runner set in a layered Japanese paper diorama. The player moves a hooded ninja left and right, slashes a straw target, wall-jumps up between two walls, cuts an Oni that tears through the paper, and reaches a red gate. Works with keyboard and mouse, mouse only, or touch. Similar to a wall-jump platformer or endless runner test level.">
+<meta name="claude:search" content="A playable prototype of a side-scrolling ninja runner set in a layered Japanese paper diorama. The player moves a hooded ninja through one full stage: wall climbs, jumps over ink, paper pillars and guards that tear through the paper, up to a final Oni and a red gate. Lanterns are checkpoints. Works with keyboard and mouse, mouse only, or touch. Similar to a wall-jump platformer or action runner stage.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
@@ -14,7 +14,6 @@ body{background:#1d2438;color:#f4e9d2;font:600 17px/1.35 'Barlow Condensed','Ave
 main{flex:1;min-height:0;display:grid;place-items:center}
 canvas{display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 footer{display:flex;flex-wrap:wrap;gap:4px 22px;justify-content:center;padding:8px 16px 10px}
-label{cursor:pointer}input{width:17px;height:17px;accent-color:#d1402f;vertical-align:-2px}
 label{cursor:pointer}input{width:17px;height:17px;accent-color:#d1402f;vertical-align:-2px}
 footer b{color:#ffb39f;font-weight:700}
 </style>
@@ -41,7 +40,8 @@ const CONFIG = {
   attack: { duration: 0.28, hitFrom: 0.03, hitUntil: 0.20, buffer: 0.12, reach: 62, below: 8, above: 14 },
   target: { width: 30, height: 54 },
   enemy: { width: 40, height: 84, stumble: 0.5, stumbleSpeed: 0.35, contactPause: 1 },
-  entrance: { blade: 0.25, slit: 0.25, curl: 0.2, step: 0.3, reaction: 0.4, clearance: 70, slowest: 120 },
+  entrance: { blade: 0.25, slit: 0.25, curl: 0.2, step: 0.3, reaction: 0.4, clearance: 70, slowest: 120, above: 160 },
+  ink: { depth: 24 },
   finish: { restartDelay: 0.5, braking: 420 },
   camera: {
     viewHeight: 420, ahead: 110, followLook: 2, lift: 105, headroom: 170, footroom: 60, followX: 5, followY: 5,
@@ -49,18 +49,53 @@ const CONFIG = {
   }
 };
 
-// Solids are [left, bottom, right, top].
+// The first stage. Solids are [left, bottom, right, top], ink is [left, right, surface].
 const LEVEL = {
   start: { x: 80, y: 0 },
   solids: [
     [-600, -400, -60, 900],
+    // Learn: a target and the first climb.
     [-60, -400, 1340, 0],
     [1160, 130, 1190, 660],
-    [1340, -400, 3700, 400]
+    [1340, -400, 2500, 400],
+    // Three jumps over the ink.
+    [2600, 60, 3000, 400],
+    [3130, 60, 3450, 430],
+    [3580, 60, 4860, 400],
+    // The second climb and two guards in a row.
+    [4680, 530, 4710, 1120],
+    [4860, 220, 5900, 860],
+    // Narrow pillars.
+    [6040, 520, 6170, 800],
+    [6310, 520, 6420, 820],
+    [6560, 520, 6660, 800],
+    // Guards close to the edge.
+    [6800, 440, 7490, 760],
+    [7640, 440, 8000, 760],
+    // The third climb, above ink.
+    [8160, 440, 8400, 760],
+    [8370, 910, 8400, 1560],
+    [8520, 440, 9130, 1300],
+    // The last jumps, a guard and the Oni.
+    [9270, 980, 9480, 1300],
+    [9630, 980, 11400, 1300]
+  ],
+  ink: [
+    [2500, 2600, 325], [3000, 3130, 325], [3450, 3580, 325],
+    [5900, 6800, 720],
+    [7490, 7640, 685], [8000, 8160, 685], [8400, 8520, 685],
+    [9130, 9270, 1225], [9480, 9630, 1225]
+  ],
+  lanterns: [
+    { x: 1480, y: 400 }, { x: 3650, y: 400 }, { x: 4960, y: 860 }, { x: 6880, y: 760 },
+    { x: 8230, y: 760 }, { x: 8620, y: 1300 }, { x: 9700, y: 1300 }
   ],
   target: { x: 620, y: 0 },
-  enemy: { x: 2460, y: 400 },
-  finish: 2960
+  enemies: [
+    { x: 2060, y: 400 }, { x: 4250, y: 400 }, { x: 5400, y: 860 }, { x: 5720, y: 860 }, { x: 7350, y: 760 },
+    { x: 7890, y: 760 }, { x: 8990, y: 1300 }, { x: 10090, y: 1300 }, { x: 10370, y: 1300, elite: true }
+  ],
+  finish: { x: 10740, y: 1300 }
 };
 
 const approach = (value, goal, step) =>
@@ -95,17 +130,17 @@ class PlayerController {
     this.canPeel = false;
     this.steering = 0;
     this.targetCut = false;
-    this.enemy = 'hidden';
-    this.enemyTime = 0;
-    this.enemyFacing = -1;
+    this.enemies = this.level.enemies.map(e => ({ x: e.x, y: e.y, elite: !!e.elite, phase: 'hidden', time: 0, facing: -1 }));
     this.contactPause = 0;
     this.wallJumps = 0;
+    this.falls = 0;
+    this.lantern = -1;
     this.time = 0;
     this.clearedTime = 0;
     this.events = [];
   }
 
-  get cuts() { return (this.targetCut ? 1 : 0) + (this.enemy === 'cut' ? 1 : 0); }
+  get cuts() { return (this.targetCut ? 1 : 0) + this.enemies.filter(e => e.phase === 'cut').length; }
   get grounded() { return this.movement === 'run' || (this.movement === 'cleared' && this.vy === 0); }
   get canRestart() { return this.movement === 'cleared' && this.clearedTime >= this.config.finish.restartDelay; }
 
@@ -142,10 +177,40 @@ class PlayerController {
     this.tryJump();
     this.updateTargets(dt);
 
-    if (this.x >= this.level.finish) {
+    this.updateLanterns();
+    if (this.touchesInk()) { this.returnToLantern(); return; }
+    if (this.x >= this.level.finish.x && this.y >= this.level.finish.y - 1) {
       this.movement = 'cleared';
       this.events.push({ kind: 'cleared', x: this.x, y: this.y });
     }
+  }
+
+  /// Passing a lantern lights it. A fall leads back to the last one.
+  updateLanterns() {
+    const next = this.level.lanterns[this.lantern + 1];
+    if (!next || this.x < next.x || this.y < next.y - 1) return;
+    this.lantern += 1;
+    this.events.push({ kind: 'lanternLit', x: next.x, y: next.y });
+  }
+
+  touchesInk() {
+    return this.level.ink.some(([left, right, surface]) => this.x > left && this.x < right && this.y < surface - this.config.ink.depth);
+  }
+
+  /// Beaten enemies stay beaten and the clock goes on.
+  returnToLantern() {
+    this.events.push({ kind: 'fell', x: this.x, y: this.y });
+    const spot = this.level.lanterns[this.lantern] || this.level.start;
+    this.falls += 1;
+    this.x = spot.x;
+    this.y = spot.y;
+    this.vx = this.vy = 0;
+    this.facing = 1;
+    this.movement = 'run';
+    this.action = 'none';
+    this.jumpBuffer = this.attackBuffer = this.groundCoyote = this.wallCoyote = 0;
+    this.wallSide = this.slideTime = this.stumbleTime = 0;
+    this.events.push({ kind: 'returned', x: this.x, y: this.y });
   }
 
   // The action state never touches the movement state.
@@ -311,21 +376,22 @@ class PlayerController {
   }
 
   updateTargets(dt) {
-    const c = this.config, enemy = this.level.enemy;
-    this.updateEntrance(dt);
+    const c = this.config;
     const striking = this.action === 'attacking' &&
       this.attackTime >= c.attack.hitFrom && this.attackTime <= c.attack.hitUntil;
-    if (striking) {
-      if (!this.targetCut && this.bladeReaches(this.level.target, c.target)) this.cutTarget();
-      if (this.enemy === 'standing' && this.bladeReaches(enemy, c.enemy)) this.cutEnemy();
-    }
-    // Only a complete entrance makes the enemy dangerous.
-    if (this.enemy === 'standing' && this.contactPause === 0 &&
-        Math.abs(this.x - enemy.x) < (c.body.width + c.enemy.width) / 2 &&
-        this.y < enemy.y + c.enemy.height && this.y + c.body.height > enemy.y) {
-      this.contactPause = c.enemy.contactPause;
-      this.stumbleTime = c.enemy.stumble;
-      this.events.push({ kind: 'stumbled', x: this.x, y: this.y });
+    if (striking && !this.targetCut && this.bladeReaches(this.level.target, c.target)) this.cutTarget();
+    for (const enemy of this.enemies) {
+      this.updateEntrance(enemy, dt);
+      // Only a complete entrance makes an enemy dangerous.
+      if (enemy.phase !== 'standing') continue;
+      if (striking && this.bladeReaches(enemy, c.enemy)) this.cutEnemy(enemy);
+      else if (this.contactPause === 0 &&
+          Math.abs(this.x - enemy.x) < (c.body.width + c.enemy.width) / 2 &&
+          this.y < enemy.y + c.enemy.height && this.y + c.body.height > enemy.y) {
+        this.contactPause = c.enemy.contactPause;
+        this.stumbleTime = c.enemy.stumble;
+        this.events.push({ kind: 'stumbled', x: this.x, y: this.y });
+      }
     }
   }
 
@@ -337,34 +403,30 @@ class PlayerController {
     return Math.max(Math.abs(this.vx), e.slowest) * (this.entranceDuration + e.reaction) + e.clearance;
   }
 
-  /// How far the enemy's place lies in front of the player. Negative means behind.
-  get enemyAhead() { return (this.level.enemy.x - this.x) * this.facing; }
-
-  get enemyInRange() { return this.enemyAhead >= this.config.entrance.clearance && this.enemyAhead <= this.triggerDistance; }
-
-  /// hidden, blade, slit, curl, step, standing, cut: always forwards, once per run.
-  updateEntrance(dt) {
-    const e = this.config.entrance, enemy = this.level.enemy;
-    if (this.enemy === 'hidden') {
-      const onLevel = this.y >= enemy.y - 1;
-      if (onLevel && this.enemyInRange) this.enter('blade');
-      return;
-    }
-    if (this.enemy === 'standing' || this.enemy === 'cut') return;
-    this.enemyTime += dt;
-    if (this.enemy === 'blade' && this.enemyTime >= e.blade) this.enter('slit');
-    else if (this.enemy === 'slit' && this.enemyTime >= e.slit) this.enter('curl');
-    else if (this.enemy === 'curl' && this.enemyTime >= e.curl) {
-      // The enemy waits in the open tear while its place is behind the player, too close, or far away.
-      if (this.enemyInRange) { this.enemyFacing = -this.facing; this.enter('step'); }
-    } else if (this.enemy === 'step' && this.enemyTime >= e.step) this.enter('standing');
+  /// The enemy's place must lie in front of the player, not too close, not too far, and on the same floor.
+  inRange(enemy) {
+    const e = this.config.entrance, ahead = (enemy.x - this.x) * this.facing;
+    return ahead >= e.clearance && ahead <= this.triggerDistance && this.y >= enemy.y - 1 && this.y <= enemy.y + e.above;
   }
 
-  enter(phase) {
-    this.enemy = phase;
-    this.enemyTime = 0;
+  /// hidden, blade, slit, curl, step, standing, cut: always forwards, once per run.
+  updateEntrance(enemy, dt) {
+    const e = this.config.entrance;
+    enemy.time += dt;
+    if (enemy.phase === 'hidden') { if (this.inRange(enemy)) this.enter(enemy, 'blade'); }
+    else if (enemy.phase === 'blade') { if (enemy.time >= e.blade) this.enter(enemy, 'slit'); }
+    else if (enemy.phase === 'slit') { if (enemy.time >= e.slit) this.enter(enemy, 'curl'); }
+    else if (enemy.phase === 'curl') {
+      // The enemy waits in the open tear while its place is behind the player, too close, or far away.
+      if (enemy.time >= e.curl && this.inRange(enemy)) { enemy.facing = -this.facing; this.enter(enemy, 'step'); }
+    } else if (enemy.phase === 'step' && enemy.time >= e.step) this.enter(enemy, 'standing');
+  }
+
+  enter(enemy, phase) {
+    enemy.phase = phase;
+    enemy.time = 0;
     const kind = { blade: 'bladeShown', slit: 'slitOpened', curl: 'paperCurled', step: 'enemyStepped', standing: 'enemyReady' }[phase];
-    this.events.push({ kind, x: this.level.enemy.x, y: this.level.enemy.y });
+    this.events.push({ kind, x: enemy.x, y: enemy.y });
   }
 
   bladeReaches(spot, size) {
@@ -379,7 +441,7 @@ class PlayerController {
     const inReach = spot =>
       Math.abs(spot.x - this.x) <= this.config.slam.reach && Math.abs(spot.y - this.y) < 1;
     if (!this.targetCut && inReach(this.level.target)) this.cutTarget();
-    if (this.enemy === 'standing' && inReach(this.level.enemy)) this.cutEnemy();
+    for (const enemy of this.enemies) if (enemy.phase === 'standing' && inReach(enemy)) this.cutEnemy(enemy);
   }
 
   cutTarget() {
@@ -387,22 +449,23 @@ class PlayerController {
     this.events.push({ kind: 'targetCut', x: this.level.target.x, y: this.level.target.y });
   }
 
-  cutEnemy() {
-    this.enemy = 'cut';
-    this.events.push({ kind: 'enemyCut', x: this.level.enemy.x, y: this.level.enemy.y });
+  cutEnemy(enemy) {
+    enemy.phase = 'cut';
+    enemy.time = 0;
+    this.events.push({ kind: 'enemyCut', x: enemy.x, y: enemy.y });
   }
 }
 // ===== END OF RULES =====
 const TEXT = {
   en: {
-    goal: 'Climb between the walls, beat the Oni and reach the red gate.',
+    goal: 'Cross the paper valley, beat the Oni and reach the red gate.',
     start: 'Click or press Space to start', startTouch: 'Tap to start',
-    signAttack: 'Cut the target', signWalls: 'Jump from wall to wall', signSlam: 'Dive down from the air',
+    signAttack: 'Cut the target', signWalls: 'Jump from wall to wall', signSlam: 'Dive down from the air', signInk: 'Jump over the ink',
     attackMouse: 'Left click', attackTouch: 'Blade button',
     jumpMouse: 'Space or right click', jumpTouch: 'Arrow button',
     slamMouse: 'S', slamTouch: 'Swipe down',
     done: 'You reached the gate',
-    result: (cuts, jumps, time) => `Cuts ${cuts} of 2   ·   Wall jumps ${jumps}   ·   ${time} s`,
+    result: (cuts, all, falls, time) => `Cuts ${cuts} of ${all}   ·   Falls ${falls}   ·   ${time} s`,
     again: 'Click or press Space to run again', againTouch: 'Tap to run again',
     help: [['A / D', 'move'], ['Space', 'jump'], ['Left click', 'attack'], ['S', 'dive in the air'], ['R', 'restart']],
     mouseOnly: 'Mouse only: arrows to move, right click jumps',
@@ -410,14 +473,14 @@ const TEXT = {
     turn: 'Turn your phone sideways'
   },
   tr: {
-    goal: 'Duvarların arasından tırman, Oni’yi yen ve kırmızı kapıya ulaş.',
+    goal: 'Kâğıt vadiyi geç, Oni’yi yen ve kırmızı kapıya ulaş.',
     start: 'Başlamak için tıkla veya Boşluk tuşuna bas', startTouch: 'Başlamak için dokun',
-    signAttack: 'Hedefi kes', signWalls: 'Duvardan duvara zıpla', signSlam: 'Havadan aşağı dal',
+    signAttack: 'Hedefi kes', signWalls: 'Duvardan duvara zıpla', signSlam: 'Havadan aşağı dal', signInk: 'Mürekkebin üstünden zıpla',
     attackMouse: 'Sol tık', attackTouch: 'Kılıç düğmesi',
     jumpMouse: 'Boşluk veya sağ tık', jumpTouch: 'Ok düğmesi',
     slamMouse: 'S', slamTouch: 'Aşağı kaydır',
     done: 'Kapıya ulaştın',
-    result: (cuts, jumps, time) => `Kesilen ${cuts} / 2   ·   Duvar zıplaması ${jumps}   ·   ${time} sn`,
+    result: (cuts, all, falls, time) => `Kesilen ${cuts} / ${all}   ·   Düşme ${falls}   ·   ${time} sn`,
     again: 'Tekrar koşmak için tıkla veya Boşluk tuşuna bas', againTouch: 'Tekrar koşmak için dokun',
     help: [['A / D', 'hareket'], ['Boşluk', 'zıpla'], ['Sol tık', 'saldır'], ['S', 'havada dal'], ['R', 'yeniden başla']],
     mouseOnly: 'Sadece fare: hareket için oklar, sağ tık zıplatır',
@@ -432,7 +495,7 @@ const THEME = {
   face: '#2f3c5c', faceDeep: '#222b45', top: '#f8eed8', topEdge: '#17151c', grip: '#e0b35a',
   ink: '#17151c', red: '#d1402f', torn: '#fff8e8', straw: '#d9ab5b',
   cloak: '#a62f2a', cloakFold: '#6f1d22', tunic: '#454064', steel: '#fffdf5',
-  armor: '#5b2f45', robe: '#2b2436', gold: '#e0a83a', mane: '#efe6d6'
+  armor: '#5b2f45', guard: '#7a4a3a', robe: '#2b2436', gold: '#e0a83a', mane: '#efe6d6'
 };
 const FONT = "'Barlow Condensed','Avenir Next Condensed',sans-serif";
 
@@ -559,7 +622,7 @@ function torii(g, x, y, w, h, color) {
   g.lineTo(x + w * 0.54, y - h * 0.93); g.quadraticCurveTo(x, y - h * 0.86, x - w * 0.54, y - h * 0.93); g.closePath(); g.fill();
 }
 
-const DRAWN_FROM = -200;  // Solids are drawn down to here.
+const DRAWN_FROM = -200;  // Solids are drawn down to here at most.
 
 /// One solid as a cut-paper block. (0, 0) of the drawing is its top left corner.
 function solidSheet(solid, seed, scale) {
@@ -580,7 +643,7 @@ function solidSheet(solid, seed, scale) {
     fibres(g, 0, 0, w, h, seed, 0.8);
     g.restore();
     // Sides that can be gripped carry a gold edge with notches.
-    const sides = wall ? [0, 1] : left > 0 ? [0] : [];
+    const sides = wall ? [0, 1] : [...(left > 0 ? [0] : []), ...(LEVEL.ink.some(i => i[0] === right || (i[0] < right && right < i[1])) ? [1] : [])];
     for (const side of sides) {
       const x = side ? w - 6 : 0;
       g.fillStyle = THEME.grip; g.fillRect(x, 0, 6, h);
@@ -645,11 +708,12 @@ let started = false, view = { w: 800, h: CONFIG.camera.viewHeight, scale: 1 }, a
 let camera = { x: 0, y: 0 }, floorY = 0, shake = { time: 0, size: 0 }, spare = 0, last = 0, clock = 0;
 let previous = { x: player.x, y: player.y };
 let phase = 0, pose = POSES.stand(), cloak = [], blots = [], flex = null, crease = null, slash = 0, shown = player.events;
-let cutTime = { target: 0, enemy: 0 }, look = 0;
-let entrance = { age: 0, since: 0 };
+let cutTime = 0, look = 0, wipe = 0;
+// For each enemy: how long its tear is visible, and how far it has closed again.
+let tears = [];
 
 function resetEffects() {
-  flex = crease = null; cutTime = { target: 0, enemy: 0 }; entrance = { age: 0, since: 0 }; phase = 0;
+  flex = crease = null; cutTime = 0; tears = player.enemies.map(() => ({ age: 0, closed: 0 })); phase = wipe = 0;
   cloak = Array.from({ length: 5 }, () => [player.x, player.y + 42]);
 }
 function placeCamera() { floorY = player.y; look = CONFIG.camera.ahead; camera = goalCamera(player); }
@@ -684,11 +748,15 @@ function react(e) {
       blot(e.x - 8, e.y + 3, 9, 230, THEME.ink, 0.7, 2.75); blot(e.x + 8, e.y + 3, 9, 230, THEME.ink, 0.7, 0.4);
       shake = { time: c.shakeTime, size: c.slamShake }; break;
     case 'attacked': slash = 1; break;
-    case 'targetCut': cutTime.target = clock; blot(e.x, e.y + 34, 14, 200, THEME.straw); break;
-    case 'enemyCut': cutTime.enemy = clock; blot(e.x, e.y + 32, 24, 260, THEME.ink); break;
-    case 'bladeShown': case 'slitOpened': entrance.since = 0; blot(e.x, e.y + 104, 5, 80, THEME.torn); break;
-    case 'paperCurled': entrance.since = 0; blot(e.x, e.y + 60, 14, 150, THEME.torn); break;
-    case 'enemyStepped': case 'enemyReady': entrance.since = 0; break;
+    case 'targetCut': cutTime = clock; blot(e.x, e.y + 34, 14, 200, THEME.straw); break;
+    case 'enemyCut': blot(e.x, e.y + 32, 24, 260, THEME.ink); break;
+    case 'bladeShown': case 'slitOpened': blot(e.x, e.y + 104, 5, 80, THEME.torn); break;
+    case 'paperCurled': blot(e.x, e.y + 60, 14, 150, THEME.torn); break;
+    case 'lanternLit': blot(e.x, e.y + 62, 12, 120, THEME.gold); break;
+    case 'returned':
+      // Back at the last lantern at once. A short veil of ink hides the jump of the view.
+      previous = { x: e.x, y: e.y }; cloak = cloak.map(() => [e.x, e.y + 42]); placeCamera(); wipe = 1;
+      blot(e.x, e.y + 20, 14, 150, THEME.ink); break;
     case 'stumbled': blot(e.x, e.y + 30, 10, 170, THEME.red); shake = { time: c.shakeTime, size: c.wallShake * 2 }; break;
     case 'cleared': for (let i = 0; i < 5; i++) blot(e.x + 20 + i * 14, e.y + 130, 6, 150, i % 2 ? THEME.red : THEME.torn, 3, 1.57); break;
   }
@@ -725,8 +793,11 @@ function update(dt) {
   for (const key in want) pose[key] += (want[key] - pose[key]) * blend;
   for (const b of blots) { b.age += dt; b.vy -= 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
   blots = blots.filter(b => b.age < b.life);
-  entrance.since += dt;
-  if (player.enemy !== 'hidden') entrance.age += dt;
+  wipe = Math.max(0, wipe - dt / 0.4);
+  player.enemies.forEach((enemy, i) => {
+    if (enemy.phase !== 'hidden') tears[i].age += dt;
+    if (enemy.phase === 'standing' || enemy.phase === 'cut') tears[i].closed = Math.min(1, tears[i].closed + dt / 0.5);
+  });
   if (flex && (flex.age += dt) > 0.24) flex = null;
   if (crease && (crease.age += dt) > 0.5) crease = null;
 }
@@ -745,30 +816,62 @@ function draw() {
   if (shake.time > 0 && !still.matches) jolt = Math.sin(shake.time * 90) * shake.size * shake.time / CONFIG.camera.shakeTime;
   g.translate(0, jolt);
   art.ridges.forEach((image, i) => {
-    const speed = [0.1, 0.22, 0.42][i], drop = (camera.y + CONFIG.camera.lift) * speed * 0.45;
+    const speed = [0.1, 0.22, 0.42][i], drop = (camera.y + CONFIG.camera.lift) * speed * 0.2;
     let x = -((camera.x * speed) % STRIP.width);
     if (x > 0) x -= STRIP.width;
-    for (; x < view.w; x += STRIP.width) g.drawImage(image, x, view.h - STRIP.height + drop + 60, STRIP.width, STRIP.height);
+    for (; x < view.w; x += STRIP.width) g.drawImage(image, x, view.h - STRIP.height + drop + 60, STRIP.width + 0.7, STRIP.height);
   });
-  drawTear();
+  player.enemies.forEach((enemy, i) => { if (inView(enemy.x)) drawTear(enemy, tears[i]); });
   for (const b of art.solids) if (b.x < camera.x + view.w && b.x + b.w > camera.x) g.drawImage(b.image, X(b.x), Y(b.y), b.w, b.h);
+  drawInk();
   drawSigns();
+  LEVEL.lanterns.forEach((spot, i) => { if (inView(spot.x)) drawLantern(spot, i <= player.lantern); });
   drawGate();
   drawCrease(); drawFlex();
-  drawTarget(); drawEnemy(); drawNinja();
+  drawTarget(); player.enemies.forEach(enemy => { if (inView(enemy.x)) drawEnemy(enemy); }); drawNinja();
   for (const b of blots) { g.fillStyle = b.color; g.globalAlpha = 1 - b.age / b.life; g.beginPath(); g.arc(X(b.x), Y(b.y), b.size, 0, 7); g.fill(); }
   g.globalAlpha = 1;
   g.setTransform(s, 0, 0, s, 0, 0);
+  if (wipe > 0) { g.fillStyle = THEME.ink; g.globalAlpha = wipe; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1; }
   if (started && player.movement !== 'cleared') { if (touchMode) drawButtons(); else if (INPUT.mouseArrows) drawArrows(); }
   if (!started) card('Ninja Rift', TEXT.goal, touchMode ? TEXT.startTouch : TEXT.start);
-  else if (player.canRestart) card(TEXT.done, TEXT.result(player.cuts, player.wallJumps, (player.time - player.clearedTime).toFixed(1)), touchMode ? TEXT.againTouch : TEXT.again);
+  else if (player.canRestart) card(TEXT.done, TEXT.result(player.cuts, player.enemies.length + 1, player.falls, (player.time - player.clearedTime).toFixed(1)), touchMode ? TEXT.againTouch : TEXT.again);
+}
+
+const inView = x => x > camera.x - 120 && x < camera.x + view.w + 120;
+
+/// The ink between the ledges, with two slow waves and a light rim.
+function drawInk() {
+  for (const [left, right, surface] of LEVEL.ink) {
+    if (right < camera.x || left > camera.x + view.w || Y(surface) > view.h + 10) continue;
+    const from = Math.max(0, X(left)), to = Math.min(view.w, X(right));
+    const wave = [];
+    for (let x = from; x <= to; x += 6) wave.push([x, Y(surface) + Math.sin((x + camera.x) * 0.06 + clock * 2) * 2.5 + Math.sin((x + camera.x) * 0.023 - clock * 1.3) * 2]);
+    wave.push([to, Y(surface) + Math.sin((to + camera.x) * 0.06 + clock * 2) * 2.5 + Math.sin((to + camera.x) * 0.023 - clock * 1.3) * 2]);
+    fill([...wave, [to, view.h + 10], [from, view.h + 10]], THEME.ink);
+    line(wave, 2, '#6c6683');
+    line(wave.map(([a, b]) => [a, b + 9]), 1, 'rgba(108,102,131,.5)');
+  }
+}
+
+/// A paper lantern on a post. It glows once the ninja has passed it.
+function drawLantern({ x, y }, lit) {
+  const cx = X(x), foot = Y(y);
+  if (lit) { g.fillStyle = 'rgba(255,196,92,.3)'; g.beginPath(); g.arc(cx, foot - 62, 34 + Math.sin(clock * 5) * 1.5, 0, 7); g.fill(); }
+  shadow(cx, foot, 14);
+  line([[cx, foot], [cx, foot - 44]], 5, THEME.ink); line([[cx - 9, foot - 1], [cx + 9, foot - 1]], 4, THEME.ink);
+  fill([[cx - 12, foot - 46], [cx + 12, foot - 46], [cx + 15, foot - 76], [cx - 15, foot - 76]], THEME.ink);
+  fill([[cx - 9.5, foot - 49], [cx + 9.5, foot - 49], [cx + 12, foot - 74], [cx - 12, foot - 74]], lit ? '#ffd27a' : '#8f8696');
+  line([[cx, foot - 48], [cx, foot - 75]], 1.5, THEME.ink); line([[cx - 11, foot - 61], [cx + 11, foot - 61]], 1.5, THEME.ink);
+  fill([[cx - 21, foot - 74], [cx + 21, foot - 74], [cx + 8, foot - 86], [cx - 8, foot - 86]], lit ? THEME.red : THEME.ink);
 }
 
 function drawSigns() {
   const signs = [
     [390, 0, TEXT.signAttack, touchMode ? TEXT.attackTouch : TEXT.attackMouse],
     [930, 0, TEXT.signWalls, touchMode ? TEXT.jumpTouch : TEXT.jumpMouse],
-    [1640, 400, TEXT.signSlam, touchMode ? TEXT.slamTouch : TEXT.slamMouse]
+    [1640, 400, TEXT.signSlam, touchMode ? TEXT.slamTouch : TEXT.slamMouse],
+    [2370, 400, TEXT.signInk, touchMode ? TEXT.jumpTouch : TEXT.jumpMouse]
   ];
   for (const [x, y, title, how] of signs) {
     g.font = `700 19px ${FONT}`;
@@ -792,7 +895,7 @@ function paper(x, y, w, h, color) {
 }
 
 function drawGate() {
-  const x = X(LEVEL.finish + 40), y = Y(400);
+  const x = X(LEVEL.finish.x + 40), y = Y(LEVEL.finish.y);
   if (x > view.w + 160) return;
   torii(g, x + 4, y + 4, 190, 170, 'rgba(25,15,30,.3)');
   torii(g, x, y, 190, 170, THEME.red);
@@ -834,7 +937,7 @@ function drawFlex() {
 }
 
 function drawTarget() {
-  const { x, y } = LEVEL.target, cx = X(x), age = player.targetCut ? clock - cutTime.target : 0;
+  const { x, y } = LEVEL.target, cx = X(x), age = player.targetCut ? clock - cutTime : 0;
   if (cx < -120 || cx > view.w + 80) return;
   shadow(cx, Y(y), 20);
   line([[cx, Y(y)], [cx, Y(y + 26)]], 6, '#5b3a22');
@@ -851,23 +954,20 @@ function drawTarget() {
 function shadow(x, y, size) { g.fillStyle = 'rgba(23,21,28,.25)'; g.beginPath(); g.ellipse(x, y + 1, size, 4, 0, 0, 7); g.fill(); }
 
 /// How far each part of the entrance is, from 0 to 1.
-function entranceShares() {
-  const e = CONFIG.entrance, order = ['hidden', 'blade', 'slit', 'curl', 'step', 'standing', 'cut'], now = order.indexOf(player.enemy);
-  const share = (name, time) => { const at = order.indexOf(name); return now > at ? 1 : now < at ? 0 : Math.min(1, player.enemyTime / time); };
-  return { blade: share('blade', e.blade), slit: share('slit', e.slit), curl: share('curl', e.curl), step: share('step', e.step),
-    close: now >= 5 ? Math.min(1, entrance.age - entrance.ready < 0 ? 0 : (entrance.age - entrance.ready) / 0.5) : 0 };
+function entranceShares(enemy) {
+  const e = CONFIG.entrance, order = ['hidden', 'blade', 'slit', 'curl', 'step', 'standing', 'cut'], now = order.indexOf(enemy.phase);
+  const share = (name, time) => { const at = order.indexOf(name); return now > at ? 1 : now < at ? 0 : Math.min(1, enemy.time / time); };
+  return { blade: share('blade', e.blade), slit: share('slit', e.slit), curl: share('curl', e.curl), step: share('step', e.step) };
 }
 
 const TEAR = { top: 122, bottom: 4 };
 
 /// Four phases: the tip of a blade, a slit cut from top to bottom, curling edges, and the enemy's step (drawn by drawEnemy).
-function drawTear() {
-  if (player.enemy === 'hidden') return;
-  if (player.enemy === 'standing' && entrance.ready === undefined) entrance.ready = entrance.age;
-  const { x, y } = LEVEL.enemy, s = entranceShares();
-  if (s.close >= 1) return;
-  const cx = X(x), top = Y(y + TEAR.top), full = TEAR.top - TEAR.bottom, r = random(9), beat = 0.5 + 0.5 * Math.sin(entrance.age * 14);
-  const side = -player.enemyFacing, tall = 14 * s.blade + (full - 14) * s.slit;
+function drawTear(enemy, tear) {
+  if (enemy.phase === 'hidden' || tear.closed >= 1) return;
+  const { x, y } = enemy, s = { ...entranceShares(enemy), close: tear.closed };
+  const cx = X(x), top = Y(y + TEAR.top), full = TEAR.top - TEAR.bottom, r = random(9), beat = 0.5 + 0.5 * Math.sin(tear.age * 14);
+  const side = -enemy.facing, tall = 14 * s.blade + (full - 14) * s.slit;
   g.fillStyle = `rgba(209,64,47,${(0.14 + 0.14 * beat) * (1 - s.close)})`;
   g.beginPath(); g.ellipse(cx, Y(y + 62), 34 + 34 * s.curl, 84 * Math.max(0.4 * s.blade, s.slit), 0, 0, 7); g.fill();
   const wide = (3 * s.blade + 25 * s.curl) * (1 - s.close);
@@ -887,12 +987,12 @@ function drawTear() {
     line(inner, 1.2, '#c9b48f');
   }
   // The blade comes through first and then cuts the slit on its way down.
-  if (player.enemy === 'blade' || player.enemy === 'slit') {
+  if (enemy.phase === 'blade' || enemy.phase === 'slit') {
     const tipY = top + tall - 4, out = 30 * s.blade;
     fill([[cx - 4, tipY - 7], [cx - side * out * 0.7, tipY - 3], [cx - side * out, tipY + 7], [cx - side * out * 0.6, tipY + 5], [cx + 3, tipY + 4]], THEME.ink);
     fill([[cx - 3, tipY - 5], [cx - side * out * 0.7, tipY - 1.5], [cx - side * (out - 2), tipY + 5.5], [cx - side * out * 0.6, tipY + 3], [cx + 2, tipY + 2]], THEME.steel);
   }
-  if (s.curl > 0.5 && (player.enemy === 'curl')) { g.fillStyle = THEME.gold; for (const dx of [-6, 5]) { g.beginPath(); g.ellipse(cx + dx, Y(y + 72), 3.4, 2, 0, 0, 7); g.fill(); } }
+  if (s.curl > 0.5 && enemy.phase === 'curl') { g.fillStyle = THEME.gold; for (const dx of [-6, 5]) { g.beginPath(); g.ellipse(cx + dx, Y(y + 72), 3.4, 2, 0, 0, 7); g.fill(); } }
 }
 
 /// The Oni, feet at (0, 0), looking left. Broad where the ninja is slim.
@@ -921,17 +1021,39 @@ function oni(g) {
   for (const fang of [-10, 3]) area([[fang, -66], [fang + 3.5, -66], [fang + 1.5, -58]], THEME.torn);
 }
 
-function drawEnemy() {
-  if (!['step', 'standing', 'cut'].includes(player.enemy)) return;
-  const { x, y } = LEVEL.enemy, cx = X(x), foot = Y(y), age = player.enemy === 'cut' ? clock - cutTime.enemy : 0;
+/// A guard, feet at (0, 0), looking left. Broad like the Oni, but plain: a wide straw hat and a half mask.
+function guard(g) {
+  const area = (points, color) => { g.fillStyle = color; g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill(); };
+  const stroke = (points, width, color) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
+  area([[-23, 0], [-16, -34], [16, -34], [23, 0], [11, -5], [0, 0], [-11, -5]], THEME.robe);
+  area([[-17, -30], [-20, -56], [20, -56], [17, -30]], THEME.robe);
+  area([[-14, -34], [14, -34], [12, -14], [-12, -14]], THEME.guard);
+  stroke([[-17, -37], [17, -37]], 4, THEME.torn);
+  area([[-25, -28], [-36, -52], [-48, -72], [-66, -88], [-53, -68], [-42, -49], [-30, -26]], THEME.ink);
+  area([[-27, -31], [-37, -52], [-49, -71], [-62, -84], [-52, -68], [-41, -50], [-30, -30]], THEME.steel);
+  stroke([[-26, -46], [-30, -31], [-21, -26]], 7, THEME.robe); stroke([[-33, -29], [-23, -33]], 3, THEME.torn);
+  for (const way of [-1, 1]) {
+    area([[way * 10, -61], [way * 35, -55], [way * 30, -40], [way * 15, -45]], THEME.guard);
+    stroke([[way * 35, -55], [way * 30, -40], [way * 15, -45]], 1.8, THEME.torn);
+  }
+  area([[-12, -62], [-13, -76], [10, -76], [9, -60], [-2, -55]], THEME.ink);
+  area([[-13, -68], [5, -68], [2, -58], [-3, -55], [-9, -58]], THEME.red);
+  stroke([[-11, -72], [-6, -71]], 2.6, THEME.torn); stroke([[0, -71], [4, -72]], 2.6, THEME.torn);
+  area([[-31, -73], [-4, -93], [2, -93], [28, -73], [12, -77], [-14, -77]], THEME.straw);
+  stroke([[-31, -73], [-14, -77], [12, -77], [28, -73]], 2, THEME.ink); stroke([[-1, -92], [-10, -78]], 1.2, '#8a5a2b'); stroke([[0, -92], [9, -78]], 1.2, '#8a5a2b');
+}
+
+function drawEnemy(enemy) {
+  if (!['step', 'standing', 'cut'].includes(enemy.phase)) return;
+  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = enemy.elite ? oni : guard;
   if (age > 0.7) return;
-  const place = () => { g.translate(cx, foot); g.scale(-player.enemyFacing, 1); };
-  if (!age) {
+  const place = () => { g.translate(cx, foot); g.scale(-enemy.facing, 1); };
+  if (enemy.phase !== 'cut') {
     // Phase 4: out of the dark and forwards. The shadow lands when the step is complete.
-    const step = entranceShares().step, size = 0.72 + 0.28 * step;
+    const step = entranceShares(enemy).step, size = 0.72 + 0.28 * step;
     shadow(cx, foot, 34 * step);
-    g.save(); g.translate(-player.enemyFacing * 12 * (1 - step), -9 * (1 - step)); place(); g.scale(size, size);
-    g.globalAlpha = Math.min(1, step * 3); oni(g); g.restore();
+    g.save(); g.translate(-enemy.facing * 12 * (1 - step), -9 * (1 - step)); place(); g.scale(size, size);
+    g.globalAlpha = Math.min(1, step * 3); figure(g); g.restore();
     return;
   }
   // Cut along a slope: the two halves slide apart.
@@ -941,7 +1063,7 @@ function drawEnemy() {
     g.translate(half * age * 46, half * -age * 34);
     place();
     g.beginPath(); g.moveTo(-90, -24); g.lineTo(90, -66); g.lineTo(90, half * -160); g.lineTo(-90, half * -160); g.closePath(); g.clip();
-    oni(g); g.restore();
+    figure(g); g.restore();
   }
 }
 
@@ -1076,7 +1198,7 @@ function layout() {
   if (!art || art.scale !== scale) art = {
     scale,
     ridges: [0, 1, 2].map(i => ridgeSheet(i, Math.min(1.5, scale))),
-    solids: LEVEL.solids.map((s, i) => solidSheet([Math.max(s[0], -600), s[1], Math.min(s[2], 3700), s[3]], 20 + i, scale))
+    solids: LEVEL.solids.map((s, i) => solidSheet(s, 20 + i, scale))
   };
   art.sky = sheet(view.w, view.h, scale, g => {
     const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0, THEME.skyTop); c.addColorStop(0.75, THEME.skyLow);

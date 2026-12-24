@@ -9,7 +9,7 @@ final class PlayerControllerTests: XCTestCase {
         let inputs: [[Double]]
         let events: [String]
         let x, y, vx, vy: Double
-        let wallJumps, cuts: Int
+        let wallJumps, cuts, falls: Int
     }
 
     /// The same presses must lead to the same run in the browser and here.
@@ -40,6 +40,7 @@ final class PlayerControllerTests: XCTestCase {
             XCTAssertEqual(player.vy, run.vy, accuracy: 1e-6, run.name)
             XCTAssertEqual(player.wallJumps, run.wallJumps, run.name)
             XCTAssertEqual(player.cuts, run.cuts, run.name)
+            XCTAssertEqual(player.falls, run.falls, run.name)
         }
     }
 
@@ -111,11 +112,11 @@ final class PlayerControllerTests: XCTestCase {
     func testFastApproachLeavesTimeToReact() {
         let player = playerOnPlatform()
         var readyDistance = 0.0
-        while player.enemy != .standing, player.x < player.level.enemy.x {
+        while player.enemies[0].phase != .standing, player.x < player.level.enemies[0].x {
             player.step(PlayerInput(steer: 1))
-            readyDistance = player.level.enemy.x - player.x
+            readyDistance = player.level.enemies[0].x - player.x
         }
-        XCTAssertEqual(player.enemy, .standing)
+        XCTAssertEqual(player.enemies[0].phase, .standing)
         let config = player.config
         XCTAssertGreaterThanOrEqual(readyDistance, config.run.speed * config.entrance.reaction + config.entrance.clearance - 10)
     }
@@ -132,15 +133,42 @@ final class PlayerControllerTests: XCTestCase {
             }
         }
         // The turn back comes in the middle of the entrance, which waits for the ninja to return.
-        walk(1) { player.enemy == .slit }
+        walk(1) { player.enemies[0].phase == .slit }
         walk(-1) { player.x < 1500 }
-        XCTAssertEqual(player.enemy, .curl, "Nobody steps out behind the ninja")
+        XCTAssertEqual(player.enemies[0].phase, .curl, "Nobody steps out behind the ninja")
         XCTAssertFalse(kinds.contains(.stumbled))
-        walk(1) { player.enemy == .standing }
+        walk(1) { player.enemies[0].phase == .standing }
         walk(-1) { player.x < 1500 }
-        walk(1) { player.x > player.level.enemy.x + 100 }
+        walk(1) { player.x > player.level.enemies[0].x + 100 }
         for kind in [PlayerEvent.Kind.bladeShown, .slitOpened, .paperCurled, .enemyStepped, .enemyReady] {
             XCTAssertEqual(kinds.filter { $0 == kind }.count, 1, kind.rawValue)
+        }
+    }
+
+    // MARK: Ink and lanterns
+
+    func testFallLeadsBackToTheLastLantern() {
+        let player = playerOnPlatform()
+        // Runs off the first ledge without jumping. The enemies stay as they were.
+        var phase = EnemyState.hidden
+        for _ in 0..<(120 * 20) where player.falls == 0 {
+            phase = player.enemies[0].phase
+            player.step(PlayerInput(steer: 1))
+        }
+        XCTAssertEqual(player.falls, 1)
+        XCTAssertEqual(player.x, player.level.lanterns[0].x)
+        XCTAssertEqual(player.y, player.level.lanterns[0].y)
+        XCTAssertEqual(player.vx, 0)
+        XCTAssertEqual(player.movement, .run)
+        XCTAssertEqual(player.enemies[0].phase, phase)
+        XCTAssertGreaterThan(player.time, 0)
+    }
+
+    /// Nobody waits right beside the place where a run goes on.
+    func testLanternsAreAwayFromEnemies() {
+        let level = LevelLayout.firstStage
+        for lantern in level.lanterns {
+            for enemy in level.enemies { XCTAssertGreaterThan(abs(enemy.x - lantern.x), 250) }
         }
     }
 
@@ -189,12 +217,12 @@ final class PlayerControllerTests: XCTestCase {
         let player = playerOnFirstWall()
         player.step(PlayerInput(jump: true))
         player.restart()
-        XCTAssertEqual(player.x, LevelLayout.test.start.x)
+        XCTAssertEqual(player.x, LevelLayout.firstStage.start.x)
         XCTAssertEqual(player.movement, .run)
         XCTAssertEqual(player.wallJumps, 0)
         XCTAssertEqual(player.time, 0)
         XCTAssertEqual(player.vx, 0)
-        XCTAssertEqual(player.enemy, .hidden)
+        XCTAssertEqual(player.enemies[0].phase, .hidden)
     }
 
     // MARK: Helpers

@@ -15,6 +15,7 @@ struct GameConfig {
     var target = Target()
     var enemy = Enemy()
     var entrance = Entrance()
+    var ink = Ink()
     var finish = Finish()
     var camera = Camera()
     var input = Input()
@@ -117,8 +118,15 @@ struct GameConfig {
         var clearance = 70.0
         /// A slower or standing ninja counts as this fast for the trigger distance.
         var slowest = 120.0
+        /// The ninja may be this far above the enemy's floor.
+        var above = 160.0
 
         var duration: Double { blade + slit + curl + step }
+    }
+
+    struct Ink {
+        /// How deep the feet sink before the fall counts.
+        var depth = 24.0
     }
 
     struct Finish {
