@@ -47,7 +47,7 @@ private struct MainMenu: View {
             Text(L10n.title).font(.paper(40, isBold: true)).accessibilityAddTraits(.isHeader)
             Text(L10n.goal).font(.paper(19))
             Button { model.pressMain() } label: {
-                Text("\(isFresh ? L10n.play : L10n.resumeGame): \(L10n.stageName(model.lastOpenStage.stage?.number ?? 1))")
+                Text("\(isFresh ? L10n.play : L10n.resumeGame): \(L10n.stageName(model.currentStage.stage?.number ?? 1))")
             }
             .buttonStyle(PaperButton(isMain: true))
             HStack(spacing: 8) {

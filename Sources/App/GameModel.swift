@@ -30,14 +30,15 @@ final class GameModel: ObservableObject {
         self.store = store
         let progress = store.load()
         self.progress = progress
-        level = Self.lastOpenStage(progress)
+        level = Self.currentStage(progress)
     }
 
-    private static func lastOpenStage(_ progress: Progress) -> LevelLayout {
-        LevelLayout.stages.last { $0.stage.map { progress.isOpen($0.number) } ?? false } ?? .firstStage
+    /// The first stage that is not done yet.
+    private static func currentStage(_ progress: Progress) -> LevelLayout {
+        LevelLayout.stages.first { $0.stage.map { progress.best[$0.number] == nil } ?? false } ?? .oniStage
     }
 
-    var lastOpenStage: LevelLayout { Self.lastOpenStage(progress) }
+    var currentStage: LevelLayout { Self.currentStage(progress) }
 
     var nextStage: LevelLayout? {
         guard let number = level.stage?.number, number < LevelLayout.stages.count else { return nil }
@@ -78,7 +79,7 @@ final class GameModel: ObservableObject {
     /// What Return and Space do in a menu: the same as its red button.
     func pressMain() {
         switch screen {
-        case .menu: open(lastOpenStage)
+        case .menu: open(currentStage)
         case .pause: resume()
         case .result:
             if let nextStage { open(nextStage) } else { restart() }

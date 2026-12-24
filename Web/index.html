@@ -1587,8 +1587,9 @@ function show(next) {
   const panel = make('section', next);
   layer.append(panel);
   if (next === 'menu') {
-    const last = STAGES.filter(s => progress.isOpen(s.stage)).at(-1);
-    panel.append(make('h1', '', 'Ninja Rift'), make('p', '', TEXT.goal), button(`${progress.best[1] ? TEXT.continue : TEXT.play}: ${TEXT.stages[last.stage - 1]}`, () => open(last), 'main'));
+    // The first stage that is not done yet.
+    const current = STAGES.find(s => !progress.best[s.stage]) ?? STAGES.at(-1);
+    panel.append(make('h1', '', 'Ninja Rift'), make('p', '', TEXT.goal), button(`${progress.best[1] ? TEXT.continue : TEXT.play}: ${TEXT.stages[current.stage - 1]}`, () => open(current), 'main'));
     const list = make('div', 'stages');
     STAGES.forEach((stage, i) => {
       const best = progress.best[stage.stage], isOpen = progress.isOpen(stage.stage), node = button('', () => open(stage));

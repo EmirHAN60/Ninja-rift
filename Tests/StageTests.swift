@@ -150,6 +150,10 @@ final class StageTests: XCTestCase {
         XCTAssertEqual(progress.best[1], StageBest(score: 2000, time: 40, stars: 2))
         XCTAssertTrue(progress.isOpen(2))
         XCTAssertFalse(progress.isOpen(3))
+        XCTAssertFalse(progress.isOpen(5))
+        _ = progress.record(stage: 5, StageBest(score: 1, time: 1, stars: 1))
+        XCTAssertTrue(progress.isOpen(5), "Won in practice")
+        XCTAssertFalse(progress.isOpen(4))
     }
 
     func testProgressIsSavedAndBrokenDataIsANewGame() throws {
@@ -187,7 +191,7 @@ final class StageTests: XCTestCase {
         let player = PlayerController(level: .firstStage)
         model.finish(player)
         XCTAssertEqual(model.screen, .result)
-        XCTAssertEqual(model.lastOpenStage.stage?.number, 2)
+        XCTAssertEqual(model.currentStage.stage?.number, 2)
         model.pressMain()
         XCTAssertEqual(model.level.stage?.number, 2)
     }
