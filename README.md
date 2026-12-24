@@ -143,7 +143,7 @@ In the chain test first: hold D and click three times, then jump back and click 
 - 300 random fights never left the Oni's arena.
 - Menus, pause, results, saved and broken progress, and several inputs at once with keyboard, mouse and emulated touch in Chromium.
 
-**Checked on GitHub's Macs:** see the latest run under **Actions**. It builds the unsigned release version, runs all tests and takes simulator screenshots.
+**Checked on GitHub's Macs (Xcode 26, commit `dea431f`):** the unsigned release build, and all 67 tests on macOS 15 and macOS 26. They include 59 browser runs replayed exactly. Simulator screenshots of the menus, pause, results, every guard role and every Oni attack were looked at. The scenes in them are played by a script. Later commits: see **Actions**.
 
 **Not checked:**
 

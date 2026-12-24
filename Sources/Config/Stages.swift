@@ -246,6 +246,6 @@ extension LevelLayout {
         enemies: [EnemySpot(x: 620, y: 0, role: .oni)],
         finish: Spot(x: 800, y: 0),
         stage: Stage(number: 5, par: 75, stars: [5000, 6500]),
-        viewRange: -40...1000
+        viewRange: -100...1000
     )
 }

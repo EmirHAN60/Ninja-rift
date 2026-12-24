@@ -7,11 +7,11 @@ struct StageBest: Codable, Equatable {
     var stars: Int
 }
 
-/// The best results by stage number. A stage opens once the one before it is done.
+/// The best results by stage number. A stage opens once the one before it is done, or once it was won in practice.
 struct Progress: Codable, Equatable {
     private(set) var best: [Int: StageBest] = [:]
 
-    func isOpen(_ stage: Int) -> Bool { stage == 1 || best[stage - 1] != nil }
+    func isOpen(_ stage: Int) -> Bool { stage == 1 || best[stage - 1] != nil || best[stage] != nil }
 
     /// Returns whether the score is a new best.
     mutating func record(stage: Int, _ result: StageBest) -> Bool {

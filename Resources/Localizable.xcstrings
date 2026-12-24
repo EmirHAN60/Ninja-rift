@@ -24,13 +24,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You beat the Oni and crossed every stage."
+            "value" : "The Oni is beaten."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oni’yi yendin ve bütün bölümleri geçtin."
+            "value" : "Oni yenildi."
           }
         }
       }

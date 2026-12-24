@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ninja Rift playtest</title>
-<meta name="claude:search" content="A playable side-scrolling ninja game set in a layered Japanese paper diorama. The player runs, wall jumps, chains sword dashes between guards and dives onto them through several stages, with a main menu, pause, scores, stars and saved progress, plus practice levels. Guards with swords, spears, shields and bows. Works with keyboard and mouse, mouse only, or touch. Similar to an action platformer.">
+<meta name="claude:search" content="A playable side-scrolling ninja game set in a layered Japanese paper diorama. The player runs, wall jumps, chains sword dashes between guards and dives onto them through several stages, with a main menu, pause, scores, stars and saved progress, plus practice levels. Guards with swords, spears, shields and bows, and an Oni boss. Works with keyboard and mouse, mouse only, or touch. Similar to an action platformer.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
@@ -304,7 +304,7 @@ const STAGE5 = {
   ink: [], lanterns: [], target: null,
   enemies: [{ x: 620, y: 0, role: 'oni' }],
   finish: { x: 800, y: 0 },
-  viewRange: [-40, 1000]
+  viewRange: [-100, 1000]
 };
 
 // The combat test: four enemies at different heights, a climb and a gate. The enemies come back after all four are cut.
@@ -1175,7 +1175,7 @@ const TEXT = {
     stages: ['Paper Valley', 'Crane Bridges', 'Ink Steps', 'Lantern Tower', 'The Oni’s Gate'], practice: 'Practice', practices: ['Chain test', 'Combat run', 'Oni fight'],
     play: 'Play', continue: 'Continue', resume: 'Resume', restart: 'Restart', menu: 'Main menu', next: 'Next stage', again: 'Again',
     paused: 'Paused', best: 'Best', locked: 'Locked', stars: n => `${n} of 3 stars`, stage: n => `Stage ${n}`,
-    allDone: 'You beat the Oni and crossed every stage.', signOni: ['The Oni blocks well', 'Strike when it glows gold'], newBest: 'New best score',
+    allDone: 'The Oni is beaten.', signOni: ['The Oni blocks well', 'Strike when it glows gold'], newBest: 'New best score',
     rows: { points: 'Fighting', time: 'Time bonus', unhurt: 'Never hit', falls: 'Falls', score: 'Score' }, cut: (cuts, all, time) => `${cuts} of ${all} cut   ·   ${time} s`,
     signSpear: ['Spears reach far', 'Dash past, then cut'], signArcher: ['Arrows fly straight', 'Cut them or jump'], signShield: ['Shields take two hits', 'Or dive onto them'],
     notSaved: 'This browser keeps no progress for this page.',
@@ -1195,7 +1195,7 @@ const TEXT = {
     stages: ['Kâğıt Vadi', 'Turna Köprüleri', 'Mürekkep Basamakları', 'Fener Kulesi', 'Oni’nin Kapısı'], practice: 'Alıştırma', practices: ['Zincir testi', 'Dövüş koşusu', 'Oni dövüşü'],
     play: 'Oyna', continue: 'Devam et', resume: 'Sürdür', restart: 'Baştan başla', menu: 'Ana menü', next: 'Sonraki bölüm', again: 'Tekrar',
     paused: 'Duraklatıldı', best: 'En iyi', locked: 'Kilitli', stars: n => `3 yıldızdan ${n}`, stage: n => `Bölüm ${n}`,
-    allDone: 'Oni’yi yendin ve bütün bölümleri geçtin.', signOni: ['Oni sıkı savunur', 'Altın gibi parlayınca vur'], newBest: 'Yeni en iyi puan',
+    allDone: 'Oni yenildi.', signOni: ['Oni sıkı savunur', 'Altın gibi parlayınca vur'], newBest: 'Yeni en iyi puan',
     rows: { points: 'Dövüş', time: 'Süre bonusu', unhurt: 'Hiç vurulmadan', falls: 'Düşme', score: 'Puan' }, cut: (cuts, all, time) => `${cuts} / ${all} kesildi   ·   ${time} sn`,
     signSpear: ['Mızrak uzağa erişir', 'Atılıp geç, sonra kes'], signArcher: ['Oklar düz uçar', 'Kes veya zıpla'], signShield: ['Kalkan iki vuruş ister', 'Ya da üstüne dal'],
     notSaved: 'Bu tarayıcı bu sayfa için ilerlemeyi saklamıyor.',
@@ -1557,8 +1557,8 @@ const progress = {
     try { localStorage.setItem(this.key, JSON.stringify({ version: 1, best: this.best })); } catch { this.saved = false; }
     return isBest;
   },
-  /// A stage opens once the one before it is done.
-  isOpen(id) { return id === 1 || !!this.best[id - 1]; }
+  /// A stage opens once the one before it is done, or once it was won in practice.
+  isOpen(id) { return id === 1 || !!this.best[id - 1] || !!this.best[id]; }
 };
 progress.load();
 
