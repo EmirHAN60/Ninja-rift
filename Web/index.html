@@ -37,14 +37,29 @@ const CONFIG = {
     jumpAway: 300, jumpUp: 600, steering: 60, steerLock: 0.55, release: 0.12
   },
   slam: { hang: 0.05, speed: 1000, drift: 0.25, reach: 90 },
-  attack: { duration: 0.28, hitFrom: 0.03, hitUntil: 0.20, buffer: 0.12, reach: 62, below: 8, above: 14 },
+  // One entry for each slash of the chain: the cut itself, when it hits, and a recovery that any new press interrupts.
+  attack: {
+    slashes: [
+      { cut: 0.16, hitFrom: 0.03, recovery: 0.12, reach: 62 },
+      { cut: 0.15, hitFrom: 0.03, recovery: 0.12, reach: 62 },
+      { cut: 0.15, hitFrom: 0.03, recovery: 0.12, reach: 68 },
+      { cut: 0.22, hitFrom: 0.05, recovery: 0.18, reach: 76 }
+    ],
+    chainWindow: 0.45, buffer: 0.12, below: 8, above: 14
+  },
+  dash: {
+    range: 230, height: 150, speed: 900, longest: 0.28, stop: 46, nearest: 58, exitSpeed: 200, exitRise: 170
+  },
+  combo: { timeout: 5 },
   target: { width: 30, height: 54 },
-  enemy: { width: 40, height: 84, stumble: 0.5, stumbleSpeed: 0.35, contactPause: 1 },
+  enemy: { width: 40, height: 84, stumble: 0.5, stumbleSpeed: 0.35, contactPause: 1,
+    range: 80, windup: 0.55, strike: 0.14, rest: 1.1, strikeReach: 72, push: 220, attackers: 1, attackGap: 0.35 },
   entrance: { blade: 0.25, slit: 0.25, curl: 0.2, step: 0.3, reaction: 0.4, clearance: 70, slowest: 120, above: 160 },
   ink: { depth: 24 },
   finish: { restartDelay: 0.5, braking: 420 },
   camera: {
-    viewHeight: 420, ahead: 110, followLook: 2, lift: 105, headroom: 170, footroom: 60, followX: 5, followY: 5,
+    viewHeight: 420, ahead: 110, followLook: 2, lift: 105, headroom: 170, footroom: 20, followX: 5, followY: 7,
+    climbLead: 60, fallLead: 80, leadFollow: 5,
     slamShake: 5, wallShake: 1.5, shakeTime: 0.18
   }
 };
@@ -98,6 +113,27 @@ const LEVEL = {
   finish: { x: 10740, y: 1300 }
 };
 
+// The combat test: four enemies at different heights, a climb and a gate. The enemies come back after all four are cut.
+const COMBAT = {
+  start: { x: 80, y: 0 },
+  solids: [
+    [-600, -400, -60, 900],
+    [-60, -400, 1640, 0],
+    [700, 69, 940, 95],
+    [1060, 164, 1320, 190],
+    [1460, 130, 1490, 560],
+    [1640, -400, 3000, 380]
+  ],
+  ink: [],
+  lanterns: [],
+  target: { x: 330, y: 0 },
+  enemies: [{ x: 620, y: 0 }, { x: 830, y: 95 }, { x: 1200, y: 190 }, { x: 1840, y: 380 }],
+  finish: { x: 2250, y: 380 },
+  // How far below an enemy's floor its entrance can start, and the pause before a new round.
+  below: 400,
+  returnAfter: 1.5
+};
+
 const approach = (value, goal, step) =>
   value < goal ? Math.min(value + step, goal) : Math.max(value - step, goal);
 
@@ -105,6 +141,8 @@ class PlayerController {
   constructor(config = CONFIG, level = LEVEL) {
     this.config = config;
     this.level = level;
+    // What the screen shows. The game sets it before every step; without a screen everything counts as visible.
+    this.view = { left: -Infinity, right: Infinity, bottom: -Infinity, top: Infinity };
     this.restart();
   }
 
@@ -117,6 +155,16 @@ class PlayerController {
     this.movement = 'run';
     this.action = 'none';
     this.attackTime = 0;
+    this.slash = 0;
+    this.chainTime = 0;
+    this.nextSlash = false;
+    this.dashTime = 0;
+    this.dashX = this.dashY = 0;
+    this.combo = 0;
+    this.comboTime = 0;
+    this.attackGap = 0;
+    this.returnTime = 0;
+    this.rounds = 0;
     this.jumpBuffer = 0;
     this.attackBuffer = 0;
     this.groundCoyote = 0;
@@ -129,8 +177,9 @@ class PlayerController {
     this.peelTime = 0;
     this.canPeel = false;
     this.steering = 0;
+    this.steerFacing = 1;
     this.targetCut = false;
-    this.enemies = this.level.enemies.map(e => ({ x: e.x, y: e.y, elite: !!e.elite, phase: 'hidden', time: 0, facing: -1 }));
+    this.enemies = this.level.enemies.map(e => ({ x: e.x, y: e.y, elite: !!e.elite, phase: 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0 }));
     this.contactPause = 0;
     this.wallJumps = 0;
     this.falls = 0;
@@ -157,8 +206,11 @@ class PlayerController {
       this.move(dt);
       return;
     }
-    this.jumpBuffer = input.jump ? c.jump.buffer : Math.max(0, this.jumpBuffer - dt);
+    // A jump pressed during a dash waits until the dash ends.
+    this.jumpBuffer = input.jump ? c.jump.buffer : this.movement === 'dash' ? this.jumpBuffer : Math.max(0, this.jumpBuffer - dt);
     this.attackBuffer = input.attack ? c.attack.buffer : Math.max(0, this.attackBuffer - dt);
+    this.comboTime = Math.max(0, this.comboTime - dt);
+    if (this.comboTime === 0) this.combo = 0;
     this.groundCoyote = Math.max(0, this.groundCoyote - dt);
     this.wallCoyote = Math.max(0, this.wallCoyote - dt);
     this.stumbleTime = Math.max(0, this.stumbleTime - dt);
@@ -168,6 +220,7 @@ class PlayerController {
     // A thumb that rests almost in the middle counts as no steering.
     this.steering = Math.abs(input.steer) < 0.1 ? 0 : Math.max(-1, Math.min(1, input.steer));
 
+    this.steerFacing = this.steering === 0 ? this.facing : Math.sign(this.steering);
     this.updateAttack(dt);
     if (input.slam) this.startSlam();
     this.tryJump();
@@ -209,28 +262,107 @@ class PlayerController {
     this.movement = 'run';
     this.action = 'none';
     this.jumpBuffer = this.attackBuffer = this.groundCoyote = this.wallCoyote = 0;
-    this.wallSide = this.slideTime = this.stumbleTime = 0;
+    this.wallSide = this.slideTime = this.stumbleTime = this.dashTime = this.chainTime = 0;
+    this.combo = this.comboTime = 0;
+    this.nextSlash = false;
     this.events.push({ kind: 'returned', x: this.x, y: this.y });
   }
 
-  // The action state never touches the movement state.
+  // The action state (none, slashing, recovering) runs beside the movement. Only a dash links the two.
   updateAttack(dt) {
-    const a = this.config.attack;
-    if (this.action === 'attacking') {
-      this.attackTime += dt;
-      if (this.attackTime >= a.duration) this.action = 'none';
+    const a = this.config.attack, now = a.slashes[this.slash];
+    this.chainTime = Math.max(0, this.chainTime - dt);
+    if (this.action !== 'none') {
+      // During a dash the blade is held back, so the cut lands on arrival.
+      this.attackTime = this.movement === 'dash' ? Math.min(this.attackTime + dt, now.hitFrom) : this.attackTime + dt;
+      if (this.action === 'slashing' && this.attackBuffer > 0) { this.nextSlash = true; this.attackBuffer = 0; }
+      if (this.action === 'slashing' && this.attackTime >= now.cut) this.action = 'recovering';
+      if (this.action === 'recovering' && this.attackTime >= now.cut + now.recovery) {
+        this.action = 'none';
+        this.chainTime = a.chainWindow;
+      }
     }
-    if (this.action === 'none' && this.attackBuffer > 0) {
-      this.action = 'attacking';
-      this.attackTime = 0;
-      this.attackBuffer = 0;
-      this.events.push({ kind: 'attacked', x: this.x, y: this.y });
+    if (this.action === 'slashing' || !(this.nextSlash || this.attackBuffer > 0) || this.movement === 'cleared') return;
+    this.slash = this.action === 'recovering' || this.chainTime > 0 ? (this.slash + 1) % a.slashes.length : 0;
+    this.action = 'slashing';
+    this.attackTime = 0;
+    this.attackBuffer = 0;
+    this.nextSlash = false;
+    this.chainTime = 0;
+    this.events.push({ kind: 'attacked', x: this.x, y: this.y });
+    this.startDash();
+  }
+
+  /// One press, one target: the nearest standing enemy in the pressed direction that is on screen, in range and not behind paper.
+  dashTarget() {
+    const d = this.config.dash, body = this.config.body, size = this.config.enemy, v = this.view, way = this.steerFacing;
+    let best = null, nearest = Infinity;
+    for (const enemy of this.enemies) {
+      const ahead = (enemy.x - this.x) * way, height = enemy.y - this.y, distance = Math.sqrt(ahead * ahead + height * height);
+      if (enemy.phase !== 'standing' || ahead <= 0 || distance > d.range || Math.abs(height) > d.height || distance >= nearest) continue;
+      if (enemy.x - size.width / 2 < v.left || enemy.x + size.width / 2 > v.right || enemy.y < v.bottom || enemy.y + size.height > v.top) continue;
+      if (this.isBlocked(this.x, this.y + body.height / 2, enemy.x, enemy.y + size.height / 2)) continue;
+      best = enemy;
+      nearest = distance;
     }
+    return best;
+  }
+
+  /// Whether a straight line touches a solid.
+  isBlocked(x0, y0, x1, y1) {
+    return this.level.solids.some(([left, bottom, right, top]) => {
+      let from = 0, to = 1;
+      for (const [start, way, low, high] of [[x0, x1 - x0, left, right], [y0, y1 - y0, bottom, top]]) {
+        if (way === 0) { if (start <= low || start >= high) return false; continue; }
+        const a = (low - start) / way, b = (high - start) / way;
+        from = Math.max(from, Math.min(a, b));
+        to = Math.min(to, Math.max(a, b));
+      }
+      return from < to;
+    });
+  }
+
+  startDash() {
+    if (this.movement === 'groundSlam' || this.movement === 'cleared') return;
+    const d = this.config.dash, enemy = this.dashTarget();
+    // Close enough already, or nobody there: a normal slash.
+    if (!enemy) return;
+    const way = Math.sign(enemy.x - this.x);
+    if (Math.abs(enemy.x - this.x) <= d.nearest && Math.abs(enemy.y - this.y) < this.config.body.height) { this.facing = way; return; }
+    const goalX = Math.abs(enemy.x - this.x) <= d.stop ? this.x : enemy.x - way * d.stop;
+    const far = Math.sqrt((goalX - this.x) ** 2 + (enemy.y - this.y) ** 2);
+    this.facing = way;
+    this.movement = 'dash';
+    this.dashTime = Math.min(d.longest, far / d.speed);
+    this.dashX = (goalX - this.x) / far * d.speed;
+    this.dashY = (enemy.y - this.y) / far * d.speed;
+    this.groundCoyote = this.wallCoyote = 0;
+    this.slideTime = 0;
+    this.wallSide = 0;
+    this.stumbleTime = 0;
+    this.events.push({ kind: 'dashed', x: this.x, y: this.y });
+  }
+
+  /// Hands control back at once. The dash never goes on after a collision.
+  endDash(hitWall) {
+    const d = this.config.dash;
+    this.dashTime = 0;
+    this.movement = this.onFloor() ? 'run' : 'jump';
+    this.vx = hitWall ? 0 : this.facing * d.exitSpeed;
+    // A small lift in the air leaves time for the next slash.
+    this.vy = this.movement === 'run' || hitWall ? 0 : d.exitRise;
+    this.events.push({ kind: hitWall ? 'dashStopped' : 'dashEnded', x: this.x, y: this.y });
+  }
+
+  onFloor() {
+    const half = this.config.body.width / 2;
+    return this.level.solids.some(s => Math.abs(this.y - s[3]) < 0.001 && this.x + half > s[0] && this.x - half < s[2]);
   }
 
   startSlam() {
-    if (this.movement === 'run' || this.movement === 'groundSlam') return;
+    if (this.movement === 'run' || this.movement === 'groundSlam' || (this.movement === 'dash' && this.onFloor())) return;
     this.movement = 'groundSlam';
+    this.dashTime = 0;
     this.hangTime = this.config.slam.hang;
     this.wallCoyote = 0;
     this.groundCoyote = 0;
@@ -240,7 +372,7 @@ class PlayerController {
   }
 
   tryJump() {
-    if (this.jumpBuffer <= 0 || this.movement === 'groundSlam') return;
+    if (this.jumpBuffer <= 0 || this.movement === 'groundSlam' || this.movement === 'dash') return;
     const c = this.config;
     if (this.movement === 'run' || this.groundCoyote > 0) {
       this.movement = 'jump';
@@ -264,6 +396,7 @@ class PlayerController {
 
   steer(dt) {
     const c = this.config, steer = this.steering;
+    if (this.movement === 'dash') { this.vx = this.dashX; return; }
     if (this.movement === 'groundSlam' || this.movement === 'wallSlide') return;
     let goal, rate;
     if (this.movement === 'wallBounce' && this.bounceTime < c.wall.steerLock) {
@@ -288,6 +421,7 @@ class PlayerController {
 
   fall(dt) {
     const c = this.config;
+    if (this.movement === 'dash') { this.vy = this.dashY; return; }
     if (this.movement === 'groundSlam') {
       this.hangTime -= dt;
       this.vy = this.hangTime > 0 ? 0 : -c.slam.speed;
@@ -307,13 +441,15 @@ class PlayerController {
 
   move(dt) {
     const half = this.config.body.width / 2, tall = this.config.body.height;
-    const wasRunning = this.movement === 'run';
+    const wasRunning = this.movement === 'run', dashing = this.movement === 'dash';
+    let blocked = false;
 
     this.x += this.vx * dt;
     for (const s of this.level.solids) {
       if (!this.overlaps(s, this.x, this.y)) continue;
       this.x = this.vx > 0 ? s[0] - half : s[2] + half;
       this.vx = 0;
+      blocked = true;
     }
 
     this.y += this.vy * dt;
@@ -322,13 +458,25 @@ class PlayerController {
       if (!this.overlaps(s, this.x, this.y)) continue;
       if (this.vy <= 0) { this.y = s[3]; landed = true; } else { this.y = s[1] - tall; }
       this.vy = 0;
+      if (dashing && !landed) blocked = true;
     }
     if (this.movement === 'cleared') return;
+    if (dashing) {
+      this.dashTime -= dt;
+      if (blocked) {
+        this.endDash(true);
+        // The wall can be gripped in the same step, so a waiting jump becomes a wall jump.
+        if (this.movement !== 'run') this.updateWall(dt);
+      } else if (landed || this.dashTime <= 1e-9) this.endDash(false);
+      return;
+    }
 
     if (landed) {
       if (this.movement === 'groundSlam') {
         this.events.push({ kind: 'slamLanded', x: this.x, y: this.y });
         this.slamTargets();
+        // A slam keeps the chain alive.
+        this.chainTime = this.config.attack.chainWindow;
       } else if (!wasRunning) {
         this.events.push({ kind: 'landed', x: this.x, y: this.y });
       }
@@ -376,16 +524,17 @@ class PlayerController {
   }
 
   updateTargets(dt) {
-    const c = this.config;
-    const striking = this.action === 'attacking' &&
-      this.attackTime >= c.attack.hitFrom && this.attackTime <= c.attack.hitUntil;
+    const c = this.config, now = c.attack.slashes[this.slash];
+    const striking = this.action === 'slashing' && this.movement !== 'dash' && this.attackTime >= now.hitFrom;
     if (striking && !this.targetCut && this.bladeReaches(this.level.target, c.target)) this.cutTarget();
+    this.attackGap = Math.max(0, this.attackGap - dt);
     for (const enemy of this.enemies) {
       this.updateEntrance(enemy, dt);
       // Only a complete entrance makes an enemy dangerous.
       if (enemy.phase !== 'standing') continue;
-      if (striking && this.bladeReaches(enemy, c.enemy)) this.cutEnemy(enemy);
-      else if (this.contactPause === 0 &&
+      if (striking && this.bladeReaches(enemy, c.enemy)) { this.cutEnemy(enemy); continue; }
+      this.updateEnemyAttack(enemy, dt);
+      if (this.contactPause === 0 && this.movement !== 'dash' && this.action !== 'slashing' &&
           Math.abs(this.x - enemy.x) < (c.body.width + c.enemy.width) / 2 &&
           this.y < enemy.y + c.enemy.height && this.y + c.body.height > enemy.y) {
         this.contactPause = c.enemy.contactPause;
@@ -393,6 +542,53 @@ class PlayerController {
         this.events.push({ kind: 'stumbled', x: this.x, y: this.y });
       }
     }
+    this.updateRound(dt);
+  }
+
+  /// rest, windup (the warning), strike, rest. Only a few enemies may leave `rest` at the same time.
+  updateEnemyAttack(enemy, dt) {
+    const e = this.config.enemy, body = this.config.body;
+    const sameHeight = this.y < enemy.y + e.height && this.y + body.height > enemy.y;
+    enemy.moveTime += dt;
+    if (enemy.move === 'rest') {
+      if (this.x !== enemy.x) enemy.facing = Math.sign(this.x - enemy.x);
+      const attackers = this.enemies.filter(o => o.phase === 'standing' && o.move !== 'rest').length;
+      if (enemy.moveTime < enemy.pause || attackers >= e.attackers || this.attackGap > 0 ||
+          !sameHeight || Math.abs(this.x - enemy.x) > e.range) return;
+      this.enemyMove(enemy, 'windup');
+      this.events.push({ kind: 'enemyWarned', x: enemy.x, y: enemy.y });
+    } else if (enemy.move === 'windup') {
+      if (enemy.moveTime >= e.windup) { this.enemyMove(enemy, 'strike'); this.events.push({ kind: 'enemyStruck', x: enemy.x, y: enemy.y }); }
+    } else {
+      const ahead = (this.x - enemy.x) * enemy.facing;
+      if (this.contactPause === 0 && this.movement !== 'dash' && sameHeight && ahead > -body.width / 2 && ahead < e.strikeReach) {
+        this.contactPause = e.contactPause;
+        this.stumbleTime = e.stumble;
+        this.combo = this.comboTime = 0;
+        if (this.movement !== 'groundSlam') this.vx = enemy.facing * e.push;
+        this.events.push({ kind: 'wasHit', x: this.x, y: this.y });
+      }
+      if (enemy.moveTime >= e.strike) { enemy.pause = e.rest; this.attackGap = e.attackGap; this.enemyMove(enemy, 'rest'); }
+    }
+  }
+
+  enemyMove(enemy, move) { enemy.move = move; enemy.moveTime = 0; }
+
+  /// Only in the combat test: a new round once every enemy is cut.
+  updateRound(dt) {
+    if (!this.level.returnAfter || this.enemies.some(e => e.phase !== 'cut')) return;
+    this.returnTime += dt;
+    if (this.returnTime < this.level.returnAfter) return;
+    this.returnTime = 0;
+    this.rounds += 1;
+    this.targetCut = false;
+    for (const enemy of this.enemies) { enemy.phase = 'hidden'; enemy.time = 0; enemy.facing = -1; }
+    this.events.push({ kind: 'roundStarted', x: this.x, y: this.y });
+  }
+
+  countHit() {
+    this.combo += 1;
+    this.comboTime = this.config.combo.timeout;
   }
 
   get entranceDuration() { const e = this.config.entrance; return e.blade + e.slit + e.curl + e.step; }
@@ -406,7 +602,7 @@ class PlayerController {
   /// The enemy's place must lie in front of the player, not too close, not too far, and on the same floor.
   inRange(enemy) {
     const e = this.config.entrance, ahead = (enemy.x - this.x) * this.facing;
-    return ahead >= e.clearance && ahead <= this.triggerDistance && this.y >= enemy.y - 1 && this.y <= enemy.y + e.above;
+    return ahead >= e.clearance && ahead <= this.triggerDistance && this.y >= enemy.y - (this.level.below || 1) && this.y <= enemy.y + e.above;
   }
 
   /// hidden, blade, slit, curl, step, standing, cut: always forwards, once per run.
@@ -425,6 +621,8 @@ class PlayerController {
   enter(enemy, phase) {
     enemy.phase = phase;
     enemy.time = 0;
+    enemy.move = 'rest';
+    enemy.moveTime = enemy.pause = 0;
     const kind = { blade: 'bladeShown', slit: 'slitOpened', curl: 'paperCurled', step: 'enemyStepped', standing: 'enemyReady' }[phase];
     this.events.push({ kind, x: enemy.x, y: enemy.y });
   }
@@ -432,7 +630,7 @@ class PlayerController {
   bladeReaches(spot, size) {
     const c = this.config, a = c.attack, half = size.width / 2;
     const back = this.x - this.facing * c.body.width / 2;
-    const tip = this.x + this.facing * a.reach;
+    const tip = this.x + this.facing * a.slashes[this.slash].reach;
     return Math.max(back, tip) > spot.x - half && Math.min(back, tip) < spot.x + half &&
       this.y - a.below < spot.y + size.height && this.y + c.body.height + a.above > spot.y;
   }
@@ -446,10 +644,12 @@ class PlayerController {
 
   cutTarget() {
     this.targetCut = true;
+    this.countHit();
     this.events.push({ kind: 'targetCut', x: this.level.target.x, y: this.level.target.y });
   }
 
   cutEnemy(enemy) {
+    this.countHit();
     enemy.phase = 'cut';
     enemy.time = 0;
     this.events.push({ kind: 'enemyCut', x: enemy.x, y: enemy.y });
@@ -460,7 +660,8 @@ const TEXT = {
   en: {
     goal: 'Cross the paper valley, beat the Oni and reach the red gate.',
     start: 'Click or press Space to start', startTouch: 'Tap to start',
-    signAttack: 'Cut the target', signWalls: 'Jump from wall to wall', signSlam: 'Dive down from the air', signInk: 'Jump over the ink',
+    signAttack: 'Cut the target', signWalls: 'Jump from wall to wall', signSlam: 'Dive down from the air', signInk: 'Jump over the ink', signDash: 'Attack towards a guard to dash',
+    goalCombat: 'Combat test: cut all four guards before the combo runs out.', combat: 'Combat test', hits: 'hits',
     attackMouse: 'Left click', attackTouch: 'Blade button',
     jumpMouse: 'Space or right click', jumpTouch: 'Arrow button',
     slamMouse: 'S', slamTouch: 'Swipe down',
@@ -475,7 +676,8 @@ const TEXT = {
   tr: {
     goal: 'Kâğıt vadiyi geç, Oni’yi yen ve kırmızı kapıya ulaş.',
     start: 'Başlamak için tıkla veya Boşluk tuşuna bas', startTouch: 'Başlamak için dokun',
-    signAttack: 'Hedefi kes', signWalls: 'Duvardan duvara zıpla', signSlam: 'Havadan aşağı dal', signInk: 'Mürekkebin üstünden zıpla',
+    signAttack: 'Hedefi kes', signWalls: 'Duvardan duvara zıpla', signSlam: 'Havadan aşağı dal', signInk: 'Mürekkebin üstünden zıpla', signDash: 'Muhafıza doğru saldır ve atıl',
+    goalCombat: 'Dövüş testi: kombo bitmeden dört muhafızı da kes.', combat: 'Dövüş testi', hits: 'vuruş',
     attackMouse: 'Sol tık', attackTouch: 'Kılıç düğmesi',
     jumpMouse: 'Boşluk veya sağ tık', jumpTouch: 'Ok düğmesi',
     slamMouse: 'S', slamTouch: 'Aşağı kaydır',
@@ -627,7 +829,7 @@ const DRAWN_FROM = -200;  // Solids are drawn down to here at most.
 /// One solid as a cut-paper block. (0, 0) of the drawing is its top left corner.
 function solidSheet(solid, seed, scale) {
   const [left, bottom, right, top] = solid, w = right - left, h = top - Math.max(bottom, DRAWN_FROM), pad = 16;
-  const wall = w < 60;
+  const wall = w < 60 || h < 60;
   const image = sheet(w + pad * 2, h + pad * 2, scale, g => {
     g.translate(pad, pad);
     g.save(); g.shadowColor = 'rgba(25,15,30,.45)'; g.shadowBlur = 9 * scale; g.shadowOffsetX = 4 * scale; g.shadowOffsetY = 3 * scale;
@@ -643,7 +845,7 @@ function solidSheet(solid, seed, scale) {
     fibres(g, 0, 0, w, h, seed, 0.8);
     g.restore();
     // Sides that can be gripped carry a gold edge with notches.
-    const sides = wall ? [0, 1] : [...(left > 0 ? [0] : []), ...(LEVEL.ink.some(i => i[0] === right || (i[0] < right && right < i[1])) ? [1] : [])];
+    const sides = wall ? [0, 1] : [...(left > 0 ? [0] : []), ...(level.ink.some(i => i[0] === right || (i[0] < right && right < i[1])) ? [1] : [])];
     for (const side of sides) {
       const x = side ? w - 6 : 0;
       g.fillStyle = THEME.grip; g.fillRect(x, 0, 6, h);
@@ -674,11 +876,21 @@ const POSES = {
   wallSlide: () => ({ lean: -0.3, hip: 22, thighA: 1.25, kneeA: 0.95, thighB: 0.65, kneeB: 0.5, armA: -0.6, elbowA: 0.3, armB: 2.35, elbowB: 0.2, blade: -0.9 }),
   wallBounce: () => ({ lean: 0.75, hip: 25, thighA: 1.0, kneeA: 1.9, thighB: -0.95, kneeB: 0.15, armA: -1.3, elbowA: 0.2, armB: 1.7, elbowB: 0.2, blade: -1.75 }),
   slam: () => ({ lean: 0.12, hip: 27, thighA: 1.5, kneeA: 2.1, thighB: 0.05, kneeB: 0.1, armA: 0.5, elbowA: 0.1, armB: 0.7, elbowB: 0.1, blade: 0 }),
+  dash: () => ({ lean: 0.95, hip: 22, thighA: 1.1, kneeA: 1.5, thighB: -1.0, kneeB: 0.1, armA: -1.2, elbowA: 0.2, armB: -0.9, elbowB: 0.2, blade: -1.7 }),
   stand: () => ({ lean: 0.08, hip: 25, thighA: 0.3, kneeA: 0.2, thighB: -0.3, kneeB: 0.05, armA: 0.35, elbowA: 0.35, armB: -0.25, elbowB: 0.35, blade: 0.95 })
 };
 
+// The look of each slash: the sword arm swings from one angle to another, the trail follows, and the body leans in.
+const SLASHES = [
+  { from: 2.7, to: 0.5, wide: 60, tall: 52, thick: 17, lean: 0.1 },
+  { from: 0.1, to: 2.6, wide: 60, tall: 56, thick: 17, lean: -0.12 },
+  { from: 2.35, to: 0.75, wide: 68, tall: 26, thick: 14, lean: 0.4 },
+  { from: 4.3, to: -0.3, wide: 74, tall: 64, thick: 24, lean: 0.3 }
+];
+
 function poseFor(p, phase) {
   switch (p.movement) {
+    case 'dash': return POSES.dash();
     case 'run': return Math.abs(p.vx) < 12 ? POSES.stand() : POSES.run(phase);
     case 'jump': return p.vy > 0 ? POSES.rise() : POSES.drop();
     case 'wallSlide': return POSES.wallSlide();
@@ -701,27 +913,37 @@ function joints(a, facing) {
 
 // ---- Game --------------------------------------------------------------
 const canvas = document.getElementById('game'), g = canvas.getContext('2d');
-const player = new PlayerController(), router = new InputRouter();
+// The combat test opens first in this checkpoint. The switch below the game leads to the full stage.
+let level = COMBAT;
+let player = new PlayerController(CONFIG, level);
+const router = new InputRouter();
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 let touchMode = matchMedia('(pointer: coarse)').matches;
 let started = false, view = { w: 800, h: CONFIG.camera.viewHeight, scale: 1 }, art = null;
 let camera = { x: 0, y: 0 }, floorY = 0, shake = { time: 0, size: 0 }, spare = 0, last = 0, clock = 0;
 let previous = { x: player.x, y: player.y };
-let phase = 0, pose = POSES.stand(), cloak = [], blots = [], flex = null, crease = null, slash = 0, shown = player.events;
-let cutTime = 0, look = 0, wipe = 0;
+let phase = 0, pose = POSES.stand(), cloak = [], blots = [], flex = null, crease = null;
+let cutTime = 0, look = 0, lead = 0, wipe = 0, ghosts = [], ghostWait = 0;
 // For each enemy: how long its tear is visible, and how far it has closed again.
 let tears = [];
 
 function resetEffects() {
-  flex = crease = null; cutTime = 0; tears = player.enemies.map(() => ({ age: 0, closed: 0 })); phase = wipe = 0;
+  flex = crease = null; cutTime = 0; resetTears(); phase = wipe = 0; ghosts = [];
   cloak = Array.from({ length: 5 }, () => [player.x, player.y + 42]);
 }
-function placeCamera() { floorY = player.y; look = CONFIG.camera.ahead; camera = goalCamera(player); }
-/// The view stays on the last floor during a jump, so ledges stay in sight, and climbs along with wall jumps.
+function resetTears() { tears = player.enemies.map(() => ({ age: 0, closed: 0 })); }
+function placeCamera() { floorY = player.y; look = CONFIG.camera.ahead; lead = 0; camera = goalCamera(player); }
+/// The view stays on the last floor during a jump, so ledges stay in sight. It climbs along with wall jumps and dashes,
+/// looks up during a climb and looks down during a long fall.
 function goalCamera(p) {
-  if (p.grounded || p.movement === 'wallSlide' || p.movement === 'wallBounce') floorY = p.y;
-  floorY = Math.min(Math.max(floorY, p.y - CONFIG.camera.headroom), p.y + CONFIG.camera.footroom);
-  return { x: p.x - view.w / 2 + look, y: floorY - CONFIG.camera.lift };
+  const c = CONFIG.camera;
+  if (p.grounded || ['wallSlide', 'wallBounce', 'dash'].includes(p.movement)) floorY = p.y;
+  floorY = Math.min(Math.max(floorY, p.y - c.headroom), p.y + c.footroom);
+  return { x: p.x - view.w / 2 + look, y: floorY - c.lift + lead };
+}
+function goalLead(p) {
+  if (p.movement === 'wallSlide' || p.movement === 'wallBounce') return CONFIG.camera.climbLead;
+  return p.movement !== 'dash' && p.vy < -300 && p.y < floorY ? -CONFIG.camera.fallLead : 0;
 }
 
 function blot(x, y, count, speed, color, spread = 6.28, aim = 0) {
@@ -747,7 +969,10 @@ function react(e) {
       crease = { x: e.x, y: e.y, age: 0 };
       blot(e.x - 8, e.y + 3, 9, 230, THEME.ink, 0.7, 2.75); blot(e.x + 8, e.y + 3, 9, 230, THEME.ink, 0.7, 0.4);
       shake = { time: c.shakeTime, size: c.slamShake }; break;
-    case 'attacked': slash = 1; break;
+    case 'dashed': blot(e.x, e.y + 20, 7, 130, THEME.ink, 1.4, player.facing > 0 ? 3.14 : 0); ghostWait = 0; break;
+    case 'dashStopped': blot(e.x + player.facing * 13, e.y + 26, 8, 120, THEME.torn); shake = { time: c.shakeTime, size: c.wallShake }; break;
+    case 'wasHit': blot(e.x, e.y + 30, 14, 200, THEME.red); shake = { time: c.shakeTime, size: c.wallShake * 2 }; break;
+    case 'roundStarted': resetTears(); break;
     case 'targetCut': cutTime = clock; blot(e.x, e.y + 34, 14, 200, THEME.straw); break;
     case 'enemyCut': blot(e.x, e.y + 32, 24, 260, THEME.ink); break;
     case 'bladeShown': case 'slitOpened': blot(e.x, e.y + 104, 5, 80, THEME.torn); break;
@@ -779,12 +1004,14 @@ function update(dt) {
       spare -= CONFIG.tick;
       previous = { x: player.x, y: player.y };
       if (router.restart) { restart(); break; }
+      player.view = { left: camera.x, right: camera.x + view.w, bottom: camera.y, top: camera.y + view.h };
       player.step(router.take());
       player.events.forEach(react);
     }
   }
   // The view turns with the ninja, but slowly, and holds still during a climb.
   if (started && (player.movement === 'run' || player.movement === 'jump')) look += (player.facing * CONFIG.camera.ahead - look) * (1 - Math.exp(-dt * CONFIG.camera.followLook));
+  lead += (goalLead(player) - lead) * (1 - Math.exp(-dt * CONFIG.camera.leadFollow));
   const k = 1 - Math.exp(-dt * CONFIG.camera.followX), ky = 1 - Math.exp(-dt * CONFIG.camera.followY), goal = goalCamera(player);
   camera.x += (goal.x - camera.x) * k; camera.y += (goal.y - camera.y) * ky;
   shake.time = Math.max(0, shake.time - dt);
@@ -793,6 +1020,15 @@ function update(dt) {
   for (const key in want) pose[key] += (want[key] - pose[key]) * blend;
   for (const b of blots) { b.age += dt; b.vy -= 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
   blots = blots.filter(b => b.age < b.life);
+  // Ink afterimages: a few fading copies of the outline while dashing.
+  for (const ghost of ghosts) ghost.age += dt;
+  ghosts = ghosts.filter(ghost => ghost.age < 0.24);
+  ghostWait -= dt;
+  if (player.movement === 'dash' && ghostWait <= 0) {
+    ghostWait = 0.035;
+    ghosts.push({ x: player.x, y: player.y, facing: player.facing, joints: joints(pose, player.facing), age: 0 });
+    if (ghosts.length > 6) ghosts.shift();
+  }
   wipe = Math.max(0, wipe - dt / 0.4);
   player.enemies.forEach((enemy, i) => {
     if (enemy.phase !== 'hidden') tears[i].age += dt;
@@ -825,16 +1061,17 @@ function draw() {
   for (const b of art.solids) if (b.x < camera.x + view.w && b.x + b.w > camera.x) g.drawImage(b.image, X(b.x), Y(b.y), b.w, b.h);
   drawInk();
   drawSigns();
-  LEVEL.lanterns.forEach((spot, i) => { if (inView(spot.x)) drawLantern(spot, i <= player.lantern); });
+  level.lanterns.forEach((spot, i) => { if (inView(spot.x)) drawLantern(spot, i <= player.lantern); });
   drawGate();
   drawCrease(); drawFlex();
-  drawTarget(); player.enemies.forEach(enemy => { if (inView(enemy.x)) drawEnemy(enemy); }); drawNinja();
+  drawTarget(); player.enemies.forEach(enemy => { if (inView(enemy.x)) drawEnemy(enemy); }); drawGhosts(); drawNinja();
   for (const b of blots) { g.fillStyle = b.color; g.globalAlpha = 1 - b.age / b.life; g.beginPath(); g.arc(X(b.x), Y(b.y), b.size, 0, 7); g.fill(); }
   g.globalAlpha = 1;
   g.setTransform(s, 0, 0, s, 0, 0);
   if (wipe > 0) { g.fillStyle = THEME.ink; g.globalAlpha = wipe; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1; }
+  if (started && player.combo > 1) drawCombo();
   if (started && player.movement !== 'cleared') { if (touchMode) drawButtons(); else if (INPUT.mouseArrows) drawArrows(); }
-  if (!started) card('Ninja Rift', TEXT.goal, touchMode ? TEXT.startTouch : TEXT.start);
+  if (!started) card('Ninja Rift', level === COMBAT ? TEXT.goalCombat : TEXT.goal, touchMode ? TEXT.startTouch : TEXT.start);
   else if (player.canRestart) card(TEXT.done, TEXT.result(player.cuts, player.enemies.length + 1, player.falls, (player.time - player.clearedTime).toFixed(1)), touchMode ? TEXT.againTouch : TEXT.again);
 }
 
@@ -842,7 +1079,7 @@ const inView = x => x > camera.x - 120 && x < camera.x + view.w + 120;
 
 /// The ink between the ledges, with two slow waves and a light rim.
 function drawInk() {
-  for (const [left, right, surface] of LEVEL.ink) {
+  for (const [left, right, surface] of level.ink) {
     if (right < camera.x || left > camera.x + view.w || Y(surface) > view.h + 10) continue;
     const from = Math.max(0, X(left)), to = Math.min(view.w, X(right));
     const wave = [];
@@ -866,8 +1103,32 @@ function drawLantern({ x, y }, lit) {
   fill([[cx - 21, foot - 74], [cx + 21, foot - 74], [cx + 8, foot - 86], [cx - 8, foot - 86]], lit ? THEME.red : THEME.ink);
 }
 
+function drawGhosts() {
+  for (const { x, y, facing, joints: j, age } of ghosts) {
+    const at = ([a, b]) => [X(x + a), Y(y + b)];
+    g.globalAlpha = 0.42 * (1 - age / 0.24);
+    // One path in one color, so the parts do not darken each other.
+    const parts = [...j.legs, ...j.arms, [j.hip, j.chest]].map(part => part.map(at)), head = at(j.head);
+    g.strokeStyle = THEME.ink; g.lineWidth = 8; g.beginPath();
+    for (const part of parts) part.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
+    g.moveTo(head[0], head[1]); g.lineTo(head[0] + 0.1 * facing, head[1]); g.stroke();
+    g.lineWidth = 17; g.beginPath(); g.moveTo(head[0], head[1]); g.lineTo(head[0] + 0.1, head[1]); g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+
+/// A small paper tag at the top left. Its bar shows how long the combo still lasts.
+function drawCombo() {
+  const count = String(player.combo), left = player.comboTime / CONFIG.combo.timeout;
+  paper(18, 18, 104, 46, THEME.torn);
+  g.textAlign = 'left'; g.fillStyle = THEME.red; g.font = `700 32px ${FONT}`; g.fillText(count, 30, 49);
+  const w = g.measureText(count).width;
+  g.fillStyle = THEME.ink; g.font = `600 18px ${FONT}`; g.fillText(TEXT.hits, 36 + w, 48);
+  g.fillStyle = THEME.red; g.fillRect(26, 55, 88 * left, 4);
+}
+
 function drawSigns() {
-  const signs = [
+  const signs = level === COMBAT ? [[200, 0, TEXT.signDash, touchMode ? TEXT.attackTouch : TEXT.attackMouse]] : [
     [390, 0, TEXT.signAttack, touchMode ? TEXT.attackTouch : TEXT.attackMouse],
     [930, 0, TEXT.signWalls, touchMode ? TEXT.jumpTouch : TEXT.jumpMouse],
     [1640, 400, TEXT.signSlam, touchMode ? TEXT.slamTouch : TEXT.slamMouse],
@@ -895,7 +1156,7 @@ function paper(x, y, w, h, color) {
 }
 
 function drawGate() {
-  const x = X(LEVEL.finish.x + 40), y = Y(LEVEL.finish.y);
+  const x = X(level.finish.x + 40), y = Y(level.finish.y);
   if (x > view.w + 160) return;
   torii(g, x + 4, y + 4, 190, 170, 'rgba(25,15,30,.3)');
   torii(g, x, y, 190, 170, THEME.red);
@@ -903,7 +1164,7 @@ function drawGate() {
 
 function drawCrease() {
   if (!crease) return;
-  const t = crease.age / 0.5, reach = 26 + t * 110, solid = LEVEL.solids.find(s => s[3] === crease.y && crease.x > s[0] - 13 && crease.x < s[2] + 13);
+  const t = crease.age / 0.5, reach = 26 + t * 110, solid = level.solids.find(s => s[3] === crease.y && crease.x > s[0] - 13 && crease.x < s[2] + 13);
   if (!solid) return;
   g.globalAlpha = 1 - t;
   // The ink ring lies flat on the paper and never reaches past a ledge.
@@ -928,7 +1189,7 @@ function drawCrease() {
 
 function drawFlex() {
   if (!flex) return;
-  const bend = Math.sin(flex.age / 0.24 * Math.PI) * 11, solid = LEVEL.solids.find(s => Math.abs((flex.side > 0 ? s[0] : s[2]) - flex.x) < 2);
+  const bend = Math.sin(flex.age / 0.24 * Math.PI) * 11, solid = level.solids.find(s => Math.abs((flex.side > 0 ? s[0] : s[2]) - flex.x) < 2);
   if (!solid) return;
   const low = Math.max(solid[1], flex.y - 52), high = Math.min(solid[3] - 10, flex.y + 52), curve = [];
   for (let i = 0; i <= 12; i++) { const y = low + (high - low) * i / 12; curve.push([X(flex.x - flex.side * bend * Math.sin(i / 12 * Math.PI)), Y(y)]); }
@@ -937,7 +1198,7 @@ function drawFlex() {
 }
 
 function drawTarget() {
-  const { x, y } = LEVEL.target, cx = X(x), age = player.targetCut ? clock - cutTime : 0;
+  const { x, y } = level.target, cx = X(x), age = player.targetCut ? clock - cutTime : 0;
   if (cx < -120 || cx > view.w + 80) return;
   shadow(cx, Y(y), 20);
   line([[cx, Y(y)], [cx, Y(y + 26)]], 6, '#5b3a22');
@@ -1047,13 +1308,30 @@ function drawEnemy(enemy) {
   if (!['step', 'standing', 'cut'].includes(enemy.phase)) return;
   const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = enemy.elite ? oni : guard;
   if (age > 0.7) return;
-  const place = () => { g.translate(cx, foot); g.scale(-enemy.facing, 1); };
+  const warned = enemy.move === 'windup' ? Math.min(1, enemy.moveTime / 0.15) : 0, struck = enemy.move === 'strike';
+  // The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
+  const place = () => { g.translate(cx + enemy.facing * (struck ? 16 : -7 * warned), foot); g.scale(-enemy.facing, 1); g.rotate(struck ? -0.16 : 0.13 * warned); };
   if (enemy.phase !== 'cut') {
     // Phase 4: out of the dark and forwards. The shadow lands when the step is complete.
     const step = entranceShares(enemy).step, size = 0.72 + 0.28 * step;
     shadow(cx, foot, 34 * step);
     g.save(); g.translate(-enemy.facing * 12 * (1 - step), -9 * (1 - step)); place(); g.scale(size, size);
     g.globalAlpha = Math.min(1, step * 3); figure(g); g.restore();
+    if (warned) {
+      const beat = 0.5 + 0.5 * Math.sin(enemy.moveTime * 22), top = foot - 128;
+      g.fillStyle = `rgba(209,64,47,${0.16 + 0.14 * beat})`; g.beginPath(); g.ellipse(cx, foot - 44, 58, 60, 0, 0, 7); g.fill();
+      fill([[cx - 13, top - 16], [cx + 13, top - 16], [cx + 11, top + 16], [cx - 11, top + 16]], THEME.torn);
+      line([[cx, top - 10], [cx, top + 2]], 5, THEME.red); line([[cx, top + 9.5], [cx, top + 10]], 5.5, THEME.red);
+    }
+    if (struck) {
+      const arc = [], back = [];
+      for (let i = 0; i <= 12; i++) {
+        const turn = 2.4 - 1.9 * i / 12, thick = 16 * Math.sin(i / 12 * Math.PI);
+        arc.push([cx + enemy.facing * (8 + Math.sin(turn) * 66), foot - 42 + Math.cos(turn) * 50]);
+        back.push([cx + enemy.facing * (8 + Math.sin(turn) * (66 - thick)), foot - 42 + Math.cos(turn) * (50 - thick)]);
+      }
+      fill([...arc, ...back.reverse()], THEME.red);
+    }
     return;
   }
   // Cut along a slope: the two halves slide apart.
@@ -1071,11 +1349,12 @@ function drawNinja() {
   const mix = started ? spare / CONFIG.tick : 1;
   const px = previous.x + (player.x - previous.x) * mix, py = previous.y + (player.y - previous.y) * mix;
   const f = player.facing, a = { ...pose };
-  const striking = player.action === 'attacking', t = player.attackTime / CONFIG.attack.duration;
+  const striking = player.action !== 'none', now = CONFIG.attack.slashes[player.slash], look = SLASHES[player.slash];
+  const t = player.attackTime / (now.cut + now.recovery), swung = Math.min(1, player.attackTime / (now.cut * 0.75));
   // The strike moves only the front arm, so any movement goes on below it.
-  if (striking) { a.armA = 2.7 - 2.2 * Math.min(1, t * 2.2); a.elbowA = 0.1; }
+  if (striking) { a.armA = look.from + (look.to - look.from) * swung; a.elbowA = 0.1; a.lean += look.lean * (1 - t); }
   const j = joints(a, f), at = ([x, y]) => [X(px + x), Y(py + y)];
-  const floor = Math.max(...LEVEL.solids.filter(s => px > s[0] && px < s[2] && s[3] <= py + 1).map(s => s[3]), -999);
+  const floor = Math.max(...level.solids.filter(s => px > s[0] && px < s[2] && s[3] <= py + 1).map(s => s[3]), -999);
   if (floor > -999 && py - floor < 200) shadow(X(px), Y(floor), 17 * (1 - (py - floor) / 260));
   if (player.movement === 'groundSlam') for (const dx of [-9, 0, 9]) line([[X(px + dx), Y(py + 60)], [X(px + dx), Y(py + 92 - Math.abs(dx) * 2)]], 3, 'rgba(23,21,28,.4)');
   // A short cloak over the back shoulder. It trails behind and swings with every turn.
@@ -1121,14 +1400,14 @@ function drawNinja() {
   fill(near(j.head, [[3, -1.5], [8.5, -1], [7.5, -6], [3.5, -8]]), THEME.torn);
   line(j.arms[0].map(at), 5, THEME.ink);
   if (striking) {
-    if (t > 0.08 && t < 0.85) {
-      const outer = [], inner = [], centre = [X(px), Y(py + 34)], end = Math.min(1, t * 2.4), fade = Math.max(0, 1 - (t - 0.4) / 0.45);
-      for (let i = 0; i <= 14; i++) {
-        const k = i / 14 * end, turn = 2.65 - 2.0 * k, thick = 17 * Math.sin(i / 14 * Math.PI) * Math.min(1, fade);
-        outer.push([centre[0] + Math.sin(turn) * 60 * f, centre[1] + Math.cos(turn) * 52]);
-        inner.push([centre[0] + Math.sin(turn) * (60 - thick) * f, centre[1] + Math.cos(turn) * (52 - thick)]);
+    if (swung > 0.15 && t < 0.9 && player.movement !== 'dash') {
+      const outer = [], inner = [], centre = [X(px), Y(py + 34)], fade = Math.min(1, Math.max(0, (0.9 - t) / 0.4));
+      for (let i = 0; i <= 16; i++) {
+        const k = i / 16 * swung, turn = look.from + (look.to - look.from) * k, thick = look.thick * Math.sin(i / 16 * Math.PI) * fade;
+        outer.push([centre[0] + Math.sin(turn) * look.wide * f, centre[1] + Math.cos(turn) * look.tall]);
+        inner.push([centre[0] + Math.sin(turn) * (look.wide - thick) * f, centre[1] + Math.cos(turn) * (look.tall - thick)]);
       }
-      g.globalAlpha = Math.min(1, fade); fill([...outer, ...inner.reverse()], THEME.torn); line(outer, 2, THEME.ink); g.globalAlpha = 1;
+      g.globalAlpha = fade; fill([...outer, ...inner.reverse()], THEME.torn); line(outer, 2, THEME.ink); g.globalAlpha = 1;
     }
   }
 }
@@ -1195,10 +1474,10 @@ function layout() {
   canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
   view = { h: CONFIG.camera.viewHeight, w: CONFIG.camera.viewHeight * shape, scale: canvas.height / CONFIG.camera.viewHeight, css: height / CONFIG.camera.viewHeight };
   const scale = Math.min(2, Math.max(1, view.scale));
-  if (!art || art.scale !== scale) art = {
-    scale,
+  if (!art || art.scale !== scale || art.level !== level) art = {
+    scale, level,
     ridges: [0, 1, 2].map(i => ridgeSheet(i, Math.min(1.5, scale))),
-    solids: LEVEL.solids.map((s, i) => solidSheet(s, 20 + i, scale))
+    solids: level.solids.map((s, i) => solidSheet(s, 20 + i, scale))
   };
   art.sky = sheet(view.w, view.h, scale, g => {
     const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0, THEME.skyTop); c.addColorStop(0.75, THEME.skyLow);
@@ -1215,11 +1494,21 @@ function help() {
     const span = document.createElement('span'), b = document.createElement('b');
     b.textContent = name; span.append(b, ' ' + what); return span;
   }));
+  footer.append(option('combat-test', TEXT.combat, level === COMBAT, on => {
+    level = on ? COMBAT : LEVEL;
+    player = new PlayerController(CONFIG, level);
+    started = false; router.clear(); resetEffects(); previous = { x: player.x, y: player.y }; layout();
+  }));
   if (touchMode) return;
+  footer.append(option('mouse-arrows', TEXT.mouseOnly, INPUT.mouseArrows, on => { INPUT.mouseArrows = on; router.pointed = 0; }));
+}
+
+function option(id, text, checked, change) {
   const label = document.createElement('label'), box = document.createElement('input');
-  box.type = 'checkbox'; box.id = 'mouse-arrows'; box.checked = INPUT.mouseArrows;
-  box.addEventListener('change', () => { INPUT.mouseArrows = box.checked; router.pointed = 0; box.blur(); });
-  label.append(box, ' ' + TEXT.mouseOnly); footer.append(label);
+  box.type = 'checkbox'; box.id = id; box.checked = checked;
+  box.addEventListener('change', () => { change(box.checked); document.getElementById(id)?.blur(); });
+  label.append(box, ' ' + text);
+  return label;
 }
 
 const KEYS = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };

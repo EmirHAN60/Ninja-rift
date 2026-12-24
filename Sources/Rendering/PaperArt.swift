@@ -118,7 +118,7 @@ enum PaperArt {
         let isFirst = from == solid.left, isLast = to == solid.right
         let pad: CGFloat = 16
         let width = CGFloat(to - from), height = CGFloat(solid.top - max(solid.bottom, drawnFrom))
-        let isFloating = solid.right - solid.left < 60
+        let isFloating = solid.right - solid.left < 60 || solid.top - solid.bottom < 60
         // Slices meet without a gap, so only the outer ends get room for the shadow and the slanted top.
         let padLeft = isFirst ? pad : 0, padRight = isLast ? pad : 0
         let size = CGSize(width: width + padLeft + padRight, height: height + pad * 2)
@@ -345,6 +345,17 @@ enum PaperArt {
             fill(context, [pt(-21, -74), pt(21, -74), pt(8, -86), pt(-8, -86)], isLit ? Theme.red : Theme.ink)
         }
         node.anchorPoint = CGPoint(x: 0.5, y: 6.0 / 104)
+        return node
+    }
+
+    /// The red mark above an enemy that is about to strike. (0, 0) of the node is its center.
+    static func warning() -> SKSpriteNode {
+        let node = sprite(size: CGSize(width: 32, height: 38), scale: 3) { context in
+            fill(context, [pt(3, 3), pt(29, 3), pt(27, 35), pt(5, 35)], Theme.torn)
+            line(context, [pt(16, 9), pt(16, 21)], Theme.red, width: 5)
+            fillCircle(context, pt(16, 29), 2.8, Theme.red)
+        }
+        node.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         return node
     }
 

@@ -50,12 +50,16 @@ final class NinjaNode: SKNode {
     private var pose = NinjaPose.standing
     private var phase: CGFloat = 0
     private var cloak: [CGPoint] = []
+    private let ghosts = (0..<6).map { _ in GhostNode() }
+    private var nextGhost = 0
+    private var ghostWait: CGFloat = 0
 
     override init() {
         let figure = SKNode()
         self.figure = figure
         bodies = [Body(isRim: true, z: 2, parent: figure), Body(isRim: false, z: 3, parent: figure)]
         super.init()
+        ghosts.forEach(addChild)
         addChild(shade)
         addChild(figure)
         for (order, part) in [cloakNode, cloakFold].enumerated() {
@@ -83,6 +87,7 @@ final class NinjaNode: SKNode {
     func reset(at position: CGPoint) {
         phase = 0
         pose = .standing
+        ghosts.forEach { $0.hide() }
         cloak = Array(repeating: pt(position.x, position.y + 42), count: 5)
     }
 
@@ -93,13 +98,16 @@ final class NinjaNode: SKNode {
         pose.blend(to: .goal(for: player, phase: phase), by: 1 - exp(-elapsed * 26))
 
         var shown = pose
-        let isStriking = player.action == .attacking
-        let progress = CGFloat(player.attackTime / player.config.attack.duration)
-        // The strike moves only the sword arm, so any movement goes on below it.
+        let isStriking = player.action != .none
+        let slash = player.config.attack.slashes[player.slash], swing = NinjaPose.swings[player.slash % NinjaPose.swings.count]
+        let progress = CGFloat(player.attackTime / (slash.cut + slash.recovery))
+        let swung = min(1, CGFloat(player.attackTime / (slash.cut * 0.75)))
+        // The strike moves only the sword arm and the lean, so any movement goes on below it.
         if isStriking {
-            shown.armA = 2.7 - 2.2 * min(1, progress * 2.2)
+            shown.armA = swing.from + (swing.to - swing.from) * swung
             shown.elbowA = 0.1
             shown.blade = shown.armA + 0.15
+            shown.lean += swing.lean * (1 - progress)
         }
         let joints = shown.joints(facing: facing)
         /// Points beside a joint, mirrored to the side the ninja faces.
@@ -117,7 +125,8 @@ final class NinjaNode: SKNode {
         diveLines.isHidden = player.movement != .groundSlam
 
         showSword(hand: joints.armA[2], angle: shown.blade, facing: facing)
-        showSlash(isStriking, progress, facing: facing)
+        showSlash(isStriking && player.movement != .dash, swing, swung, progress, facing: facing)
+        showGhosts(player, joints, at: place, elapsed: elapsed)
         showCloak(
             from: pt(place.x + joints.chest.x - facing * 3, place.y + joints.chest.y + 2),
             player: player, elapsed: elapsed, clock: clock
@@ -135,25 +144,38 @@ final class NinjaNode: SKNode {
         blade.path = .closed([point(4, 1.7), point(20, 0.6), point(36, -3.2), point(30, -3.6), point(18, -2.2), point(4, -1.7)])
     }
 
-    private func showSlash(_ isStriking: Bool, _ progress: CGFloat, facing: CGFloat) {
-        let hasTrail = isStriking && progress > 0.08 && progress < 0.85
+    private func showSlash(_ isStriking: Bool, _ swing: NinjaPose.Swing, _ swung: CGFloat, _ progress: CGFloat, facing: CGFloat) {
+        let hasTrail = isStriking && swung > 0.15 && progress < 0.9
         slash.isHidden = !hasTrail
         slashEdge.isHidden = !hasTrail
         guard hasTrail else { return }
-        let end = min(1, progress * 2.4)
-        let fade = min(1, max(0, 1 - (progress - 0.4) / 0.45))
+        let fade = min(1, max(0, (0.9 - progress) / 0.4))
         var outer: [CGPoint] = [], inner: [CGPoint] = []
-        for step in 0...14 {
-            let share = CGFloat(step) / 14
-            let turn = 2.65 - 2.0 * share * end
-            let thick = 17 * sin(share * .pi) * fade
-            outer.append(pt(sin(turn) * 60 * facing, 34 - cos(turn) * 52))
-            inner.append(pt(sin(turn) * (60 - thick) * facing, 34 - cos(turn) * (52 - thick)))
+        for step in 0...16 {
+            let share = CGFloat(step) / 16
+            let turn = swing.from + (swing.to - swing.from) * share * swung
+            let thick = swing.thick * sin(share * .pi) * fade
+            outer.append(pt(sin(turn) * swing.wide * facing, 34 - cos(turn) * swing.tall))
+            inner.append(pt(sin(turn) * (swing.wide - thick) * facing, 34 - cos(turn) * (swing.tall - thick)))
         }
         slash.path = .closed(outer + inner.reversed())
         slashEdge.path = .open(outer)
         slash.alpha = fade
         slashEdge.alpha = fade
+    }
+
+    /// Ink afterimages: a few fading copies of the outline while dashing.
+    private func showGhosts(_ player: PlayerController, _ joints: NinjaPose.Joints, at place: CGPoint, elapsed: CGFloat) {
+        ghosts.forEach { $0.fade(elapsed) }
+        ghostWait -= elapsed
+        guard player.movement == .dash else {
+            ghostWait = 0
+            return
+        }
+        guard ghostWait <= 0 else { return }
+        ghostWait = 0.035
+        ghosts[nextGhost].show(joints, at: place)
+        nextGhost = (nextGhost + 1) % ghosts.count
     }
 
     /// A short cloak over the back shoulder. It trails behind and swings with every turn.
@@ -201,5 +223,47 @@ final class NinjaNode: SKNode {
         shade.isHidden = false
         shade.position = pt(place.x, floor)
         shade.setScale(0.85 * (1 - (place.y - floor) / 260))
+    }
+}
+
+/// One ink copy of the ninja's outline.
+private final class GhostNode: SKNode {
+    private static let life: CGFloat = 0.24
+
+    private let limbs = SKShapeNode.stroke(Theme.ink, width: 8)
+    private let head = SKShapeNode.area(Theme.ink)
+    private var age = GhostNode.life
+
+    override init() {
+        super.init()
+        addChild(limbs)
+        addChild(head)
+        hide()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Created in code") }
+
+    func hide() {
+        age = Self.life
+        isHidden = true
+    }
+
+    func show(_ joints: NinjaPose.Joints, at place: CGPoint) {
+        let path = CGMutablePath()
+        for part in [joints.legA, joints.legB, joints.armA, joints.armB, [joints.hip, joints.chest]] { path.addLines(between: part) }
+        limbs.path = path
+        head.path = CGPath(ellipseIn: CGRect(x: joints.head.x - 8.5, y: joints.head.y - 8.5, width: 17, height: 17), transform: nil)
+        position = place
+        age = 0
+        isHidden = false
+        fade(0)
+    }
+
+    func fade(_ elapsed: CGFloat) {
+        guard !isHidden else { return }
+        age += elapsed
+        alpha = 0.42 * max(0, 1 - age / Self.life)
+        if age >= Self.life { isHidden = true }
     }
 }

@@ -4,6 +4,9 @@ import Foundation
 enum L10n {
     static var title: String { text("title") }
     static var goal: String { text("goal") }
+    static var goalCombat: String { text("goal.combat") }
+    static var hits: String { text("hits") }
+    static var signDash: String { text("sign.dash") }
     static var start: String { text("start") }
     static var signAttack: String { text("sign.attack") }
     static var signAttackHow: String { text("sign.attack.how") }

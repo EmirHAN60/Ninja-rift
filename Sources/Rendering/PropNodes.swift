@@ -43,6 +43,9 @@ final class EnemyNode: SKNode {
     private let halves: [SKSpriteNode]
     private let shade = PaperArt.groundShadow()
     private let figure = SKNode()
+    private let glow = SKShapeNode.area(Theme.red)
+    private let mark = PaperArt.warning()
+    private let arc = SKShapeNode.area(Theme.red)
     private var cutAge: CGFloat = 0
 
     init(at spot: LevelLayout.EnemySpot) {
@@ -53,6 +56,12 @@ final class EnemyNode: SKNode {
         addChild(shade)
         addChild(figure)
         halves.forEach(figure.addChild)
+        glow.path = CGPath(ellipseIn: CGRect(x: -58, y: -16, width: 116, height: 120), transform: nil)
+        glow.zPosition = 1
+        mark.position = pt(0, 128)
+        mark.zPosition = 2
+        arc.zPosition = 2
+        [glow, mark, arc].forEach(addChild)
         reset()
     }
 
@@ -82,6 +91,33 @@ final class EnemyNode: SKNode {
         for (half, way) in zip(halves, [1, -1] as [CGFloat]) {
             half.position = pt(way * facing * cutAge * 46, way * cutAge * 34)
             half.alpha = max(0, 1 - cutAge / 0.7)
+        }
+        showMove(enemy, facing: facing)
+    }
+
+    /// The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
+    private func showMove(_ enemy: Enemy, facing: CGFloat) {
+        let isWarning = enemy.move == .windup, isStriking = enemy.move == .strike
+        let time = CGFloat(enemy.moveTime)
+        glow.isHidden = !isWarning
+        mark.isHidden = !isWarning
+        arc.isHidden = !isStriking
+        figure.zRotation = 0
+        if isWarning {
+            let share = min(1, time / 0.15)
+            figure.zRotation = facing * 0.13 * share
+            figure.position.x = -facing * 7 * share
+            glow.alpha = 0.16 + 0.14 * (0.5 + 0.5 * sin(time * 22))
+        } else if isStriking {
+            figure.zRotation = -facing * 0.16
+            figure.position.x = facing * 16
+            var outer: [CGPoint] = [], inner: [CGPoint] = []
+            for step in 0...12 {
+                let share = CGFloat(step) / 12, turn = 2.4 - 1.9 * share, thick = 16 * sin(share * .pi)
+                outer.append(pt(facing * (8 + sin(turn) * 66), 42 - cos(turn) * 50))
+                inner.append(pt(facing * (8 + sin(turn) * (66 - thick)), 42 - cos(turn) * (50 - thick)))
+            }
+            arc.path = .closed(outer + inner.reversed())
         }
     }
 }

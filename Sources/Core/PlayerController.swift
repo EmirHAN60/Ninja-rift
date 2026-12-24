@@ -5,6 +5,8 @@ import Foundation
 final class PlayerController {
     let config: GameConfig
     let level: LevelLayout
+    /// Set by the scene before every step. Without a screen everything counts as visible.
+    var visible = VisibleArea()
 
     private(set) var x = 0.0
     private(set) var y = 0.0
@@ -14,6 +16,11 @@ final class PlayerController {
     private(set) var movement = MovementState.run
     private(set) var action = ActionState.none
     private(set) var attackTime = 0.0
+    /// The current slash of the chain, from 0.
+    private(set) var slash = 0
+    private(set) var combo = 0
+    private(set) var comboTime = 0.0
+    private(set) var rounds = 0
     private(set) var targetCut = false
     private(set) var enemies: [Enemy] = []
     /// The last lantern that was passed, as an index. -1 means none yet.
@@ -37,6 +44,13 @@ final class PlayerController {
     private var peelTime = 0.0
     private var canPeel = false
     private var steering = 0.0
+    private var steerFacing = 1.0
+    private var chainTime = 0.0
+    private var hasNextSlash = false
+    private var dashTime = 0.0
+    private var dashVelocity = (x: 0.0, y: 0.0)
+    private var attackGap = 0.0
+    private var returnTime = 0.0
 
     init(config: GameConfig = .standard, level: LevelLayout = .firstStage) {
         self.config = config
@@ -78,6 +92,16 @@ final class PlayerController {
         peelTime = 0
         canPeel = false
         steering = 0
+        steerFacing = 1
+        slash = 0
+        combo = 0
+        comboTime = 0
+        rounds = 0
+        chainTime = 0
+        hasNextSlash = false
+        dashTime = 0
+        attackGap = 0
+        returnTime = 0
     }
 
     /// Moves the run forward by one tick.
@@ -93,8 +117,15 @@ final class PlayerController {
             move(dt)
             return
         }
-        jumpBuffer = input.jump ? config.jump.buffer : max(0, jumpBuffer - dt)
+        // A jump pressed during a dash waits until the dash ends.
+        if input.jump {
+            jumpBuffer = config.jump.buffer
+        } else if movement != .dash {
+            jumpBuffer = max(0, jumpBuffer - dt)
+        }
         attackBuffer = input.attack ? config.attack.buffer : max(0, attackBuffer - dt)
+        comboTime = max(0, comboTime - dt)
+        if comboTime == 0 { combo = 0 }
         groundCoyote = max(0, groundCoyote - dt)
         wallCoyote = max(0, wallCoyote - dt)
         stumbleTime = max(0, stumbleTime - dt)
@@ -102,6 +133,7 @@ final class PlayerController {
         bounceTime += dt
         // A thumb that rests almost in the middle counts as no steering.
         steering = abs(input.steer) < 0.1 ? 0 : max(-1, min(1, input.steer))
+        steerFacing = steering == 0 ? facing : steering > 0 ? 1 : -1
 
         updateAttack(dt)
         if input.slam { startSlam() }
@@ -157,30 +189,124 @@ final class PlayerController {
         wallSide = 0
         slideTime = 0
         stumbleTime = 0
+        dashTime = 0
+        chainTime = 0
+        combo = 0
+        comboTime = 0
+        hasNextSlash = false
         emit(.returned)
     }
 
     // MARK: Action
 
-    /// The action state runs beside the movement state and never touches it.
+    /// The action state runs beside the movement state. Only a dash links the two.
     private func updateAttack(_ dt: Double) {
-        if action == .attacking {
-            attackTime += dt
-            if attackTime >= config.attack.duration { action = .none }
+        let slashes = config.attack.slashes, now = slashes[slash]
+        chainTime = max(0, chainTime - dt)
+        if action != .none {
+            // During a dash the blade is held back, so the cut lands on arrival.
+            attackTime = movement == .dash ? min(attackTime + dt, now.hitFrom) : attackTime + dt
+            if action == .slashing, attackBuffer > 0 {
+                hasNextSlash = true
+                attackBuffer = 0
+            }
+            if action == .slashing, attackTime >= now.cut { action = .recovering }
+            if action == .recovering, attackTime >= now.cut + now.recovery {
+                action = .none
+                chainTime = config.attack.chainWindow
+            }
         }
-        if action == .none, attackBuffer > 0 {
-            action = .attacking
-            attackTime = 0
-            attackBuffer = 0
-            emit(.attacked)
+        guard action != .slashing, hasNextSlash || attackBuffer > 0, movement != .cleared else { return }
+        slash = action == .recovering || chainTime > 0 ? (slash + 1) % slashes.count : 0
+        action = .slashing
+        attackTime = 0
+        attackBuffer = 0
+        hasNextSlash = false
+        chainTime = 0
+        emit(.attacked)
+        startDash()
+    }
+
+    // MARK: Attack dash
+
+    /// One press, one target: the nearest standing enemy in the pressed direction that is on screen, in range
+    /// and not behind paper.
+    private func dashTarget() -> Enemy? {
+        let dash = config.dash, size = config.enemy
+        var best: Enemy?
+        var nearest = Double.infinity
+        for enemy in enemies where enemy.phase == .standing {
+            let ahead = (enemy.x - x) * steerFacing, height = enemy.y - y
+            let distance = (ahead * ahead + height * height).squareRoot()
+            guard ahead > 0, distance <= dash.range, abs(height) <= dash.height, distance < nearest else { continue }
+            guard enemy.x - size.width / 2 >= visible.left, enemy.x + size.width / 2 <= visible.right,
+                  enemy.y >= visible.bottom, enemy.y + size.height <= visible.top else { continue }
+            guard !isBlocked(from: (x, y + config.body.height / 2), to: (enemy.x, enemy.y + size.height / 2)) else { continue }
+            best = enemy
+            nearest = distance
         }
+        return best
+    }
+
+    /// Whether a straight line touches a solid.
+    private func isBlocked(from start: (x: Double, y: Double), to end: (x: Double, y: Double)) -> Bool {
+        level.solids.contains { solid in
+            var first = 0.0, last = 1.0
+            let sides = [(start.x, end.x - start.x, solid.left, solid.right), (start.y, end.y - start.y, solid.bottom, solid.top)]
+            for (origin, way, low, high) in sides {
+                if way == 0 {
+                    if origin <= low || origin >= high { return false }
+                    continue
+                }
+                let one = (low - origin) / way, two = (high - origin) / way
+                first = max(first, min(one, two))
+                last = min(last, max(one, two))
+            }
+            return first < last
+        }
+    }
+
+    private func startDash() {
+        // Without a valid enemy this stays a normal slash.
+        guard movement != .groundSlam, let enemy = dashTarget() else { return }
+        let dash = config.dash
+        let way: Double = enemy.x > x ? 1 : -1
+        let distance = abs(enemy.x - x)
+        facing = way
+        if distance <= dash.nearest, abs(enemy.y - y) < config.body.height { return }
+        let goalX = distance <= dash.stop ? x : enemy.x - way * dash.stop
+        let far = ((goalX - x) * (goalX - x) + (enemy.y - y) * (enemy.y - y)).squareRoot()
+        movement = .dash
+        dashTime = min(dash.longest, far / dash.speed)
+        dashVelocity = ((goalX - x) / far * dash.speed, (enemy.y - y) / far * dash.speed)
+        groundCoyote = 0
+        wallCoyote = 0
+        slideTime = 0
+        wallSide = 0
+        stumbleTime = 0
+        emit(.dashed)
+    }
+
+    /// Hands control back at once. The dash never goes on after a collision.
+    private func endDash(hitWall: Bool) {
+        dashTime = 0
+        movement = isOnFloor ? .run : .jump
+        vx = hitWall ? 0 : facing * config.dash.exitSpeed
+        vy = movement == .run || hitWall ? 0 : config.dash.exitRise
+        emit(hitWall ? .dashStopped : .dashEnded)
+    }
+
+    private var isOnFloor: Bool {
+        let half = config.body.width / 2
+        return level.solids.contains { abs(y - $0.top) < 0.001 && x + half > $0.left && x - half < $0.right }
     }
 
     // MARK: Movement
 
     private func startSlam() {
-        guard movement != .run, movement != .groundSlam else { return }
+        guard movement != .run, movement != .groundSlam, !(movement == .dash && isOnFloor) else { return }
         movement = .groundSlam
+        dashTime = 0
         hangTime = config.slam.hang
         wallCoyote = 0
         groundCoyote = 0
@@ -191,7 +317,7 @@ final class PlayerController {
 
     /// Uses a buffered jump as soon as the ground or a wall allows it.
     private func tryJump() {
-        guard jumpBuffer > 0, movement != .groundSlam else { return }
+        guard jumpBuffer > 0, movement != .groundSlam, movement != .dash else { return }
         if movement == .run || groundCoyote > 0 {
             movement = .jump
             vy = config.jump.velocity
@@ -213,6 +339,10 @@ final class PlayerController {
     }
 
     private func steer(_ dt: Double) {
+        if movement == .dash {
+            vx = dashVelocity.x
+            return
+        }
         guard movement != .groundSlam, movement != .wallSlide else { return }
         var goal: Double
         let rate: Double
@@ -238,6 +368,10 @@ final class PlayerController {
     }
 
     private func fall(_ dt: Double) {
+        if movement == .dash {
+            vy = dashVelocity.y
+            return
+        }
         if movement == .groundSlam {
             hangTime -= dt
             vy = hangTime > 0 ? 0 : -config.slam.speed
@@ -252,12 +386,14 @@ final class PlayerController {
 
     private func move(_ dt: Double) {
         let half = config.body.width / 2
-        let wasRunning = movement == .run
+        let wasRunning = movement == .run, isDashing = movement == .dash
+        var isStopped = false
 
         x += vx * dt
         for solid in level.solids where overlaps(solid) {
             x = vx > 0 ? solid.left - half : solid.right + half
             vx = 0
+            isStopped = true
         }
 
         y += vy * dt
@@ -270,13 +406,27 @@ final class PlayerController {
                 y = solid.bottom - config.body.height
             }
             vy = 0
+            if isDashing, !landed { isStopped = true }
         }
         if movement == .cleared { return }
+        if isDashing {
+            dashTime -= dt
+            if isStopped {
+                endDash(hitWall: true)
+                // The wall can be gripped in the same step, so a waiting jump becomes a wall jump.
+                if movement != .run { updateWall(dt) }
+            } else if landed || dashTime <= 1e-9 {
+                endDash(hitWall: false)
+            }
+            return
+        }
 
         if landed {
             if movement == .groundSlam {
                 emit(.slamLanded)
                 slamTargets()
+                // A slam keeps the chain alive.
+                chainTime = config.attack.chainWindow
             } else if !wasRunning {
                 emit(.landed)
             }
@@ -340,7 +490,7 @@ final class PlayerController {
     private func isInRange(_ enemy: Enemy) -> Bool {
         let ahead = (enemy.x - x) * facing
         return ahead >= config.entrance.clearance && ahead <= triggerDistance
-            && y >= enemy.y - 1 && y <= enemy.y + config.entrance.above
+            && y >= enemy.y - level.below && y <= enemy.y + config.entrance.above
     }
 
     private func updateEntrance(_ index: Int, _ dt: Double) {
@@ -370,18 +520,21 @@ final class PlayerController {
     private func enter(_ index: Int, _ phase: EnemyState, _ event: PlayerEvent.Kind) {
         enemies[index].phase = phase
         enemies[index].time = 0
+        enemies[index].pause = 0
+        setMove(index, .rest)
         emit(event, x: enemies[index].x, y: enemies[index].y)
     }
 
     // MARK: Targets
 
     private func updateTargets(_ dt: Double) {
-        let isStriking = action == .attacking
-            && attackTime >= config.attack.hitFrom && attackTime <= config.attack.hitUntil
+        let isStriking = action == .slashing && movement != .dash
+            && attackTime >= config.attack.slashes[slash].hitFrom
         let target = config.target, size = config.enemy
         if isStriking, !targetCut, bladeReaches(x: level.target.x, y: level.target.y, target.width, target.height) {
             cutTarget()
         }
+        attackGap = max(0, attackGap - dt)
         for index in enemies.indices {
             updateEntrance(index, dt)
             let enemy = enemies[index]
@@ -389,20 +542,86 @@ final class PlayerController {
             guard enemy.phase == .standing else { continue }
             if isStriking, bladeReaches(x: enemy.x, y: enemy.y, size.width, size.height) {
                 cutEnemy(index)
-            } else if contactPause == 0,
-                      abs(x - enemy.x) < (config.body.width + size.width) / 2,
-                      y < enemy.y + size.height, y + config.body.height > enemy.y {
+                continue
+            }
+            updateEnemyAttack(index, dt)
+            if contactPause == 0, movement != .dash, action != .slashing,
+               abs(x - enemy.x) < (config.body.width + size.width) / 2, isAtHeight(of: enemy) {
                 contactPause = size.contactPause
                 stumbleTime = size.stumble
                 emit(.stumbled)
             }
         }
+        updateRound(dt)
+    }
+
+    // MARK: Enemy attacks
+
+    private func isAtHeight(of enemy: Enemy) -> Bool {
+        y < enemy.y + config.enemy.height && y + config.body.height > enemy.y
+    }
+
+    /// rest, windup (the warning), strike, rest. Only a few enemies may leave `rest` at the same time.
+    private func updateEnemyAttack(_ index: Int, _ dt: Double) {
+        let rules = config.enemy
+        enemies[index].moveTime += dt
+        let enemy = enemies[index]
+        switch enemy.move {
+        case .rest:
+            if x != enemy.x { enemies[index].facing = x > enemy.x ? 1 : -1 }
+            let attackers = enemies.filter { $0.phase == .standing && $0.move != .rest }.count
+            guard enemy.moveTime >= enemy.pause, attackers < rules.attackers, attackGap == 0,
+                  isAtHeight(of: enemy), abs(x - enemy.x) <= rules.range else { return }
+            setMove(index, .windup)
+            emit(.enemyWarned, x: enemy.x, y: enemy.y)
+        case .windup:
+            guard enemy.moveTime >= rules.windup else { return }
+            setMove(index, .strike)
+            emit(.enemyStruck, x: enemy.x, y: enemy.y)
+        case .strike:
+            let ahead = (x - enemy.x) * enemy.facing
+            if contactPause == 0, movement != .dash, isAtHeight(of: enemy),
+               ahead > -config.body.width / 2, ahead < rules.strikeReach {
+                contactPause = rules.contactPause
+                stumbleTime = rules.stumble
+                combo = 0
+                comboTime = 0
+                if movement != .groundSlam { vx = enemy.facing * rules.push }
+                emit(.wasHit)
+            }
+            guard enemy.moveTime >= rules.strike else { return }
+            enemies[index].pause = rules.rest
+            attackGap = rules.attackGap
+            setMove(index, .rest)
+        }
+    }
+
+    private func setMove(_ index: Int, _ move: EnemyMove) {
+        enemies[index].move = move
+        enemies[index].moveTime = 0
+    }
+
+    /// Only in the combat test: a new round once every enemy is cut.
+    private func updateRound(_ dt: Double) {
+        guard let pause = level.returnAfter, enemies.allSatisfy({ $0.phase == .cut }) else { return }
+        returnTime += dt
+        guard returnTime >= pause else { return }
+        returnTime = 0
+        rounds += 1
+        targetCut = false
+        enemies = level.enemies.map { Enemy(x: $0.x, y: $0.y) }
+        emit(.roundStarted)
+    }
+
+    private func countHit() {
+        combo += 1
+        comboTime = config.combo.timeout
     }
 
     private func bladeReaches(x spotX: Double, y spotY: Double, _ width: Double, _ height: Double) -> Bool {
         let half = width / 2
         let back = x - facing * config.body.width / 2
-        let tip = x + facing * config.attack.reach
+        let tip = x + facing * config.attack.slashes[slash].reach
         return max(back, tip) > spotX - half && min(back, tip) < spotX + half
             && y - config.attack.below < spotY + height
             && y + config.body.height + config.attack.above > spotY
@@ -420,10 +639,12 @@ final class PlayerController {
 
     private func cutTarget() {
         targetCut = true
+        countHit()
         emit(.targetCut, x: level.target.x, y: level.target.y)
     }
 
     private func cutEnemy(_ index: Int) {
+        countHit()
         enter(index, .cut, .enemyCut)
     }
 

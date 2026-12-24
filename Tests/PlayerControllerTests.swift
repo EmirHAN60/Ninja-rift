@@ -4,21 +4,23 @@ import XCTest
 final class PlayerControllerTests: XCTestCase {
     private struct Run: Decodable {
         let name: String
+        /// Played in the combat test instead of the full stage.
+        let combat: Bool
         let ticks: Int
         /// Tick, steering from then on, and presses: 1 jump, 2 attack, 4 slam.
         let inputs: [[Double]]
         let events: [String]
         let x, y, vx, vy: Double
-        let wallJumps, cuts, falls: Int
+        let wallJumps, cuts, falls, combo, rounds: Int
     }
 
     /// The same presses must lead to the same run in the browser and here.
     func testRecordedBrowserRunsMatch() throws {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "recorded-runs", withExtension: "json"))
         let runs = try JSONDecoder().decode([Run].self, from: Data(contentsOf: file))
-        XCTAssertEqual(runs.count, 26)
+        XCTAssertEqual(runs.count, 37)
         for run in runs {
-            let player = PlayerController()
+            let player = PlayerController(level: run.combat ? .combatTest : .firstStage)
             var events: [String] = []
             var steer = 0.0
             var next = 0
@@ -41,6 +43,8 @@ final class PlayerControllerTests: XCTestCase {
             XCTAssertEqual(player.wallJumps, run.wallJumps, run.name)
             XCTAssertEqual(player.cuts, run.cuts, run.name)
             XCTAssertEqual(player.falls, run.falls, run.name)
+            XCTAssertEqual(player.combo, run.combo, run.name)
+            XCTAssertEqual(player.rounds, run.rounds, run.name)
         }
     }
 
@@ -191,7 +195,7 @@ final class PlayerControllerTests: XCTestCase {
         player.step(PlayerInput(attack: true))
         player.step(PlayerInput(jump: true))
         XCTAssertEqual(player.movement, .wallBounce)
-        XCTAssertEqual(player.action, .attacking)
+        XCTAssertEqual(player.action, .slashing)
     }
 
     // MARK: Slam, enemy and restart

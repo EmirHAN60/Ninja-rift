@@ -31,12 +31,28 @@ struct NinjaPose {
     static let standing = NinjaPose(
         lean: 0.08, hip: 25, thighA: 0.3, kneeA: 0.2, thighB: -0.3, kneeB: 0.05, armA: 0.35, elbowA: 0.35, armB: -0.25, elbowB: 0.35, blade: 0.95)
 
+    static let dashing = NinjaPose(
+        lean: 0.95, hip: 22, thighA: 1.1, kneeA: 1.5, thighB: -1.0, kneeB: 0.1, armA: -1.2, elbowA: 0.2, armB: -0.9, elbowB: 0.2, blade: -1.7)
+
+    /// The look of one slash: the sword arm swings from one angle to another, the trail follows, and the body leans in.
+    struct Swing {
+        let from, to, wide, tall, thick, lean: CGFloat
+    }
+
+    static let swings = [
+        Swing(from: 2.7, to: 0.5, wide: 60, tall: 52, thick: 17, lean: 0.1),
+        Swing(from: 0.1, to: 2.6, wide: 60, tall: 56, thick: 17, lean: -0.12),
+        Swing(from: 2.35, to: 0.75, wide: 68, tall: 26, thick: 14, lean: 0.4),
+        Swing(from: 4.3, to: -0.3, wide: 74, tall: 64, thick: 24, lean: 0.3)
+    ]
+
     static func goal(for player: PlayerController, phase: CGFloat) -> NinjaPose {
         switch player.movement {
         case .run: abs(player.vx) < 12 ? standing : running(phase)
         case .jump: player.vy > 0 ? rising : dropping
         case .wallSlide: wallSlide
         case .wallBounce: wallBounce
+        case .dash: dashing
         case .groundSlam: slam
         case .cleared: abs(player.vx) > 40 && player.vy == 0 ? running(phase) : standing
         }

@@ -49,6 +49,43 @@ final class CardNode: SKNode {
     required init?(coder: NSCoder) { fatalError("Created in code") }
 }
 
+/// A small tag with the number of hits. Its bar shows how long the combo still lasts. (0, 0) is its top left corner.
+final class ComboNode: SKNode {
+    private let count = SKLabelNode("", font: Theme.boldFont, size: 32, color: Theme.red)
+    private let word = SKLabelNode(L10n.hits, font: Theme.font, size: 18, color: Theme.ink)
+    private let bar = SKSpriteNode(color: Theme.red, size: CGSize(width: 88, height: 4))
+
+    override init() {
+        super.init()
+        let paper = PaperArt.card(width: 104, height: 46)
+        paper.position = pt(52, -23)
+        addChild(paper)
+        for label in [count, word] {
+            label.horizontalAlignmentMode = .left
+            label.zPosition = 1
+            addChild(label)
+        }
+        count.position = pt(12, -31)
+        bar.anchorPoint = CGPoint(x: 0, y: 0.5)
+        bar.position = pt(8, -39)
+        bar.zPosition = 1
+        addChild(bar)
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Created in code") }
+
+    func show(_ player: PlayerController) {
+        isHidden = player.combo < 2
+        guard !isHidden else { return }
+        let text = String(player.combo)
+        if count.text != text { count.text = text }
+        word.position = pt(18 + count.frame.width, -30)
+        bar.xScale = max(0.001, CGFloat(player.comboTime / player.config.combo.timeout))
+    }
+}
+
 private extension SKLabelNode {
     convenience init(_ text: String, font: String, size: CGFloat, color: UIColor) {
         self.init(fontNamed: font)

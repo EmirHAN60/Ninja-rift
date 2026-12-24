@@ -1,12 +1,13 @@
 /// How the ninja moves. Attacking never changes it.
 enum MovementState {
     /// `run` is everything on the ground, standing still included.
-    case run, jump, wallSlide, wallBounce, groundSlam, cleared
+    case run, jump, wallSlide, wallBounce, dash, groundSlam, cleared
 }
 
 /// What the ninja does on top of moving.
 enum ActionState {
-    case none, attacking
+    /// A slash cuts first and then recovers. A new press interrupts the recovery.
+    case none, slashing, recovering
 }
 
 /// Always moves forwards, once per run. Only `standing` can hurt or be hurt.
@@ -16,7 +17,12 @@ enum EnemyState: Int {
     case hidden, blade, slit, curl, step, standing, cut
 }
 
-/// One enemy of the stage during a run.
+/// How a standing enemy attacks. `windup` is the warning.
+enum EnemyMove {
+    case rest, windup, strike
+}
+
+/// One enemy of the level during a run.
 struct Enemy {
     let x: Double
     let y: Double
@@ -25,6 +31,10 @@ struct Enemy {
     var time = 0.0
     /// The way it looks: towards the ninja when it steps out.
     var facing = -1.0
+    var move = EnemyMove.rest
+    var moveTime = 0.0
+    /// The rest before the next attack.
+    var pause = 0.0
 }
 
 /// One moment of input. `jump`, `attack` and `slam` are fresh presses, not held buttons.
@@ -41,6 +51,7 @@ struct PlayerEvent {
     enum Kind: String {
         case jumped, landed, wallTouched, wallLeft, wallJumped, slamStarted, slamLanded
         case attacked, targetCut, bladeShown, slitOpened, paperCurled, enemyStepped, enemyReady
+        case dashed, dashEnded, dashStopped, enemyWarned, enemyStruck, wasHit, roundStarted
         case enemyCut, stumbled, lanternLit, fell, returned, cleared
     }
 
@@ -49,4 +60,12 @@ struct PlayerEvent {
     let y: Double
     /// The side of the wall: -1 is left, 1 is right, 0 means no wall.
     var side = 0.0
+}
+
+/// The part of the level that the screen shows.
+struct VisibleArea {
+    var left = -Double.infinity
+    var right = Double.infinity
+    var bottom = -Double.infinity
+    var top = Double.infinity
 }

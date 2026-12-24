@@ -67,10 +67,13 @@ jobs:
           shot 00-start
           number=1
           for moment in attack slide bounce slam blade slit curl step enemy cut ink climb pillars edge fall oni finish; do
-            shot "$(printf %02d $number)-$moment" -demoUntil "$moment"
+            shot "$(printf %02d $number)-$moment" -level stage -demoUntil "$moment"
             number=$((number + 1))
           done
-          shot finish-turkish -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR
+          for moment in second third fourth warning strike dash combo; do
+            shot "combat-$moment" -level combat -demoUntil "$moment"
+          done
+          shot finish-turkish -level stage -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR
 
       # Lets tools that can read logs, but not download artifacts, see the pictures.
       - name: Print small screenshots to the log

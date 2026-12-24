@@ -37,13 +37,16 @@ final class TestLevelScene: SKScene {
     private var floorY: CGFloat = 0
     /// How far the view looks to the side the ninja faces.
     private var look: CGFloat = 0
+    /// How far it looks up during a climb, or down during a fall.
+    private var lead: CGFloat = 0
+    private let comboTag = ComboNode()
     private var shake = (time: CGFloat(0), size: CGFloat(0))
 
     #if DEBUG
     private let demo = DemoPilot()
     #endif
 
-    init(config: GameConfig = .standard, level: LevelLayout = .firstStage, size: CGSize) {
+    init(config: GameConfig = .standard, level: LevelLayout = .opening, size: CGSize) {
         self.config = config
         router = InputRouter(config: config.input)
         player = PlayerController(config: config, level: level)
@@ -83,10 +86,14 @@ final class TestLevelScene: SKScene {
             place(PaperArt.solid(solid, bordersInk: bordersInk, seed: UInt64(20 + index)), at: .zero, Layer.solid)
         }
         place(PaperArt.gate(), at: pt(level.finish.x + 40, level.finish.y), Layer.gate)
-        place(SignNode(title: L10n.signAttack, how: L10n.signAttackHow), at: pt(390, 0), Layer.sign)
-        place(SignNode(title: L10n.signWalls, how: L10n.signWallsHow), at: pt(930, 0), Layer.sign)
-        place(SignNode(title: L10n.signSlam, how: L10n.signSlamHow), at: pt(1640, 400), Layer.sign)
-        place(SignNode(title: L10n.signInk, how: L10n.signWallsHow), at: pt(2370, 400), Layer.sign)
+        if level.returnAfter != nil {
+            place(SignNode(title: L10n.signDash, how: L10n.signAttackHow), at: pt(200, 0), Layer.sign)
+        } else {
+            place(SignNode(title: L10n.signAttack, how: L10n.signAttackHow), at: pt(390, 0), Layer.sign)
+            place(SignNode(title: L10n.signWalls, how: L10n.signWallsHow), at: pt(930, 0), Layer.sign)
+            place(SignNode(title: L10n.signSlam, how: L10n.signSlamHow), at: pt(1640, 400), Layer.sign)
+            place(SignNode(title: L10n.signInk, how: L10n.signWallsHow), at: pt(2370, 400), Layer.sign)
+        }
         place(target, at: target.position, Layer.target)
         enemies.forEach { place($0, at: $0.position, Layer.target) }
         tears.forEach { place($0, at: $0.position, Layer.tear) }
@@ -94,6 +101,8 @@ final class TestLevelScene: SKScene {
         inks.forEach { place($0, at: $0.position, Layer.ink) }
         place(ninja, at: .zero, Layer.ninja)
         place(effects, at: .zero, 0)
+        comboTag.zPosition = Layer.buttons
+        stage.addChild(comboTag)
         veil.anchorPoint = .zero
         veil.zPosition = Layer.veil
         veil.alpha = 0
@@ -138,6 +147,7 @@ final class TestLevelScene: SKScene {
             InputRouter.Arrow(way: -1, x: left + 58, y: bottom - 56, radius: 36, reach: 44),
             InputRouter.Arrow(way: 1, x: left + 158, y: bottom - 56, radius: 36, reach: 44)
         ] : []
+        comboTag.position = pt(CGFloat(left) + 18, CGFloat(config.camera.viewHeight) - 18)
         restingThumb = pt(CGFloat(left) + 92, CGFloat(config.camera.viewHeight - bottom) + 60)
         buttons.forEach { $0.removeFromParent() }
         buttons = router.buttons.map { button in
@@ -214,7 +224,7 @@ final class TestLevelScene: SKScene {
                 ),
                 action: L10n.again, width: width
             )
-            : CardNode(title: L10n.title, text: L10n.goal, action: L10n.start, width: width)
+            : CardNode(title: L10n.title, text: player.level.returnAfter == nil ? L10n.goal : L10n.goalCombat, action: L10n.start, width: width)
         node.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 148)
         node.zPosition = Layer.card
         stage.addChild(node)
@@ -246,6 +256,10 @@ final class TestLevelScene: SKScene {
                 let couldRestart = player.canRestart
                 let wasCleared = player.movement == .cleared
                 previous = pt(player.x, player.y)
+                player.visible = VisibleArea(
+                    left: Double(camera2D.x), right: Double(camera2D.x + viewWidth),
+                    bottom: Double(camera2D.y), top: Double(camera2D.y) + config.camera.viewHeight
+                )
                 player.step(given ?? router.take())
                 given = given.map { PlayerInput(steer: $0.steer) }
                 player.events.forEach(react)
@@ -267,6 +281,7 @@ final class TestLevelScene: SKScene {
         for ink in inks where abs(ink.position.x - camera2D.x - viewWidth / 2) < viewWidth + 900 { ink.update(clock: clock) }
         veil.alpha = max(0, veil.alpha - step / 0.4)
         showControls()
+        comboTag.show(player)
         effects.update(step)
         moveCamera(step)
     }
@@ -318,6 +333,18 @@ final class TestLevelScene: SKScene {
             placeCamera()
             veil.alpha = 1
             effects.blot(at: pt(x, y + 20), count: 14, speed: 150, color: Theme.ink)
+        case .dashed:
+            effects.blot(at: pt(x, y + 20), count: 7, speed: 130, color: Theme.ink, spread: 1.4, aim: player.facing > 0 ? .pi : 0)
+        case .dashStopped:
+            effects.blot(at: pt(x + CGFloat(player.facing) * 13, y + 26), count: 8, speed: 120, color: Theme.torn)
+            startShake(config.camera.wallShake)
+        case .wasHit:
+            effects.blot(at: pt(x, y + 30), count: 14, speed: 200, color: Theme.red)
+            startShake(config.camera.wallShake * 2)
+        case .roundStarted:
+            enemies.forEach { $0.reset() }
+            tears.forEach { $0.reset() }
+            target.reset()
         case .stumbled:
             effects.blot(at: pt(x, y + 30), count: 10, speed: 170, color: Theme.red)
             startShake(config.camera.wallShake * 2)
@@ -328,7 +355,8 @@ final class TestLevelScene: SKScene {
                     color: index % 2 == 0 ? Theme.torn : Theme.red, spread: 3, aim: up
                 )
             }
-        case .wallTouched, .wallLeft, .slamStarted, .attacked, .enemyStepped, .enemyReady, .fell:
+        case .wallTouched, .wallLeft, .slamStarted, .attacked, .enemyStepped, .enemyReady, .fell,
+             .dashEnded, .enemyWarned, .enemyStruck:
             break
         }
     }
@@ -342,19 +370,29 @@ final class TestLevelScene: SKScene {
     private func placeCamera() {
         floorY = CGFloat(player.y)
         look = CGFloat(config.camera.ahead)
+        lead = 0
         camera2D = cameraGoal()
         applyCamera(jolt: 0)
     }
 
-    /// The view stays on the last floor during a jump, so ledges stay in sight, and climbs along with wall jumps.
+    /// The view stays on the last floor during a jump, so ledges stay in sight, and climbs along with wall jumps and dashes.
     private func cameraGoal() -> CGPoint {
         let y = CGFloat(player.y)
-        if player.isGrounded || player.movement == .wallSlide || player.movement == .wallBounce { floorY = y }
+        if player.isGrounded || [.wallSlide, .wallBounce, .dash].contains(player.movement) { floorY = y }
         floorY = min(max(floorY, y - CGFloat(config.camera.headroom)), y + CGFloat(config.camera.footroom))
         return pt(
             CGFloat(player.x) - viewWidth / 2 + look,
-            floorY - CGFloat(config.camera.lift)
+            floorY - CGFloat(config.camera.lift) + lead
         )
+    }
+
+    /// Up during a climb and down during a long fall, so the next platform comes into view early.
+    private func leadGoal() -> CGFloat {
+        switch player.movement {
+        case .wallSlide, .wallBounce: CGFloat(config.camera.climbLead)
+        case .dash: 0
+        default: player.vy < -300 && CGFloat(player.y) < floorY ? -CGFloat(config.camera.fallLead) : 0
+        }
     }
 
     private func moveCamera(_ elapsed: CGFloat) {
@@ -363,6 +401,7 @@ final class TestLevelScene: SKScene {
             let goal = CGFloat(player.facing * config.camera.ahead)
             look += (goal - look) * (1 - exp(-elapsed * CGFloat(config.camera.followLook)))
         }
+        lead += (leadGoal() - lead) * (1 - exp(-elapsed * CGFloat(config.camera.leadFollow)))
         let goal = cameraGoal()
         camera2D.x += (goal.x - camera2D.x) * (1 - exp(-elapsed * CGFloat(config.camera.followX)))
         camera2D.y += (goal.y - camera2D.y) * (1 - exp(-elapsed * CGFloat(config.camera.followY)))

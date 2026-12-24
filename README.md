@@ -4,6 +4,8 @@ The first full stage of a side-on ninja game for iPhone (iOS 17+, landscape), wr
 
 **Cross the paper valley, beat the Oni and reach the red gate.** One stage with three wall climbs, nine ink gaps, narrow pillars, eight guards and the Oni. A clean run takes about 50 seconds.
 
+The game now opens with the **combat test**: four guards at different heights, one climb and a gate, to judge the feel of the fighting. The guards come back 1.5 s after all four are cut. To play the full stage, set `GameConfig.Test.combatSetup` to `false`, or untick **Combat test** below the game in the browser.
+
 There are no shops, ads, cosmetics, further stages, alternate routes or pursuers.
 
 ## Open and run it
@@ -23,7 +25,7 @@ On Windows, open `Web/index.html` in a browser. It plays by the same rules.
 | --- | --- | --- | --- |
 | Move left, right | A, D | Drag on the left side | Point at an arrow, no click needed |
 | Jump, wall jump | Space | Arrow button | Right click |
-| Attack | Left click | Blade button | Left click |
+| Attack, and dash to a guard in the pressed direction | Left click | Blade button | Left click |
 | Ground slam in the air | S | Swipe down | Not available |
 | Restart | R at any time | Round button at the top right | Click after the gate |
 
@@ -35,8 +37,8 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 
 | Path | What it holds |
 | --- | --- |
-| `Sources/Config/GameConfig.swift` | Every movement, wall, slam, attack, entrance, camera and touch value |
-| `Sources/Config/LevelLayout.swift` | Positions in the stage |
+| `Sources/Config/GameConfig.swift` | Every movement, wall, slam, slash, dash, combo, enemy, camera and touch value |
+| `Sources/Config/LevelLayout.swift` | Positions in the full stage and the combat test |
 | `Sources/Core/PlayerStates.swift` | `MovementState`, `ActionState`, `EnemyState`, input and events |
 | `Sources/Core/PlayerController.swift` | The rules, with no drawing code |
 | `Sources/Input/InputRouter.swift` | Touches, keys and mouse become one input |
@@ -45,18 +47,28 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Sources/App/DemoPilot.swift` | Debug builds only: plays to a chosen moment for screenshots |
 | `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
-| `Tests/` | Rules, input, and 26 runs recorded from the browser version |
+| `Tests/` | Rules, input, the combat flow, and 37 runs recorded from the browser version |
 | `Web/index.html` | The same stage for the browser |
 
-`GameConfig.swift` and `LevelLayout.swift` hold the same numbers as `CONFIG` and `LEVEL` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
+`GameConfig.swift` and `LevelLayout.swift` hold the same numbers as `CONFIG`, `LEVEL` and `COMBAT` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
 
 ## Rules
 
-**States.** `MovementState` and `ActionState` are separate. An attack never reads or changes the movement.
+**States.** `MovementState` and `ActionState` are separate. An attack never slows or stops the movement; only a dash links the two.
 
 **Movement.** The ninja stands still without input, walks or runs, stops within about 0.12 s and turns at once. In the air, steering changes the speed more slowly than on the ground.
 
 **Wall jumps.** Only a jump press makes one. It counts from 0.13 s before the wall is reached, while the ninja holds on (0.9 s of sliding), and until 0.12 s after letting go. For the first 0.55 s, steering only bends a wall jump, so holding A or D cannot break a climb. A new push away from the wall lets go of it.
+
+**Slash chain.** Four slashes with their own animation and timing. `ActionState` goes from `slashing` to `recovering`. A press during a slash starts the next one as soon as the cut ends, and a press during the recovery (0.12 s, 0.18 s after the fourth) interrupts it at once. The chain continues for 0.45 s after a slash or slam, then starts again at the first.
+
+**Attack dash.** Each press looks once for the nearest standing enemy in the pressed direction (or where the ninja faces). It must be on the screen, within 230 points and 150 points of height, with no solid on the straight line between them. Without one the press is a normal slash. The dash moves at 900 points per second, ends 46 points in front of the enemy, and the cut lands on arrival.
+
+**Dash collisions.** Any solid stops the dash in the same step, and the ninja can be steered again at once. A jump pressed during the dash waits; at a wall it becomes a wall jump in that same step. A slam interrupts a dash in the air.
+
+**Combo and enemy attacks.** Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing enemy attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time, with 0.35 s between two attacks. A hit pushes and slows the ninja; there is no health.
+
+**Camera.** It follows climbs and dashes, looks 60 points up during a climb and 80 points down during a long fall.
 
 **Ink and lanterns.** Falling into the ink leads back to the last lantern passed, or to the start. Beaten enemies stay beaten, the clock goes on, and the fall is counted. Restart begins the whole stage again.
 
@@ -67,20 +79,17 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 - If the ninja turns away, passes the place or comes closer than 70 points, the enemy waits inside the open tear. It steps out only when it is in front of the ninja again.
 - It cannot hurt or be hurt before `standing`. Touching it then slows the ninja for 0.5 s.
 
-## Review checklist for the next playtest video
+## Playtest checklist (1 to 2 minutes, combat test)
 
-- [ ] The ninja starts, stops and turns the moment you want it to.
-- [ ] You climb the two walls on purpose, also while holding A or D.
-- [ ] You attack while running, jumping and wall-jumping without losing speed.
-- [ ] Ninja, sword and Oni are easy to tell apart at iPhone size.
-- [ ] You can see all four steps of the entrance: blade tip, slit, curling paper, step forward.
-- [ ] Run at the Oni at full speed: there is still time to react.
-- [ ] Turn back during the entrance and return: the Oni never appears behind you or twice.
-- [ ] The slam shows the ink ring, and the ledges stay visible.
-- [ ] Restart in the middle of a run: everything is fresh at once.
-- [ ] After a fall you are back at the last lantern before it annoys you.
-- [ ] The stage gets harder step by step, with no sudden wall.
-- [ ] Guards in straw hats and the Oni are easy to tell apart.
+- [ ] Click four times quickly: four different slashes, no waiting between them.
+- [ ] Move and jump while slashing: nothing sticks.
+- [ ] Attack towards a guard: you land right in front of it and cut it.
+- [ ] Attack with nobody near, or away from the guard: only a normal slash.
+- [ ] Dash against the side of a shelf with jump pressed: a wall jump follows at once.
+- [ ] Jump, dive onto a guard and slash on: the combo keeps counting.
+- [ ] Wait beside a guard: the red mark leaves enough time to answer.
+- [ ] Climb to the fourth guard: the ledge above is in view before you need it.
+- [ ] Restart in the middle of a fight: everything is fresh at once.
 
 ## What was checked, and what was not
 

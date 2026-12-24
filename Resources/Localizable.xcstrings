@@ -52,6 +52,40 @@
         }
       }
     },
+    "goal.combat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combat test: cut all four guards before the combo runs out."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dövüş testi: kombo bitmeden dört muhafızı da kes."
+          }
+        }
+      }
+    },
+    "hits": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hits"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vuruş"
+          }
+        }
+      }
+    },
     "result": {
       "extractionState": "manual",
       "localizations": {
@@ -99,6 +133,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kılıç düğmesi"
+          }
+        }
+      }
+    },
+    "sign.dash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attack towards a guard to dash"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muhafıza doğru saldır ve atıl"
           }
         }
       }

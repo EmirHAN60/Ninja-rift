@@ -12,6 +12,8 @@ struct GameConfig {
     var wall = Wall()
     var slam = Slam()
     var attack = Attack()
+    var dash = Dash()
+    var combo = Combo()
     var target = Target()
     var enemy = Enemy()
     var entrance = Entrance()
@@ -19,6 +21,7 @@ struct GameConfig {
     var finish = Finish()
     var camera = Camera()
     var input = Input()
+    var test = Test()
 
     static let standard = GameConfig()
 
@@ -82,13 +85,43 @@ struct GameConfig {
     }
 
     struct Attack {
-        var duration = 0.28
-        var hitFrom = 0.03
-        var hitUntil = 0.20
+        /// One slash of the chain: the cut itself, when it starts to hit, and a recovery that any new press interrupts.
+        struct Slash {
+            let cut, hitFrom, recovery, reach: Double
+        }
+
+        var slashes = [
+            Slash(cut: 0.16, hitFrom: 0.03, recovery: 0.12, reach: 62),
+            Slash(cut: 0.15, hitFrom: 0.03, recovery: 0.12, reach: 62),
+            Slash(cut: 0.15, hitFrom: 0.03, recovery: 0.12, reach: 68),
+            Slash(cut: 0.22, hitFrom: 0.05, recovery: 0.18, reach: 76)
+        ]
+        /// A press this long after a slash still continues the chain.
+        var chainWindow = 0.45
         var buffer = 0.12
-        var reach = 62.0
         var below = 8.0
         var above = 14.0
+    }
+
+    /// The short dash that a slash makes towards an enemy.
+    struct Dash {
+        /// The farthest enemy that can be reached, and the largest difference in height.
+        var range = 230.0
+        var height = 150.0
+        var speed = 900.0
+        var longest = 0.28
+        /// The dash ends this far in front of the enemy.
+        var stop = 46.0
+        /// An enemy this close is cut without a dash.
+        var nearest = 58.0
+        var exitSpeed = 200.0
+        /// A small lift after a dash in the air leaves time for the next slash.
+        var exitRise = 170.0
+    }
+
+    struct Combo {
+        /// The combo ends this long after the last hit.
+        var timeout = 5.0
     }
 
     struct Target {
@@ -104,6 +137,16 @@ struct GameConfig {
         var stumbleSpeed = 0.35
         /// Time before touching the enemy counts again.
         var contactPause = 1.0
+        /// The enemy attacks a ninja this close: a warning, a strike, a rest.
+        var range = 80.0
+        var windup = 0.55
+        var strike = 0.14
+        var rest = 1.1
+        var strikeReach = 72.0
+        var push = 220.0
+        /// How many enemies may attack at the same time, and the pause between two attacks.
+        var attackers = 1
+        var attackGap = 0.35
     }
 
     /// The enemy cuts its way through the paper in four phases.
@@ -146,9 +189,13 @@ struct GameConfig {
         /// The view starts to rise when the ninja is this far above the last floor.
         var headroom = 170.0
         /// The view starts to sink when the ninja is this far below the last floor.
-        var footroom = 60.0
+        var footroom = 20.0
         var followX = 5.0
-        var followY = 5.0
+        var followY = 7.0
+        /// The view looks up during a climb and down during a long fall.
+        var climbLead = 60.0
+        var fallLead = 80.0
+        var leadFollow = 5.0
         var slamShake = 5.0
         var wallShake = 1.5
         var shakeTime = 0.18
@@ -165,5 +212,9 @@ struct GameConfig {
         var swipeUpJumps = false
         /// Test switch: arrows that move the ninja while the mouse points at them, so both mouse buttons stay free.
         var mouseArrows = false
+    }
+    struct Test {
+        /// Opens the combat test instead of the full stage.
+        var combatSetup = true
     }
 }

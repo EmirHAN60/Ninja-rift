@@ -6,6 +6,8 @@ import Foundation
 final class DemoPilot {
     private enum Moment: String {
         case attack, slide, bounce, slam, blade, slit, curl, step, enemy, cut, ink, climb, pillars, edge, fall, oni, finish
+        /// In the combat test
+        case second, third, fourth, warning, strike, dash, combo
     }
 
     private let moment = UserDefaults.standard.string(forKey: "demoUntil").flatMap(Moment.init)
@@ -35,6 +37,7 @@ final class DemoPilot {
     private func input(for player: PlayerController, _ moment: Moment) -> PlayerInput {
         var input = PlayerInput(steer: 1)
         let level = player.level
+        if level.returnAfter != nil { return combatInput(for: player, moment) }
         if player.x > level.target.x - 60, once("attack") { input.attack = true }
         if player.isGrounded, isAtEdge(player) { input.jump = true }
         // For a picture of a fall, one jump is left out.
@@ -44,6 +47,29 @@ final class DemoPilot {
         if done.contains("hop"), player.y > 490, once("slam") { input.slam = true }
         let isClose = player.enemies.contains { $0.phase == .standing && $0.x > player.x && $0.x - player.x < 75 }
         if isClose, player.action == .none { input.attack = true }
+        return input
+    }
+
+    /// Slashes on the spot, waits beside the first guard, or fights its way from guard to guard.
+    private func combatInput(for player: PlayerController, _ moment: Moment) -> PlayerInput {
+        switch moment {
+        case .second, .third, .fourth:
+            return PlayerInput(attack: frame % 6 == 0)
+        case .warning, .strike:
+            return PlayerInput(steer: player.x < 552 ? 1 : 0)
+        default:
+            break
+        }
+        var input = PlayerInput(steer: 1)
+        let next = player.enemies.first { $0.phase != .cut }
+        // Waits in front of a guard that has not come out yet.
+        if let next, next.phase != .standing, next.x - player.x < 170, abs(next.y - player.y) < 1 { input.steer = 0 }
+        if let next, next.phase == .standing, next.x - player.x < 190, abs(next.y - player.y) < 60 { input.attack = player.action == .none }
+        if player.isGrounded {
+            let jumpsFrom = [640.0, 915, 1615]
+            input.jump = jumpsFrom.contains { player.x > $0 && player.x < $0 + 30 }
+        }
+        if player.movement == .wallSlide { input.jump = true }
         return input
     }
 
@@ -77,6 +103,13 @@ final class DemoPilot {
         case .fall: since(.returned, 10)
         case .oni: player.enemies.last?.phase == .standing && player.x > 10270
         case .finish: player.canRestart
+        case .second: player.slash == 1 && player.attackTime > 0.1
+        case .third: player.slash == 2 && player.attackTime > 0.1
+        case .fourth: player.slash == 3 && player.attackTime > 0.14
+        case .warning: since(.enemyWarned, 12)
+        case .strike: since(.enemyStruck, 1)
+        case .dash: since(.dashed, 5)
+        case .combo: player.combo >= 3
         }
     }
 }
