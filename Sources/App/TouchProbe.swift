@@ -2,15 +2,21 @@
 import UIKit
 
 /// Debug builds only: writes down what the game made of the fingers, for `UITests`. Start the app with `-probe YES`.
+/// `-coarse YES` draws fewer pixels, because the simulator on a rented Mac draws only a few pictures a second.
 final class TouchProbe {
     static let isOn = UserDefaults.standard.bool(forKey: "probe")
+    static let isCoarse = UserDefaults.standard.bool(forKey: "coarse")
     private var lines: [[String: Any]] = []
     private var tick = 0
 
+    /// A new run starts a new page.
+    func clear() { lines = [] }
+
     /// One line for every event, and one every tenth of a second in between.
     func note(_ player: PlayerController, steer: Double, fingers: Int) {
-        guard Self.isOn, lines.count < 600 else { return }
+        guard Self.isOn else { return }
         tick += 1
+        guard lines.count < 900 else { return }
         let kinds: [(name: String, side: Double, x: Double)] = player.events.map { ($0.kind.rawValue, $0.side, $0.x) }
         for event in kinds.isEmpty && tick % 12 == 0 ? [("", 0, player.x)] : kinds {
             lines.append([
@@ -33,7 +39,7 @@ final class TouchProbe {
             "width": Double(view.bounds.width), "height": Double(view.bounds.height),
             "safe": [safe.top, safe.left, safe.bottom, safe.right].map { Double($0) },
             "orientation": view.window?.windowScene?.interfaceOrientation.rawValue ?? 0,
-            "buttons": buttons, "lines": lines
+            "tick": tick, "buttons": buttons, "lines": lines
         ]
         let data = try? JSONSerialization.data(withJSONObject: report)
         return data.map { String(decoding: $0, as: UTF8.self) } ?? ""

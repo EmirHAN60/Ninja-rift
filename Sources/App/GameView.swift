@@ -155,6 +155,9 @@ final class GameSKView: SKView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        #if DEBUG
+        if TouchProbe.isCoarse { contentScaleFactor = 1 }
+        #endif
         if window != nil { becomeFirstResponder() }
     }
 

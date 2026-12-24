@@ -43,6 +43,6 @@ NSString *PlayFingers(NSArray<Finger *> *fingers, UIInterfaceOrientation orienta
         problem = worked ? nil : (error.localizedDescription ?: @"iOS refused the gesture");
         [isDone fulfill];
     }];
-    [XCTWaiter waitForExpectations:@[isDone] timeout:40];
+    [XCTWaiter waitForExpectations:@[isDone] timeout:120];
     return problem;
 }

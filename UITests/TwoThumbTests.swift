@@ -20,6 +20,8 @@ final class TwoThumbTests: XCTestCase {
         /// Top, left, bottom, right.
         let safe: [Double]
         let orientation: Int
+        /// Steps of the rules since the level was opened, 120 for each second of the game.
+        let tick: Int
         let buttons: [Button]
         let lines: [Line]
 
@@ -103,7 +105,8 @@ final class TwoThumbTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         let report = try open(level: "chain", from: "70,0")
         try send([tap(report.place("pause"), at: 0)], report)
-        XCTAssertTrue(app.buttons.element(boundBy: 0).waitForExistence(timeout: 10), "The pause menu is open")
+        XCTAssertTrue(app.buttons["Resume"].waitForExistence(timeout: 30), "The pause menu is open")
+        sleep(3)
         try shoot("pause")
     }
 
@@ -159,7 +162,10 @@ final class TwoThumbTests: XCTestCase {
         swipe: Double? = nil, until end: Double
     ) throws -> Report {
         XCUIDevice.shared.orientation = .landscapeLeft
-        let report = try open(level: level, from: from)
+        let report = try open(level: level, from: from, isCoarse: true)
+        // A slow simulator plays in slow motion. The fingers slow down with it, except for the swipe, which has to be quick.
+        let slow = min(15, max(1, 1 / (try speed())))
+        print("PROBE speed \(String(format: "%.2f", 1 / slow))")
         let middle = CGPoint(x: report.safe[1] + 110, y: report.height - 90)
         let left = Finger(at: middle, time: 0)
         var x = middle.x
@@ -167,23 +173,26 @@ final class TwoThumbTests: XCTestCase {
             // Far enough to turn round from the other end, in small moves like a real thumb.
             let goal = middle.x + hold.way * 60
             for part in 1...4 {
-                left.move(to: CGPoint(x: x + (goal - x) * Double(part) / 4, y: middle.y), time: hold.time + Double(part) * 0.015)
+                left.move(to: CGPoint(x: x + (goal - x) * Double(part) / 4, y: middle.y), time: hold.time * slow + Double(part) * 0.015)
             }
             x = goal
         }
-        left.lift(at: end)
+        left.lift(at: end * slow)
         var fingers = [left]
-        for press in presses { fingers.append(tap(try report.place(press.name), at: press.time)) }
-        if let swipe {
+        for press in presses { fingers.append(tap(try report.place(press.name), at: press.time * slow, for: 0.09 * slow)) }
+        if let swipe = swipe.map({ $0 * slow }) {
             let top = CGPoint(x: report.width * 0.7, y: report.height * 0.35)
             let finger = Finger(at: top, time: swipe)
             for part in 1...5 {
                 finger.move(to: CGPoint(x: top.x, y: top.y + Double(part) * 22), time: swipe + Double(part) * 0.016)
             }
-            finger.lift(at: swipe + 0.12)
+            finger.lift(at: swipe + 0.12 * slow)
             fingers.append(finger)
         }
+        // The guards were awake while the speed was measured, so the restart button sets the level up again.
+        try send([tap(try report.place("restart"), at: 0)], report)
         try send(fingers, report)
+        try letPass(ticks: 30)
         let result = try read()
         let events = result.lines.filter { !$0.event.isEmpty }
         print("PROBE \(name) \(events.map { "\($0.event)@\(Int($0.x)),\(Int($0.y)) steer \($0.steer) fingers \($0.fingers)" })")
@@ -191,9 +200,9 @@ final class TwoThumbTests: XCTestCase {
         return result
     }
 
-    private func tap(_ place: CGPoint, at time: Double) -> Finger {
+    private func tap(_ place: CGPoint, at time: Double, for length: Double = 0.09) -> Finger {
         let finger = Finger(at: place, time: time)
-        finger.lift(at: time + 0.09)
+        finger.lift(at: time + length)
         return finger
     }
 
@@ -202,13 +211,29 @@ final class TwoThumbTests: XCTestCase {
         XCTAssertNil(PlayFingers(fingers, orientation))
     }
 
-    private func open(level: String, from: String) throws -> Report {
-        app.launchArguments = ["-probe", "YES", "-level", level, "-from", from]
+    private func open(level: String, from: String, isCoarse: Bool = false) throws -> Report {
+        continueAfterFailure = false
+        app.launchArguments = ["-probe", "YES", "-level", level, "-from", from, "-AppleLanguages", "(en)", "-coarse", isCoarse ? "YES" : "NO"]
         app.launch()
         XCTAssertTrue(game.waitForExistence(timeout: 30))
-        // Until the view has turned and the first pictures are drawn.
-        sleep(2)
+        // Until the view has turned and the curtain is open.
+        try letPass(ticks: 90)
         return try read()
+    }
+
+    private func letPass(ticks: Int) throws {
+        let first = try read().tick, end = Date(timeIntervalSinceNow: 40)
+        while try read().tick < first + ticks {
+            XCTAssertLessThan(Date(), end, "The game goes on")
+            usleep(200_000)
+        }
+    }
+
+    /// Seconds of the game for each real second, up to 1.
+    private func speed() throws -> Double {
+        let first = try read().tick, start = Date()
+        sleep(3)
+        return Double(try read().tick - first) / 120 / Date().timeIntervalSince(start)
     }
 
     private var game: XCUIElement { app.descendants(matching: .any)["game"].firstMatch }

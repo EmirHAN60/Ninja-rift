@@ -239,6 +239,9 @@ final class LevelScene: SKScene {
 
     func startRun() {
         player.restart()
+        #if DEBUG
+        probe.clear()
+        #endif
         hasStarted = true
         if isHeld { isHeld = false }
         router.clearPresses()
