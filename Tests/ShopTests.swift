@@ -81,25 +81,28 @@ final class ShopTests: XCTestCase {
 
     // MARK: A second chance
 
-    /// Stands beside the first guard until all hearts are gone.
-    private func loseHearts(offersRevive: Bool) -> PlayerController {
-        let player = PlayerController(level: .firstStage)
+    /// Runs to the first guard and stands beside it until all hearts are gone.
+    private func loseHearts(_ player: PlayerController, offersRevive: Bool) {
         for tick in 0..<60_000 where !player.isDown && player.falls == 0 {
             player.offersRevive = offersRevive
-            let guardSpot = player.enemies[0]
-            let isNear = guardSpot.phase == .standing && abs(guardSpot.x - player.x) < 60
-            let atEdge = player.isGrounded && player.level.solids.contains { $0.top == player.y && player.x > $0.right - 20 && player.x < $0.right + 13 }
-            player.step(PlayerInput(steer: isNear ? 0 : 1, jump: atEdge || (player.movement == .wallSlide && tick % 6 == 0)))
+            let enemy = player.enemies[0]
+            let isNear = enemy.phase == .standing && abs(enemy.x - player.x) < 60
+            let atEdge = player.isGrounded && player.level.solids.contains {
+                $0.top == player.y && player.x > $0.right - 20 && player.x < $0.right + 13
+            }
+            let way: Double = isNear ? 0 : enemy.phase == .standing && enemy.x < player.x ? -1 : 1
+            player.step(PlayerInput(steer: way, jump: atEdge || (player.movement == .wallSlide && tick % 6 == 0)))
         }
-        return player
     }
 
     func testReviveIsOfferedOnceAndOnlyWhenAsked() {
-        let usual = loseHearts(offersRevive: false)
+        let usual = PlayerController(level: .firstStage)
+        loseHearts(usual, offersRevive: false)
         XCTAssertFalse(usual.isDown)
         XCTAssertEqual(usual.falls, 1)
 
-        let player = loseHearts(offersRevive: true)
+        let player = PlayerController(level: .firstStage)
+        loseHearts(player, offersRevive: true)
         XCTAssertTrue(player.isDown)
         let x = player.x, time = player.time
         for _ in 0..<50 { player.step(PlayerInput(steer: 1, attack: true)) }
@@ -108,13 +111,12 @@ final class ShopTests: XCTestCase {
         player.revive(isGranted: true)
         XCTAssertEqual(player.hearts, player.config.hearts.most)
         XCTAssertEqual(player.x, x)
-        for _ in 0..<20_000 where player.falls == 0 && !player.isDown {
-            player.offersRevive = true
-            player.step(PlayerInput())
-        }
+        loseHearts(player, offersRevive: true)
         XCTAssertFalse(player.isDown, "Once per run")
+        XCTAssertEqual(player.falls, 1)
 
-        let declined = loseHearts(offersRevive: true)
+        let declined = PlayerController(level: .firstStage)
+        loseHearts(declined, offersRevive: true)
         declined.revive(isGranted: false)
         declined.step(PlayerInput())
         XCTAssertEqual(declined.falls, 1)

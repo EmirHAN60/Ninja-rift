@@ -35,9 +35,52 @@ The fight has three parts of nine hits, with openings of 1.4, 1.25 and 1.1 s. Ea
 
 **Light and sound.** Every stage has its own light, hills and scenery: morning, day, dusk, night, and a red evening for the Oni. All sounds and the quiet background of each stage are computed in the app, so there are no sound files. They can be switched off in the main menu and in the pause menu, and the choice is remembered.
 
+## Shop, gems, purchases and ads
+
+The shop opens from the main menu. The ninja stands beside the list and wears and swings whatever is chosen. **Clothes and blades change only the picture, never speed, reach or timing.**
+
+| Outfits | Gems | | Blades (sword, slash, afterimages) | Gems |
+| --- | --- | --- | --- | --- |
+| Ink Classic | free | | Crimson Ink | free |
+| Crimson Ronin | 300 | | Sakura Petals | 250 |
+| Ghost White | 450 | | Azure Lightning | 400 |
+| Gold Shadow | 700 | | Gold Arc | 600 |
+
+**Gems from playing.** The first clear of stages 1 to 5 gives 60, 70, 80, 100 and 150, every new star gives 20, and a replay gives 10. Practice gives nothing, except that the Oni fight counts as stage 5.
+
+**For real money (StoreKit 2).** The prices are examples; App Store Connect sets the real ones.
+
+| Product ID, after the prefix | Type | Contents | Example |
+| --- | --- | --- | --- |
+| `starter` | Non-consumable | Crimson Ronin, Sakura Petals, 500 gems, Remove Ads | $4.99 |
+| `golden` | Non-consumable | Gold Shadow, Gold Arc, 1000 gems | $7.99 |
+| `noads` | Non-consumable | Remove Ads | $2.99 |
+| `gems500`, `gems1200`, `gems3000` | Consumable | Gems | $1.99, $3.99, $7.99 |
+
+**Restore purchases** in the Bundles tab brings back bundles and Remove Ads.
+
+**Gems can be lost.** Gems, items bought with gems, scores and stages are kept only on this device, in `UserDefaults`. Deleting the app deletes them, and restoring does not bring back gems, not even those of a bundle. The shop says so in its Gems tab.
+
+**Ads.**
+
+- *Stand up*: when the hearts run out in a stage, once per run, a video lets the ninja go on where it fell. Otherwise it goes back to the lantern as always.
+- *Double the gems*: once per result.
+- *Between stages*: only after pressing Next stage or Main menu on a stage's result, after at least two cleared stages and three minutes since the last ad. Never during play, on a restart or around the chain test. Remove Ads ends them; the two chosen videos stay.
+
+**Without a connection** the offers for videos are not there, the store says that it is not available, and everything else works, including items that are owned.
+
+**Test mode.** While the ad units in `Config/Info.plist` are empty, debug builds show a countdown card instead of ads, and release builds show no ads at all. Runs from Xcode buy from `Config/NinjaRift.storekit`, where nothing costs money. If a debug build finds no products, it sells for pretend with the example prices. Start arguments for debug builds: `-offline YES` turns ads and store off, `-googleAds YES` shows Google's public test ads.
+
+### Go live
+
+1. **App Store Connect:** sign the Paid Apps Agreement, create the app with your own bundle ID, and create the six products above with your prefix. Upload a screenshot for each and submit them with the first version.
+2. **AdMob:** create the app and two units, one interstitial and one rewarded. Set up the consent message under Privacy & messaging.
+3. **`Config/Info.plist`:** set `GADApplicationIdentifier`, `InterstitialAdUnitID`, `RewardedAdUnitID` and `ProductPrefix`. For tests, use the same prefix in `Config/NinjaRift.storekit`.
+4. **App privacy answers** in App Store Connect: AdMob collects data, so follow Google's page on App Store data disclosure. The app does not ask to track.
+
 ## Open and run it
 
-You need a Mac with Xcode 16 or newer. Nothing has to be generated or downloaded.
+You need a Mac with Xcode 16 or newer. On the first opening Xcode downloads one package, Google's ads SDK, so it needs a connection once.
 
 1. Open `NinjaRift.xcodeproj`.
 2. For the simulator, choose an iPhone and press Run.
@@ -72,6 +115,12 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Sources/Core/PlayerController.swift` | The rules, with no drawing code |
 | `Sources/Input/InputRouter.swift` | Touches, keys and mouse become one input |
 | `Sources/Core/Progress.swift` | Best results, and saving them |
+| `Sources/Core/Wallet.swift` | Gems, items, what is worn, and saving them |
+| `Sources/Config/Catalog.swift` | Items, prices in gems, products, gem rewards and the pace of ads |
+| `Sources/Services/` | The store, the ad layer with Google and pretend ads, and consent |
+| `Sources/App/ShopView.swift` | The shop |
+| `Config/Info.plist` | All IDs to swap before release |
+| `Config/NinjaRift.storekit` | The six products for tests in Xcode |
 | `Sources/App/GameModel.swift`, `MenuView.swift` | Menus, pause, result and which level is open |
 | `Sources/App/LevelScene.swift` | The scene: game loop, camera, effects, start and restart |
 | `Sources/App/GameView.swift` | Passes iOS touches, keys and mouse to the router |
