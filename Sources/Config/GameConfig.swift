@@ -14,6 +14,10 @@ struct GameConfig {
     var attack = Attack()
     var dash = Dash()
     var combo = Combo()
+    var arc = Arc()
+    var ultimate = Ultimate()
+    var walk = Walk()
+    var rift = Rift()
     var target = Target()
     var enemy = Enemy()
     var roles = Roles()
@@ -165,6 +169,105 @@ struct GameConfig {
     struct Combo {
         /// The combo ends this long after the last hit.
         var timeout = 5.0
+    }
+
+    /// The ink arc of a slash that dashes to its guard. It runs `ahead` past the tip of the blade, cuts arrows and breaks off
+    /// warnings, which costs a guard `stagger`. It never cuts a guard: every guard still needs its own press.
+    struct Arc {
+        var ahead = 46.0
+        var stagger = 0.6
+    }
+
+    /// Fills with every cut guard. The world stands still while it is drawn: `windup` until the cut, `rest` after it.
+    struct Ultimate {
+        var kills = 10
+        var windup = 0.22
+        var rest = 0.26
+        var ahead = 420.0
+        var behind = 110.0
+        var height = 170.0
+        /// The ninja cannot be hurt for this long after it.
+        var grace = 0.6
+    }
+
+    /// How guards walk, only in levels with `moves`. They stand still while they warn, strike and rest.
+    struct Walk {
+        struct Role {
+            let speed: Double
+            /// How close they come to the ninja, and how far they leave their place.
+            let keep, leash: Double
+            /// Whether they give way to a ninja that is closer than that.
+            var backs = false
+        }
+
+        var sight = 340.0
+        var height = 120.0
+        var patrol = 45.0
+        var patrolSpeed = 0.55
+        var wait = 0.7
+        /// The room to an edge or a wall, and to the next guard.
+        var margin = 24.0
+        var spacing = 74.0
+        var sword = Role(speed: 62, keep: 66, leash: 130)
+        var shield = Role(speed: 48, keep: 60, leash: 150)
+        var spear = Role(speed: 46, keep: 112, leash: 90, backs: true)
+        var archer = Role(speed: 52, keep: 200, leash: 80, backs: true)
+
+        subscript(role: EnemyRole) -> Role {
+            switch role {
+            case .sword, .oni: sword
+            case .spear: spear
+            case .shield: shield
+            case .archer: archer
+            }
+        }
+    }
+
+    /// Endless mode. A wave has `count` guards and `more` for every later wave; `field` is how many stand there at once.
+    struct Rift {
+        struct Share {
+            let role: EnemyRole
+            /// The wave from which it joins, and how often it is picked.
+            let from: Int
+            let share: Double
+        }
+
+        var slots = 11
+        var first = 0.8
+        var pause = 1.6
+        var count = 5
+        var more = 2
+        var most = 25
+        var field = 4
+        var fieldMost = 9
+        var gap = 0.35
+        var retry = 0.1
+        /// A tear never opens closer to the ninja than `away`, farther than `near`, or closer to another guard than `apart`.
+        var away = 170.0
+        var near = 620.0
+        var apart = 100.0
+        /// How long a cut guard keeps its place, so its halves can fall.
+        var clear = 0.9
+        var archers = 2
+        var heartEvery = 3
+        var bonus = 100
+        var roles = [
+            Share(role: .sword, from: 1, share: 5), Share(role: .spear, from: 2, share: 2),
+            Share(role: .archer, from: 3, share: 1.5), Share(role: .shield, from: 4, share: 2)
+        ]
+        /// The warnings keep their length up to wave `hasty` and then shrink slowly, never below `windLeast` of it.
+        var hasty = 8
+        var windLess = 0.03
+        var windLeast = 0.7
+        /// Guards rest less and walk faster with every wave.
+        var restLess = 0.04
+        var restLeast = 0.55
+        var faster = 0.04
+        var fastest = 1.5
+        /// From these waves on a second and a third guard may attack, but never two at the same moment.
+        var second = 3
+        var third = 7
+        var warnGap = 0.35
     }
 
     struct Target {

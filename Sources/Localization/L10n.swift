@@ -67,6 +67,16 @@ enum L10n {
     static var adTest: String { text("ad.test") }
     static var adClose: String { text("ad.close") }
 
+    static var rift: String { text("rift") }
+    static var riftOver: String { text("rift.over") }
+    static var endRun: String { text("rift.end") }
+    static var rowWave: String { text("row.wave") }
+    static var rowKills: String { text("row.kills") }
+    static var ultimateReady: String { text("ultimate.ready") }
+    static func riftBest(_ wave: Int) -> String { String(format: text("rift.best"), wave) }
+    static func wave(_ number: Int) -> String { String(format: text("wave"), number) }
+    static func waveTag(_ number: Int, left: Int) -> String { String(format: text("wave.tag"), number, left) }
+
     static func gems(_ amount: Int) -> String { String(format: text("gems"), amount) }
     static func gemsEarned(_ amount: Int) -> String { String(format: text("gems.earned"), amount) }
     static func gemsMissing(_ amount: Int) -> String { String(format: text("gems.missing"), amount) }

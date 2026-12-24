@@ -114,6 +114,9 @@ jobs:
           for moment in sweep sweepHit leap wave waves open roar finish; do
             shot "stage5-$moment" -level stage5 -demoUntil "$moment"
           done
+          for moment in crowd gather storm numbers over; do
+            shot "rift-$moment" -level rift -demoUntil "$moment"
+          done
           shot shop-outfits -shop outfits -wear white,azure
           shot shop-blades -shop blades -wear crimson,sakura
           shot shop-bundles -shop bundles -wear gold,gold

@@ -7,9 +7,15 @@ struct StageBest: Codable, Equatable {
     var stars: Int
 }
 
+/// The best of Endless mode, each on its own.
+struct RiftBest: Codable, Equatable {
+    var wave, kills, score: Int
+}
+
 /// The best results by stage number. A stage opens once the one before it is done, or once it was won in practice.
 struct Progress: Codable, Equatable {
     private(set) var best: [Int: StageBest] = [:]
+    private(set) var rift: RiftBest?
 
     func isOpen(_ stage: Int) -> Bool { stage == 1 || best[stage - 1] != nil || best[stage] != nil }
 
@@ -21,6 +27,14 @@ struct Progress: Codable, Equatable {
         }
         best[stage] = StageBest(
             score: max(old.score, result.score), time: min(old.time, result.time), stars: max(old.stars, result.stars)
+        )
+        return result.score > old.score
+    }
+
+    mutating func record(_ result: RiftBest) -> Bool {
+        let old = rift ?? RiftBest(wave: 0, kills: 0, score: -1)
+        rift = RiftBest(
+            wave: max(old.wave, result.wave), kills: max(old.kills, result.kills), score: max(old.score, result.score)
         )
         return result.score > old.score
     }

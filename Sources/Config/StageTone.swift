@@ -32,11 +32,14 @@ struct StageTone {
     /// The afterimages of a dash.
     let ghost: UIColor
 
-    /// The tone of a stage, or the first one for the practice levels.
-    static func of(_ level: LevelLayout) -> StageTone {
-        let index = (level.stage?.number ?? 1) - 1
-        return all.indices.contains(index) ? all[index] : all[0]
+    /// The place of a level in the lists of tones and sound beds. Endless mode borrows the night of the Lantern Tower,
+    /// and the practice levels the first morning.
+    static func index(of level: LevelLayout) -> Int {
+        let index = level.isEndless ? 3 : (level.stage?.number ?? 1) - 1
+        return all.indices.contains(index) ? index : 0
     }
+
+    static func of(_ level: LevelLayout) -> StageTone { all[index(of: level)] }
 
     static let all = [
         // Paper Valley: a warm morning

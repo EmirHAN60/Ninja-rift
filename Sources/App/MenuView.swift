@@ -70,6 +70,10 @@ private struct MainMenu: View {
                     Text("\(isFresh ? L10n.play : L10n.resumeGame): \(L10n.stageName(model.currentStage.stage?.number ?? 1))")
                 }
                 .buttonStyle(PaperButton(isMain: true))
+                Button { model.open(.rift) } label: {
+                    Text(model.progress.rift.map { "\(L10n.rift) · \(L10n.riftBest($0.wave))" } ?? L10n.rift)
+                }
+                .buttonStyle(PaperButton(color: StageTone.all[0].face))
                 Button { model.openShop() } label: { Text("\(L10n.shop) · \(L10n.gems(model.wallet.gems))") }
                     .buttonStyle(PaperButton())
             }
@@ -146,7 +150,7 @@ private struct ReviveMenu: View {
             Text(L10n.reviveHow).font(.paper(19))
             Button { model.watchToRevive() } label: { Text(L10n.reviveYes).frame(maxWidth: .infinity) }
                 .buttonStyle(PaperButton(isMain: true))
-            Button { model.answerRevive(false) } label: { Text(L10n.reviveNo).frame(maxWidth: .infinity) }
+            Button { model.answerRevive(false) } label: { Text(model.level.isEndless ? L10n.endRun : L10n.reviveNo).frame(maxWidth: .infinity) }
                 .buttonStyle(PaperButton())
         }
     }
@@ -158,10 +162,18 @@ private struct ResultMenu: View {
 
     var body: some View {
         VStack(spacing: 5) {
-            Text(L10n.done).font(.paper(32, isBold: true)).accessibilityAddTraits(.isHeader)
+            Text(result.rift == nil ? L10n.done : L10n.riftOver).font(.paper(32, isBold: true)).accessibilityAddTraits(.isHeader)
             if result.stage != nil { Stars(count: result.stars, size: 28) }
+            if let rift = result.rift {
+                VStack(spacing: 2) {
+                    row(L10n.rowWave, rift.wave, size: 24)
+                    row(L10n.rowKills, rift.kills)
+                    row(L10n.rowScore, rift.score)
+                }
+                .frame(maxWidth: 300)
+            }
             HStack(spacing: 14) {
-                Text(L10n.cuts(result.cuts, of: result.enemies, seconds: result.time))
+                if result.rift == nil { Text(L10n.cuts(result.cuts, of: result.enemies, seconds: result.time)) }
                 if result.isNewBest { Text(L10n.newBest).foregroundStyle(Color(uiColor: Theme.deepRed)) }
             }
             .font(.paper(18))

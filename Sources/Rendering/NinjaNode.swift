@@ -162,7 +162,7 @@ final class NinjaNode: SKNode {
     /// `place` lies between the last two steps, so movement is smooth at any frame rate.
     func show(_ player: PlayerController, at place: CGPoint, elapsed: CGFloat, clock: CGFloat) {
         let facing = CGFloat(player.facing)
-        if player.isGrounded { phase += CGFloat(abs(player.vx)) * elapsed * 0.062 }
+        if player.isGrounded, player.ultimate == nil { phase += CGFloat(abs(player.vx)) * elapsed * 0.062 }
         pose.blend(to: .goal(for: player, phase: phase), by: 1 - exp(-elapsed * 26))
 
         var shown = pose
@@ -176,6 +176,14 @@ final class NinjaNode: SKNode {
             shown.elbowA = 0.1
             shown.blade = shown.armA + 0.15
             shown.lean += swing.lean * (1 - progress)
+        }
+        // The ultimate: the blade goes up behind the head and comes down in one stroke.
+        if let time = player.ultimate {
+            let isDrawn = time < player.config.ultimate.windup
+            shown.armA = isDrawn ? 3.6 * CGFloat(min(1, time / 0.1)) : 0.6
+            shown.elbowA = 0.1
+            shown.blade = shown.armA + 0.15
+            shown.lean += isDrawn ? -0.18 : 0.45
         }
         let joints = shown.joints(facing: facing)
         /// Points beside a joint, mirrored to the side the ninja faces.
@@ -204,7 +212,7 @@ final class NinjaNode: SKNode {
 
         showSword(hand: joints.armA[2], angle: shown.blade, facing: facing)
         slashParts[2].fillColor = player.slash == 3 ? blade.last : blade.streak
-        showSlash(isStriking && (player.movement != .dash || player.isPassing), swing, swung, progress, facing: facing)
+        showSlash(isStriking && player.ultimate == nil && (player.movement != .dash || player.isPassing), swing, swung, progress, facing: facing)
         lastJoints = joints
         lastHood = hood
         ghosts.forEach { $0.fade(elapsed, life: CGFloat(player.config.dash.trailLife)) }

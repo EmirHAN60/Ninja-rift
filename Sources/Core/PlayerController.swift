@@ -46,6 +46,22 @@ final class PlayerController {
     /// Out of hearts, and waiting for `revive`.
     private(set) var isDown = false
     private var hasRevived = false
+    /// Every cut guard, also one that Endless mode has brought back.
+    private(set) var kills = 0
+    /// How full the meter of the ultimate is.
+    private(set) var charge = 0
+    /// Seconds since the ultimate began, or nil.
+    private(set) var ultimate: Double?
+    private(set) var ultimateWay = 1.0
+    private var hasUltimateCut = false
+    /// Endless mode: the wave, how many of its guards are still to come, and whether the run is over.
+    private(set) var wave = 0
+    private(set) var waveLeft = 0
+    private(set) var isOver = false
+    private var waveTime = 0.0
+    private var spawnGap = 0.0
+    /// The same seed gives the same waves. It has to lie between 1 and 2147483646.
+    var seed = 1
 
     private var jumpBuffer = 0.0
     private var attackBuffer = 0.0
@@ -130,9 +146,23 @@ final class PlayerController {
         action = .none
         attackTime = 0
         targetCut = false
-        enemies = level.enemies.map {
-            Enemy(x: $0.x, y: $0.y, role: $0.role, hits: config.roles[$0.role].hits, phase: level.isReady ? .standing : .hidden)
+        enemies = level.enemies.map { makeEnemy(x: $0.x, y: $0.y, $0.role, level.isReady ? .standing : .hidden) }
+        // Endless mode uses the same few guards over and over.
+        if level.isEndless {
+            var free = makeEnemy(x: 0, y: 0, .sword, .cut)
+            free.time = 99
+            enemies = Array(repeating: free, count: config.rift.slots)
         }
+        kills = 0
+        charge = 0
+        ultimate = nil
+        ultimateWay = 1
+        hasUltimateCut = false
+        wave = 0
+        waveLeft = 0
+        waveTime = 0
+        spawnGap = 0
+        isOver = false
         lantern = -1
         falls = 0
         wallJumps = 0
@@ -184,12 +214,20 @@ final class PlayerController {
         hasRevived = false
     }
 
+    private func makeEnemy(x: Double, y: Double, _ role: EnemyRole, _ phase: EnemyState) -> Enemy {
+        Enemy(x: x, y: y, role: role, hits: config.roles[role].hits, phase: phase, home: x)
+    }
+
     /// Moves the run forward by one tick.
     func step(_ input: PlayerInput) {
         let dt = config.tick
         events = []
-        if isDown { return }
+        if isDown || isOver { return }
         time += dt
+        if let ultimate {
+            updateUltimate(ultimate + dt, input)
+            return
+        }
         if movement == .cleared {
             clearedTime += dt
             vx = Self.approach(vx, 0, config.finish.braking * dt)
@@ -215,6 +253,7 @@ final class PlayerController {
         // A thumb that rests almost in the middle counts as no steering.
         steering = abs(input.steer) < 0.1 ? 0 : max(-1, min(1, input.steer))
         steerFacing = steering == 0 ? facing : steering > 0 ? 1 : -1
+        if input.ultimate, startUltimate() { return }
         // The direction belongs to the press, also when the slash has to wait.
         if input.attack { attackWay = steerFacing }
         // Once the enemy is hit, a jump or a turn ends the pass at once.
@@ -241,6 +280,11 @@ final class PlayerController {
             isDown = true
             return
         }
+        if level.isEndless, hearts <= 0 {
+            isOver = true
+            emit(.riftEnded)
+            return
+        }
         if touchesInk || hearts <= 0 {
             returnToLantern()
             return
@@ -262,6 +306,241 @@ final class PlayerController {
         stumbleTime = 0
         arrows = []
         waves = []
+    }
+
+    // MARK: The ultimate
+
+    /// Whom it would cut: everyone on the screen within its reach, mostly ahead.
+    private func ultimateTargets(_ way: Double) -> [Int] {
+        let rules = config.ultimate
+        return enemies.indices.filter { index in
+            let enemy = enemies[index], ahead = (enemy.x - x) * way
+            guard enemy.phase == .standing, enemy.move != .air, enemy.move != .roar else { return false }
+            return ahead <= rules.ahead && ahead >= -rules.behind && abs(enemy.y - y) <= rules.height
+                && enemy.x >= visible.left && enemy.x <= visible.right
+        }
+    }
+
+    /// Nothing about the movement changes: the world stands still, and then everything goes on as it was.
+    private func startUltimate() -> Bool {
+        guard charge >= config.ultimate.kills else { return false }
+        // With nobody in reach it stays ready instead of being wasted.
+        guard !ultimateTargets(steerFacing).isEmpty else {
+            emit(.ultimateRefused)
+            return false
+        }
+        charge = 0
+        ultimate = 0
+        hasUltimateCut = false
+        if movement == .run || movement == .jump { facing = steerFacing }
+        ultimateWay = steerFacing
+        emit(.ultimateStarted)
+        return true
+    }
+
+    private func updateUltimate(_ now: Double, _ input: PlayerInput) {
+        let rules = config.ultimate
+        // Presses wait until the world moves again.
+        if input.jump { jumpBuffer = config.jump.buffer }
+        if input.attack {
+            attackBuffer = config.attack.buffer
+            attackWay = abs(input.steer) < 0.1 ? facing : input.steer > 0 ? 1 : -1
+        }
+        ultimate = now
+        if !hasUltimateCut, now >= rules.windup {
+            hasUltimateCut = true
+            arrows = arrows.filter { ($0.x - x) * ultimateWay > rules.ahead || ($0.x - x) * ultimateWay < -rules.behind }
+            waves = []
+            emit(.ultimateCut)
+            for index in ultimateTargets(ultimateWay) {
+                guard enemies[index].role == .oni else {
+                    cutEnemy(index, isUltimate: true)
+                    continue
+                }
+                // It breaks the Oni's guard: one hit, and a whole opening.
+                if enemies[index].move != .open {
+                    enemies[index].taken = 0
+                    setMove(index, .open)
+                    emit(.oniOpened, x: enemies[index].x, y: enemies[index].y)
+                }
+                strikeOni(index, isUltimate: true)
+            }
+        }
+        // A dash whose guard was cut on the way ends here.
+        if movement == .dash, !isPassing, let index = dashEnemy, enemies[index].phase == .cut { endDash(hitWall: false) }
+        guard now >= rules.windup + rules.rest else { return }
+        ultimate = nil
+        contactPause = max(contactPause, rules.grace)
+        stumbleTime = 0
+        emit(.ultimateEnded)
+    }
+
+    private func addCharge() {
+        guard charge < config.ultimate.kills else { return }
+        charge += 1
+        if charge == config.ultimate.kills { emit(.ultimateReady) }
+    }
+
+    // MARK: The ink arc
+
+    /// How far ahead of the ninja the arc reaches.
+    var arcReach: Double {
+        max((dashExit - x) * facing, 0) + config.attack.slashes[slash].reach + config.arc.ahead
+    }
+
+    /// Runs on from the guard that was just hit. Only where guards walk: the chain test stays as it is.
+    private func sweepArc(from hit: Int) {
+        guard level.moves, movement == .dash else { return }
+        let tip = arcReach
+        func isInReach(_ spotX: Double, _ spotY: Double, _ height: Double) -> Bool {
+            let ahead = (spotX - x) * facing
+            return ahead > 0 && ahead < tip && y - config.attack.below < spotY + height
+                && y + config.body.height + config.attack.above > spotY
+        }
+        let cut = arrows.filter { isInReach($0.x, $0.y, 0) }
+        arrows = arrows.filter { !isInReach($0.x, $0.y, 0) }
+        for arrow in cut {
+            addPoints(config.arrow.score)
+            emit(.arrowCut, x: arrow.x, y: arrow.y)
+        }
+        for index in enemies.indices where index != hit && enemies[index].role != .oni {
+            let enemy = enemies[index]
+            guard enemy.phase == .standing, enemy.move == .windup, isInReach(enemy.x, enemy.y, config.enemy.height) else { continue }
+            setMove(index, .rest)
+            enemies[index].pause = config.arc.stagger
+            emit(.staggered, x: enemy.x, y: enemy.y)
+        }
+    }
+
+    // MARK: Walking guards
+
+    /// Patrols around its place, and comes closer once it sees the ninja. Never while it warns, strikes or rests,
+    /// and never while a dash is on its way to it.
+    private func updateWalk(_ index: Int, _ dt: Double) {
+        enemies[index].walk = 0
+        let rules = config.walk, enemy = enemies[index], own = rules[enemy.role]
+        guard level.moves, enemy.move == .rest, enemy.moveTime >= enemy.pause,
+              !(movement == .dash && dashEnemy == index) else { return }
+        let far = abs(x - enemy.x), toward: Double = x > enemy.x ? 1 : x < enemy.x ? -1 : 0
+        let sees = (level.isEndless || far < rules.sight) && abs(y - enemy.y) < rules.height
+        var way = 0.0, speed = own.speed
+        if level.isEndless { speed *= min(config.rift.fastest, 1 + config.rift.faster * Double(wave - 1)) }
+        if sees {
+            if far > own.keep, enemy.role != .archer {
+                way = toward
+            } else if own.backs, far < own.keep - 20 {
+                way = -toward
+            }
+        } else {
+            enemies[index].wait = max(0, enemy.wait - dt)
+            guard enemies[index].wait == 0 else { return }
+            guard (enemy.x - enemy.home) * enemy.way < rules.patrol else {
+                turnBack(index)
+                return
+            }
+            way = enemy.way
+            speed *= rules.patrolSpeed
+        }
+        guard way != 0 else { return }
+        let next = enemy.x + way * speed * dt
+        guard canStand(index, at: next, way, leash: level.isEndless ? .infinity : own.leash) else {
+            if !sees { turnBack(index) }
+            return
+        }
+        enemies[index].x = next
+        enemies[index].walk = way * speed
+        if !sees { enemies[index].facing = way }
+    }
+
+    private func turnBack(_ index: Int) {
+        enemies[index].way = -enemies[index].way
+        enemies[index].wait = config.walk.wait
+    }
+
+    /// On its own floor, clear of the edges, of paper and of the other guards.
+    private func canStand(_ index: Int, at spotX: Double, _ way: Double, leash: Double) -> Bool {
+        let rules = config.walk, enemy = enemies[index], tall = config.enemy.height
+        let left = spotX - rules.margin, right = spotX + rules.margin
+        guard (spotX - enemy.home) * way <= leash else { return false }
+        guard level.solids.contains(where: { abs(enemy.y - $0.top) < 0.001 && left >= $0.left && right <= $0.right }) else { return false }
+        let hasPaper = level.solids.contains {
+            right > $0.left && left < $0.right && enemy.y + tall > $0.bottom && enemy.y < $0.top
+        }
+        guard !hasPaper else { return false }
+        return !enemies.indices.contains { other in
+            let next = enemies[other]
+            guard other != index, next.phase != .cut, next.phase != .hidden, abs(next.y - enemy.y) < tall else { return false }
+            return (next.x - spotX) * way > 0 && abs(next.x - spotX) < rules.spacing
+        }
+    }
+
+    // MARK: Endless mode
+
+    /// The next number from 0 to 1. The same seed gives the same run.
+    private func nextRandom() -> Double {
+        seed = seed * 48271 % 2_147_483_647
+        return Double(seed) / 2_147_483_647
+    }
+
+    /// How many guards of the wave are not cut yet.
+    var waveGuards: Int { waveLeft + enemies.filter { $0.phase != .cut }.count }
+
+    /// The rules of one guard. In Endless mode they get harder from wave to wave.
+    private func rules(of enemy: Enemy) -> GameConfig.Enemy {
+        var rules = config.rules(for: enemy.role)
+        guard level.isEndless else { return rules }
+        let rift = config.rift
+        rules.rest *= max(rift.restLeast, 1 - rift.restLess * Double(wave - 1))
+        rules.windup *= max(rift.windLeast, 1 - rift.windLess * Double(max(0, wave - rift.hasty)))
+        rules.attackers = wave >= rift.third ? 3 : wave >= rift.second ? 2 : 1
+        return rules
+    }
+
+    private func updateRift(_ dt: Double) {
+        guard level.isEndless else { return }
+        let rules = config.rift, standing = enemies.filter { $0.phase != .cut }.count
+        if waveLeft == 0, standing == 0 {
+            if wave > 0, waveTime == 0 {
+                points += rules.bonus * wave
+                if wave % rules.heartEvery == 0 { hearts = min(config.hearts.most, hearts + 1) }
+                emit(.waveCleared)
+            }
+            waveTime += dt
+            guard waveTime >= (wave == 0 ? rules.first : rules.pause) else { return }
+            waveTime = 0
+            wave += 1
+            waveLeft = min(rules.most, rules.count + rules.more * (wave - 1))
+            spawnGap = 0
+            emit(.waveStarted)
+            return
+        }
+        spawnGap = max(0, spawnGap - dt)
+        guard waveLeft > 0, spawnGap == 0, standing < min(rules.fieldMost, rules.field + (wave - 1) / 2) else { return }
+        spawnGap = spawn() ? rules.gap : rules.retry
+    }
+
+    /// Tears the paper open somewhere in reach, but never beside the ninja or another guard.
+    private func spawn() -> Bool {
+        let rules = config.rift, spot = level.spots[Int(nextRandom() * Double(level.spots.count))]
+        guard let slot = enemies.firstIndex(where: { $0.phase == .cut && $0.time >= rules.clear }) else { return false }
+        guard abs(spot.x - x) >= rules.away, abs(spot.x - x) <= rules.near else { return false }
+        let isTaken = enemies.contains {
+            $0.phase != .cut && abs($0.x - spot.x) < rules.apart && abs($0.y - spot.y) < config.enemy.height
+        }
+        guard !isTaken else { return false }
+        let archers = enemies.filter { $0.phase != .cut && $0.role == .archer }.count
+        let shares = rules.roles.filter { wave >= $0.from && ($0.role != .archer || archers < rules.archers) }
+        var pick = nextRandom() * shares.reduce(0) { $0 + $1.share }
+        var role = EnemyRole.sword
+        for share in shares {
+            role = share.role
+            pick -= share.share
+            if pick < 0 { break }
+        }
+        enemies[slot] = makeEnemy(x: spot.x, y: spot.y, role, .hidden)
+        waveLeft -= 1
+        enter(slot, .blade, .bladeShown)
+        return true
     }
 
     // MARK: Ink and lanterns
@@ -702,6 +981,12 @@ final class PlayerController {
         case .slit:
             if enemy.time >= entrance.slit { enter(index, .curl, .paperCurled) }
         case .curl:
+            if level.isEndless {
+                guard enemy.time >= entrance.curl, abs(enemy.x - x) >= entrance.clearance else { return }
+                enemies[index].facing = x > enemy.x ? 1 : -1
+                enter(index, .step, .enemyStepped)
+                return
+            }
             // The enemy waits in the open tear while its place is behind the ninja, too close, or far away.
             if enemy.time >= entrance.curl, isInRange(enemy) {
                 enemies[index].facing = -facing
@@ -714,12 +999,12 @@ final class PlayerController {
         }
     }
 
-    private func enter(_ index: Int, _ phase: EnemyState, _ event: PlayerEvent.Kind) {
+    private func enter(_ index: Int, _ phase: EnemyState, _ event: PlayerEvent.Kind, combo: Int = 0) {
         enemies[index].phase = phase
         enemies[index].time = 0
         enemies[index].pause = 0
         setMove(index, .rest)
-        emit(event, x: enemies[index].x, y: enemies[index].y)
+        emit(event, x: enemies[index].x, y: enemies[index].y, combo: combo)
     }
 
     // MARK: Targets
@@ -743,6 +1028,7 @@ final class PlayerController {
             if isStriking, enemy.struckBy != swings, enemy.move != .air, dashEnemy == nil || dashEnemy == index,
                bladeReaches(x: enemy.x, y: enemy.y, size.width, size.height) {
                 if enemy.role == .oni { strikeOni(index) } else { strikeEnemy(index) }
+                if dashEnemy == index { sweepArc(from: index) }
                 continue
             }
             if enemy.role == .oni {
@@ -750,8 +1036,9 @@ final class PlayerController {
                 continue
             }
             updateEnemyAttack(index, dt)
+            updateWalk(index, dt)
             if contactPause == 0, movement != .dash, action != .slashing,
-               abs(x - enemy.x) < (config.body.width + touch.width) / 2, isAtHeight(of: enemy) {
+               abs(x - enemies[index].x) < (config.body.width + touch.width) / 2, isAtHeight(of: enemy) {
                 contactPause = touch.contactPause
                 stumbleTime = touch.stumble
                 emit(.stumbled)
@@ -760,6 +1047,7 @@ final class PlayerController {
         updateArrows(dt, isStriking: isStriking)
         updateWaves(dt)
         updateRound(dt)
+        updateRift(dt)
     }
 
     // MARK: Enemy attacks
@@ -770,7 +1058,7 @@ final class PlayerController {
 
     /// rest, windup (the warning), strike, rest. Only a few enemies may leave `rest` at the same time.
     private func updateEnemyAttack(_ index: Int, _ dt: Double) {
-        let rules = config.rules(for: enemies[index].role), isArcher = enemies[index].role == .archer
+        let rules = self.rules(of: enemies[index]), isArcher = enemies[index].role == .archer
         enemies[index].moveTime += dt
         let enemy = enemies[index]
         switch enemy.move {
@@ -780,6 +1068,8 @@ final class PlayerController {
             guard enemy.moveTime >= enemy.pause, attackers < rules.attackers, attackGap == 0,
                   isAtHeight(of: enemy), abs(x - enemy.x) <= rules.range, !isArcher || canShoot(enemy) else { return }
             setMove(index, .windup)
+            // Where several may attack, their warnings still begin one after the other.
+            if rules.attackers > 1 { attackGap = config.rift.warnGap }
             emit(.enemyWarned, x: enemy.x, y: enemy.y)
         case .windup:
             guard enemy.moveTime >= rules.windup else { return }
@@ -839,7 +1129,7 @@ final class PlayerController {
         if movement != .groundSlam { vx = way * config.enemy.push }
         emit(.wasHit)
         hurts += 1
-        if level.stage != nil { hearts -= 1 }
+        if level.hasHearts { hearts -= 1 }
     }
 
     private func setMove(_ index: Int, _ move: EnemyMove) {
@@ -856,7 +1146,9 @@ final class PlayerController {
         rounds += 1
         targetCut = false
         enemies = enemies.map {
-            Enemy(x: $0.x, y: $0.y, role: $0.role, isCounted: $0.isCounted, hits: config.roles[$0.role].hits)
+            var enemy = makeEnemy(x: $0.home, y: $0.y, $0.role, .hidden)
+            enemy.isCounted = $0.isCounted
+            return enemy
         }
         emit(.roundStarted)
     }
@@ -895,7 +1187,7 @@ final class PlayerController {
         isTargetCounted = true
         countHit()
         addPoints(config.score.target)
-        emit(.targetCut, x: spot.x, y: spot.y)
+        emit(.targetCut, x: spot.x, y: spot.y, combo: combo)
     }
 
     private func size(of enemy: Enemy) -> (width: Double, height: Double) {
@@ -998,7 +1290,7 @@ final class PlayerController {
     }
 
     /// Outside its opening the Oni blocks. That costs nothing: the dash still goes through and the next slash can follow.
-    private func strikeOni(_ index: Int) {
+    private func strikeOni(_ index: Int, isUltimate: Bool = false) {
         enemies[index].struckBy = swings
         let oni = enemies[index]
         guard oni.move == .open else {
@@ -1009,7 +1301,7 @@ final class PlayerController {
         }
         guard oni.hits > 1 else {
             waves = []
-            cutEnemy(index)
+            cutEnemy(index, isUltimate: isUltimate)
             return
         }
         let part = config.part(of: oni)
@@ -1017,7 +1309,9 @@ final class PlayerController {
         enemies[index].taken += 1
         countHit()
         addPoints(config.oni.score)
-        emit(.oniHit, x: oni.x, y: oni.y)
+        emit(.oniHit, x: oni.x, y: oni.y, combo: combo)
+        // The Oni's hits fill the meter too, because nobody else is there.
+        if !isUltimate { addCharge() }
         if config.part(of: enemies[index]) != part {
             hearts = min(config.hearts.most, hearts + 1)
             enemies[index].turn = 0
@@ -1041,15 +1335,19 @@ final class PlayerController {
         addPoints(config.shield.score)
         setMove(index, .rest)
         enemies[index].pause = config.shield.stagger
-        emit(.shieldTorn, x: enemies[index].x, y: enemies[index].y)
+        emit(.shieldTorn, x: enemies[index].x, y: enemies[index].y, combo: combo)
     }
 
-    private func cutEnemy(_ index: Int) {
+    /// Guards cut by the ultimate do not fill the meter again.
+    private func cutEnemy(_ index: Int, isUltimate: Bool = false) {
         countHit()
         addPoints(config.roles[enemies[index].role].score)
         enemies[index].struckBy = swings
         enemies[index].isCounted = true
-        enter(index, .cut, .enemyCut)
+        enemies[index].walk = 0
+        kills += 1
+        enter(index, .cut, .enemyCut, combo: combo)
+        if !isUltimate { addCharge() }
     }
 
     // MARK: Helpers
@@ -1058,8 +1356,8 @@ final class PlayerController {
         events.append(PlayerEvent(kind: kind, x: x, y: y, side: side))
     }
 
-    private func emit(_ kind: PlayerEvent.Kind, x: Double, y: Double) {
-        events.append(PlayerEvent(kind: kind, x: x, y: y))
+    private func emit(_ kind: PlayerEvent.Kind, x: Double, y: Double, combo: Int = 0) {
+        events.append(PlayerEvent(kind: kind, x: x, y: y, combo: combo))
     }
 
     private static func approach(_ value: Double, _ goal: Double, _ step: Double) -> Double {

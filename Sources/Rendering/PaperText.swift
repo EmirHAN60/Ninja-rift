@@ -62,13 +62,16 @@ final class ComboNode: SKNode {
     }
 }
 
-/// Hearts and score at the top, and the name of the stage for the first moments. (0, 0) is the middle of its top edge.
+/// Hearts and score at the top, and the name of the stage for the first moments, or the wave of Endless mode. (0, 0) is the middle of its top edge.
 final class StatusNode: SKNode {
     private let hearts: [SKSpriteNode]
     private let score = SKLabelNode("0", font: Theme.boldFont, size: 24, color: Theme.ink)
     private let banner = SKNode()
+    private let waveTag = SKNode()
+    private let waveLabel = SKLabelNode("", font: Theme.font, size: 18, color: Theme.ink)
 
-    init(name: String, hearts count: Int) {
+    /// Without a name it shows the wave.
+    init(name: String?, hearts count: Int) {
         hearts = (0..<count).map { _ in PaperArt.heart() }
         super.init()
         let paper = PaperArt.card(width: 184, height: 36)
@@ -83,6 +86,14 @@ final class StatusNode: SKNode {
         score.position = pt(80, -26)
         score.zPosition = 1
         addChild(score)
+        waveTag.position = pt(0, -56)
+        waveTag.addChild(PaperArt.card(width: 184, height: 25))
+        waveLabel.position = pt(0, -6)
+        waveLabel.zPosition = 1
+        waveTag.addChild(waveLabel)
+        waveTag.isHidden = true
+        addChild(waveTag)
+        guard let name else { return }
         let label = SKLabelNode(name, font: Theme.boldFont, size: 34, color: Theme.ink)
         label.position = pt(0, -12)
         label.zPosition = 1
@@ -99,6 +110,11 @@ final class StatusNode: SKNode {
         for (index, heart) in hearts.enumerated() { heart.alpha = index < player.hearts ? 1 : 0.2 }
         let text = String(player.points)
         if score.text != text { score.text = text }
+        if player.level.isEndless {
+            waveTag.isHidden = player.wave == 0
+            let text = L10n.waveTag(player.wave, left: player.waveGuards)
+            if waveLabel.text != text { waveLabel.text = text }
+        }
         banner.alpha = player.oni?.phase == .standing ? 0 : max(0, min(1, (2.4 - CGFloat(player.time)) / 0.5))
     }
 }

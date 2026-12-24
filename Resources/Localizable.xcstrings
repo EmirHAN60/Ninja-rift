@@ -851,6 +851,74 @@
         }
       }
     },
+    "rift" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endless Rift"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonsuz Yarık"
+          }
+        }
+      }
+    },
+    "rift.best" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "best wave %d"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en iyi dalga %d"
+          }
+        }
+      }
+    },
+    "rift.end" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End the run"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koşuyu bitir"
+          }
+        }
+      }
+    },
+    "rift.over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rift closed"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yarık kapandı"
+          }
+        }
+      }
+    },
     "row.falls" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -864,6 +932,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Düşme"
+          }
+        }
+      }
+    },
+    "row.kills" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guards cut"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kesilen muhafız"
           }
         }
       }
@@ -932,6 +1017,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiç vurulmadan"
+          }
+        }
+      }
+    },
+    "row.wave" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wave"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalga"
           }
         }
       }
@@ -1527,6 +1629,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ninja Rift"
+          }
+        }
+      }
+    },
+    "ultimate.ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ink storm ready"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mürekkep fırtınası hazır"
+          }
+        }
+      }
+    },
+    "wave" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wave %d"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalga %d"
+          }
+        }
+      }
+    },
+    "wave.tag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wave %1$d  ·  %2$d left"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalga %1$d  ·  %2$d kaldı"
           }
         }
       }

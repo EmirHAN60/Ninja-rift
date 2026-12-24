@@ -4,6 +4,7 @@ import Foundation
 enum Sound: String, CaseIterable {
     case slash1, slash2, slash3, slash4, dash, cut, straw, shield, clang, arrow
     case jump, wallJump, land, dive, slam, hurt, warn, strike, tear, lantern, gate, fall, roar, oniOpen, wave, press
+    case drum, stormReady, stormDraw, storm
     /// A koto note over each cut of a combo, one step higher every time.
     case note1, note2, note3, note4, note5, note6
 }
@@ -140,6 +141,25 @@ struct SoundRecipe {
         ]),
         .wave: SoundRecipe(level: 0.36, layers: [
             Layer(.noise, start: 0, length: 0.42, attack: 0.12, from: 260, to: 900, gain: 1, ring: 1)
+        ]),
+        .drum: SoundRecipe(level: 0.6, layers: [
+            Layer(.sine, start: 0, length: 0.34, attack: 0.002, from: 150, to: 62, gain: 1),
+            Layer(.noise, start: 0, length: 0.08, attack: 0.001, from: 900, to: 300, gain: 0.5, ring: 0.8),
+            Layer(.sine, start: 0.16, length: 0.4, attack: 0.002, from: 130, to: 55, gain: 1)
+        ]),
+        .stormReady: SoundRecipe(level: 0.42, layers: [
+            Layer(.pluck, start: 0, length: 0.6, attack: 0.002, from: 659.3, to: 659.3, gain: 1),
+            Layer(.pluck, start: 0.07, length: 0.7, attack: 0.002, from: 987.8, to: 987.8, gain: 0.9),
+            Layer(.pluck, start: 0.14, length: 0.8, attack: 0.002, from: 1318.5, to: 1318.5, gain: 0.7)
+        ]),
+        .stormDraw: SoundRecipe(level: 0.42, layers: [
+            Layer(.noise, start: 0, length: 0.24, attack: 0.16, from: 700, to: 5200, gain: 1, ring: 1.3),
+            Layer(.sine, start: 0, length: 0.24, attack: 0.12, from: 180, to: 620, gain: 0.4)
+        ]),
+        .storm: SoundRecipe(level: 0.85, layers: [
+            Layer(.noise, start: 0, length: 0.42, attack: 0.003, from: 5200, to: 500, gain: 1, ring: 0.8),
+            Layer(.sine, start: 0, length: 0.55, attack: 0.003, from: 120, to: 34, gain: 1),
+            Layer(.triangle, start: 0, length: 0.2, attack: 0.002, from: 620, to: 120, gain: 0.4)
         ]),
         .press: SoundRecipe(level: 0.26, layers: [
             Layer(.sine, start: 0, length: 0.05, attack: 0.001, from: 720, to: 640, gain: 1),

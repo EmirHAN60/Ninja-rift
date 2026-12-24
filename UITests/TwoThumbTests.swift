@@ -116,10 +116,11 @@ final class TwoThumbTests: XCTestCase {
     func testEverythingFitsTurnedBothWays() throws {
         for (turn, name) in [(UIDeviceOrientation.landscapeLeft, "left"), (.landscapeRight, "right")] {
             XCUIDevice.shared.orientation = turn
-            let report = try open(level: "chain", from: "70,0")
+            let report = try open(level: "combat", from: "80,0")
             print("PROBE \(name) \(report.width)x\(report.height) safe \(report.safe) orientation \(report.orientation)")
             XCTAssertGreaterThan(report.width, report.height)
             XCTAssertEqual(report.orientation, name == "left" ? 3 : 4, "The game turns with the iPhone")
+            XCTAssertTrue(report.buttons.contains { $0.press == "ultimate" }, "The ring counts too")
             for button in report.buttons {
                 print("PROBE \(name) \(button.press) x \(button.x) y \(button.y) radius \(button.radius) reach \(button.reach)")
                 XCTAssertGreaterThanOrEqual(button.x - button.radius, report.safe[1])

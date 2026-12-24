@@ -1,6 +1,6 @@
 import Foundation
 
-/// The places of everything in a level. `LEVEL` to `STAGE5`, `COMBAT` and `CHAIN` in Web/index.html hold the same positions.
+/// The places of everything in a level. `LEVEL` to `STAGE5`, `COMBAT`, `CHAIN` and `RIFT` in Web/index.html hold the same positions.
 struct LevelLayout {
     struct Solid {
         let left, bottom, right, top: Double
@@ -35,7 +35,7 @@ struct LevelLayout {
     /// Passing a lantern lights it. A fall into the ink leads back to the last one.
     let lanterns: [Spot]
     let target: Spot?
-    let enemies: [EnemySpot]
+    var enemies: [EnemySpot]
     let finish: Spot?
     /// How far below an enemy's floor its entrance can start.
     var below = 1.0
@@ -48,6 +48,14 @@ struct LevelLayout {
     var stage: Stage?
     /// The view never leaves this part, and stays in its middle where the screen is wide enough.
     var viewRange: ClosedRange<Double>?
+    /// Guards walk, and dash slashes draw an ink arc. The practice levels stay without both.
+    var moves = false
+    /// Endless mode: waves of guards step out at these places.
+    var isEndless = false
+    var spots: [Spot] = []
+
+    /// The practice levels have no hearts to lose.
+    var hasHearts: Bool { stage != nil || isEndless }
 
     /// The first stage: climbs, jumps over ink, pillars, guards and a gate.
     static let firstStage = LevelLayout(
@@ -110,10 +118,17 @@ struct LevelLayout {
             EnemySpot(x: 7890, y: 760),
             EnemySpot(x: 8990, y: 1300),
             EnemySpot(x: 10090, y: 1300),
-            EnemySpot(x: 10370, y: 1300)
+            EnemySpot(x: 10370, y: 1300),
+            EnemySpot(x: 2200, y: 400),
+            EnemySpot(x: 4390, y: 400),
+            EnemySpot(x: 5560, y: 860),
+            EnemySpot(x: 7210, y: 760),
+            EnemySpot(x: 8850, y: 1300),
+            EnemySpot(x: 10230, y: 1300)
         ],
         finish: Spot(x: 10740, y: 1300),
-        stage: Stage(number: 1, par: 90, stars: [2100, 2450])
+        stage: Stage(number: 1, par: 90, stars: [2700, 3200]),
+        moves: true
     )
 
     /// The combat test: four enemies at different heights, a climb and a gate.
@@ -163,5 +178,29 @@ struct LevelLayout {
         finish: nil,
         isReady: true,
         viewCenter: 340
+    )
+
+    /// Endless mode: one wide hall between two walls to climb, two shelves to fight on, a high one to dive from,
+    /// and the places where the paper can tear open.
+    static let rift = LevelLayout(
+        start: Spot(x: 700, y: 0),
+        solids: [
+            Solid(left: -600, bottom: -400, right: 0, top: 1200),
+            Solid(left: 0, bottom: -400, right: 1400, top: 0),
+            Solid(left: 1400, bottom: -400, right: 2000, top: 1200),
+            Solid(left: 220, bottom: 95, right: 460, top: 108),
+            Solid(left: 940, bottom: 95, right: 1180, top: 108),
+            Solid(left: 580, bottom: 200, right: 820, top: 213)
+        ],
+        ink: [],
+        lanterns: [],
+        target: nil,
+        enemies: [],
+        finish: nil,
+        viewRange: -100...1500,
+        moves: true,
+        isEndless: true,
+        spots: [90, 200, 320, 440, 560, 700, 840, 960, 1080, 1200, 1310].map { Spot(x: $0, y: 0) }
+            + [290, 390, 1010, 1110].map { Spot(x: $0, y: 108) }
     )
 }

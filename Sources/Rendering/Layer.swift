@@ -12,10 +12,15 @@ enum Layer {
     static let lantern: CGFloat = 42
     static let gate: CGFloat = 45
     static let fold: CGFloat = 50
+    /// The ultimate darkens everything below.
+    static let dark: CGFloat = 53
     static let target: CGFloat = 55
     static let arrow: CGFloat = 58
+    static let inkArc: CGFloat = 59
     static let ninja: CGFloat = 60
+    static let storm: CGFloat = 70
     static let blots: CGFloat = 80
+    static let popups: CGFloat = 85
     static let veil: CGFloat = 90
     static let buttons: CGFloat = 100
 }

@@ -219,6 +219,7 @@ final class GameSKView: SKView {
         case .keyboardD, .keyboardRightArrow: .right
         case .keyboardSpacebar: .jump
         case .keyboardS, .keyboardDownArrow: .slam
+        case .keyboardE: .ultimate
         default: nil
         }
     }

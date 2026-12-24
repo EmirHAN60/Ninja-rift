@@ -71,11 +71,18 @@ extension LevelLayout {
             EnemySpot(x: 8340, y: 820, role: .shield),
             EnemySpot(x: 8340, y: 928, role: .archer),
             EnemySpot(x: 8480, y: 820, role: .spear),
-            EnemySpot(x: 8620, y: 820)
+            EnemySpot(x: 8620, y: 820),
+            EnemySpot(x: 1120, y: 0),
+            EnemySpot(x: 4320, y: 380),
+            EnemySpot(x: 5640, y: 380),
+            EnemySpot(x: 5780, y: 380, role: .spear),
+            EnemySpot(x: 8060, y: 820),
+            EnemySpot(x: 8760, y: 820, role: .shield)
         ],
         finish: Spot(x: 9050, y: 820),
         below: 130,
-        stage: Stage(number: 2, par: 60, stars: [5000, 7800])
+        stage: Stage(number: 2, par: 60, stars: [5800, 8600]),
+        moves: true
     )
 
     /// Stage 3: narrow steps over the ink between longer chains.
@@ -158,11 +165,18 @@ extension LevelLayout {
             EnemySpot(x: 8520, y: 640, role: .shield),
             EnemySpot(x: 8660, y: 640),
             EnemySpot(x: 8660, y: 748),
-            EnemySpot(x: 8800, y: 640, role: .spear)
+            EnemySpot(x: 8800, y: 640, role: .spear),
+            EnemySpot(x: 4570, y: 150),
+            EnemySpot(x: 5720, y: 550),
+            EnemySpot(x: 6160, y: 550, role: .archer),
+            EnemySpot(x: 8100, y: 640),
+            EnemySpot(x: 8940, y: 640, role: .shield),
+            EnemySpot(x: 9080, y: 640)
         ],
         finish: Spot(x: 9250, y: 640),
         below: 130,
-        stage: Stage(number: 3, par: 60, stars: [5500, 9500])
+        stage: Stage(number: 3, par: 60, stars: [7400, 12000]),
+        moves: true
     )
 
     /// Stage 4: a tower of three climbs, with a fight on every floor.
@@ -225,11 +239,19 @@ extension LevelLayout {
             EnemySpot(x: 6840, y: 2088),
             EnemySpot(x: 6980, y: 1980),
             EnemySpot(x: 7120, y: 1980, role: .archer),
-            EnemySpot(x: 7340, y: 1980, role: .shield)
+            EnemySpot(x: 7340, y: 1980, role: .shield),
+            EnemySpot(x: 920, y: 500),
+            EnemySpot(x: 1480, y: 500, role: .spear),
+            EnemySpot(x: 2580, y: 1000),
+            EnemySpot(x: 4680, y: 1500),
+            EnemySpot(x: 4960, y: 1500, role: .spear),
+            EnemySpot(x: 6560, y: 1980),
+            EnemySpot(x: 7480, y: 1980)
         ],
         finish: Spot(x: 7650, y: 1980),
         below: 130,
-        stage: Stage(number: 4, par: 60, stars: [3800, 7500])
+        stage: Stage(number: 4, par: 60, stars: [5200, 10000]),
+        moves: true
     )
 
     /// Stage 5: the Oni on one flat floor between two walls. The gate opens once the Oni is cut.
@@ -246,6 +268,7 @@ extension LevelLayout {
         enemies: [EnemySpot(x: 620, y: 0, role: .oni)],
         finish: Spot(x: 800, y: 0),
         stage: Stage(number: 5, par: 75, stars: [5000, 6500]),
-        viewRange: -100...1000
+        viewRange: -100...1000,
+        moves: true
     )
 }

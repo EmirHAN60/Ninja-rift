@@ -4,27 +4,40 @@ import XCTest
 final class PlayerControllerTests: XCTestCase {
     private struct Run: Decodable {
         let name: String
-        /// `stage1` to `stage5`, `combat` or `chain`.
+        /// From before guards walked: the combat that was approved by hand. It is replayed on the stages as they were then.
+        let approved: Bool?
+        let seed: Int?
+        /// `stage1` to `stage5`, `combat`, `chain` or `rift`.
         let level: String
         /// Whether a screen around the ninja limits what enemies and dashes can see.
         let screen: Bool
         let ticks: Int
-        /// Tick, steering from then on, and presses: 1 jump, 2 attack, 4 slam.
+        /// Tick, steering from then on, and presses: 1 jump, 2 attack, 4 slam, 8 ultimate.
         let inputs: [[Double]]
         let events: [String]
         let x, y, vx, vy: Double
         let wallJumps, cuts, falls, combo, rounds, points, hurts: Int
+        let kills, charge, wave: Int?
     }
 
     /// The same presses must lead to the same run in the browser and here.
     func testRecordedBrowserRunsMatch() throws {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "recorded-runs", withExtension: "json"))
         let runs = try JSONDecoder().decode([Run].self, from: Data(contentsOf: file))
-        XCTAssertEqual(runs.count, 59)
-        var levels = ["combat": LevelLayout.combatTest, "chain": .chainTest]
-        for level in LevelLayout.stages { levels["stage\(level.stage!.number)"] = level }
+        XCTAssertEqual(runs.filter { $0.approved == true }.count, 59)
+        XCTAssertEqual(runs.count, 77)
+        var levels = ["combat": LevelLayout.combatTest, "chain": .chainTest, "rift": .rift], approved = levels
+        for (level, guards) in zip(LevelLayout.stages, [9, 25, 25, 23, 1]) {
+            let name = "stage\(level.stage!.number)"
+            levels[name] = level
+            approved[name] = level
+            approved[name]?.enemies = Array(level.enemies.prefix(guards))
+            approved[name]?.moves = false
+        }
         for run in runs {
-            let player = PlayerController(level: levels[run.level]!)
+            let isApproved = run.approved == true
+            let player = PlayerController(level: (isApproved ? approved : levels)[run.level]!)
+            player.seed = run.seed ?? 1
             var events: [String] = []
             var steer = 0.0
             var next = 0
@@ -33,16 +46,23 @@ final class PlayerControllerTests: XCTestCase {
                 if next < run.inputs.count, Int(run.inputs[next][0]) == tick {
                     steer = run.inputs[next][1]
                     let presses = Int(run.inputs[next][2])
-                    input = PlayerInput(steer: steer, jump: presses & 1 != 0, attack: presses & 2 != 0, slam: presses & 4 != 0)
+                    input = PlayerInput(
+                        steer: steer, jump: presses & 1 != 0, attack: presses & 2 != 0, slam: presses & 4 != 0,
+                        ultimate: presses & 8 != 0
+                    )
                     next += 1
                 }
                 if run.screen {
                     player.visible = VisibleArea(left: player.x - 350, right: player.x + 560, bottom: player.y - 250, top: player.y + 320)
                 }
                 player.step(input)
-                events += player.events.map { "\(tick) \($0.kind.rawValue)" }
+                // The meter fills in the old runs too, but nothing uses it there.
+                events += player.events.filter { !isApproved || $0.kind != .ultimateReady }.map { "\(tick) \($0.kind.rawValue)" }
             }
-            XCTAssertEqual(events, run.events, run.name)
+            // The first difference says more than two long lists.
+            let difference = zip(events, run.events).first { $0 != $1 }
+            XCTAssertNil(difference.map { "\($0.0) instead of \($0.1)" }, run.name)
+            XCTAssertEqual(events.count, run.events.count, run.name)
             XCTAssertEqual(player.x, run.x, accuracy: 1e-6, run.name)
             XCTAssertEqual(player.y, run.y, accuracy: 1e-6, run.name)
             XCTAssertEqual(player.vx, run.vx, accuracy: 1e-6, run.name)
@@ -54,6 +74,9 @@ final class PlayerControllerTests: XCTestCase {
             XCTAssertEqual(player.rounds, run.rounds, run.name)
             XCTAssertEqual(player.points, run.points, run.name)
             XCTAssertEqual(player.hurts, run.hurts, run.name)
+            if let kills = run.kills { XCTAssertEqual(player.kills, kills, run.name) }
+            if let charge = run.charge { XCTAssertEqual(player.charge, charge, run.name) }
+            if let wave = run.wave { XCTAssertEqual(player.wave, wave, run.name) }
         }
     }
 

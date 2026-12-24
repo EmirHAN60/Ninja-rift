@@ -83,7 +83,7 @@ final class PolishTests: XCTestCase {
         view.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
         view.layoutIfNeeded()
         var random = PaperRandom(seed: 5), clock: TimeInterval = 100
-        for level in LevelLayout.stages + [.chainTest, .combatTest] {
+        for level in LevelLayout.stages + [.chainTest, .combatTest, .rift] {
             // Work of the main thread, not time on the clock: GitHub's Macs are shared, and some stand still for half a minute.
             let start = Date(), work = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             model.open(level)

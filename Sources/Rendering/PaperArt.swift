@@ -536,9 +536,45 @@ enum PaperArt {
                 fill(context, [pt(2, -7), pt(12, -8), pt(8, 2)], Theme.ink)
             case .pause:
                 for x in [-5, 5] as [CGFloat] { line(context, [pt(x, -7), pt(x, 7)], Theme.ink, width: 4.5) }
-            case .slam:
+            case .slam, .ultimate:
                 break
             }
+        }
+    }
+
+    /// The ring of the ultimate: three strokes of a storm, on gold once it is ready.
+    static func stormButton(radius: CGFloat, isFull: Bool) -> SKSpriteNode {
+        disc(radius: radius, strength: isFull ? 1 : 0.72, color: isFull ? Theme.gold : Theme.torn) { context in
+            for shift in [-7, 0, 7] as [CGFloat] {
+                let stroke = [pt(-9 + shift * 0.4, 9 + shift * 0.4), pt(9 + shift * 0.4, -9 + shift * 0.8)]
+                line(context, stroke, Theme.ink.faded(isFull ? 1 : 0.45), width: 3.5)
+            }
+        }
+    }
+
+    // MARK: The numbers of a combo
+
+    static let countSize = CGSize(width: 40, height: 52)
+    private static let countGlyphs = "0123456789×".map(String.init)
+    private static let countFont = UIFont(name: Theme.boldFont, size: 36) ?? .boldSystemFont(ofSize: 36)
+    /// 0 to 9, and the cross at 10.
+    static let countWidths = countGlyphs.map { NSString(string: $0).size(withAttributes: [.font: countFont]).width + 1 }
+    static let countRims = countGlyphs.map { countTexture($0, Theme.torn, rim: 8) }
+    static let countPlain = countGlyphs.map { countTexture($0, Theme.red, rim: 0) }
+    static let countBig = countGlyphs.map { countTexture($0, UIColor(hex: 0xA8650C), rim: 0) }
+
+    private static func countTexture(_ glyph: String, _ color: UIColor, rim: CGFloat) -> SKTexture {
+        texture(size: countSize, scale: 3) { context in
+            let text = NSString(string: glyph)
+            var looks: [NSAttributedString.Key: Any] = [.font: countFont, .foregroundColor: color]
+            let size = text.size(withAttributes: looks)
+            if rim > 0 {
+                // In percent of the size of the font.
+                looks[.strokeWidth] = rim / countFont.pointSize * 100
+                looks[.strokeColor] = color
+            }
+            context.setLineJoin(.round)
+            text.draw(at: pt((countSize.width - size.width) / 2, (countSize.height - size.height) / 2), withAttributes: looks)
         }
     }
 
@@ -563,11 +599,11 @@ enum PaperArt {
 
     static func thumbKnob() -> SKSpriteNode { disc(radius: 19, strength: 0.9) { _ in } }
 
-    private static func disc(radius: CGFloat, strength: CGFloat, draw: (CGContext) -> Void) -> SKSpriteNode {
+    private static func disc(radius: CGFloat, strength: CGFloat, color: UIColor = Theme.torn, draw: (CGContext) -> Void) -> SKSpriteNode {
         let side = radius * 2 + 4
         let node = sprite(size: CGSize(width: side, height: side), scale: 3) { context in
             context.translateBy(x: side / 2, y: side / 2)
-            fillCircle(context, .zero, radius, Theme.torn.faded(strength))
+            fillCircle(context, .zero, radius, color.faded(strength))
             context.setStrokeColor(Theme.ink.cgColor)
             context.setLineWidth(2)
             context.strokeEllipse(in: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))

@@ -5,11 +5,11 @@ import Foundation
 /// Positions are in view units with y pointing down.
 final class InputRouter {
     enum Press {
-        case jump, attack, slam, restart, pause
+        case jump, attack, slam, ultimate, restart, pause
     }
 
     enum Key {
-        case left, right, jump, slam
+        case left, right, jump, slam, ultimate
     }
 
     struct Button {
@@ -61,7 +61,8 @@ final class InputRouter {
             steer: steer,
             jump: presses.contains(.jump),
             attack: presses.contains(.attack),
-            slam: presses.contains(.slam)
+            slam: presses.contains(.slam),
+            ultimate: presses.contains(.ultimate)
         )
     }
 
@@ -141,6 +142,7 @@ final class InputRouter {
         switch key {
         case .jump: presses.insert(.jump)
         case .slam: presses.insert(.slam)
+        case .ultimate: presses.insert(.ultimate)
         case .left, .right: break
         }
     }

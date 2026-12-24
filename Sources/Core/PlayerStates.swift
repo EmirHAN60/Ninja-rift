@@ -61,6 +61,11 @@ struct Enemy {
     var taken = 0
     var leapFrom = 0.0
     var leapTo = 0.0
+    /// Where a guard belongs, how fast it walks right now, and its patrol: the way it goes and the wait before it turns.
+    var home = 0.0
+    var walk = 0.0
+    var way = 1.0
+    var wait = 0.0
 }
 
 /// An arrow in flight.
@@ -78,13 +83,14 @@ struct Wave {
     var x: Double
 }
 
-/// One moment of input. `jump`, `attack` and `slam` are fresh presses, not held buttons.
+/// One moment of input. `jump`, `attack`, `slam` and `ultimate` are fresh presses, not held buttons.
 struct PlayerInput {
     /// -1 is full speed to the left, 1 to the right.
     var steer = 0.0
     var jump = false
     var attack = false
     var slam = false
+    var ultimate = false
 }
 
 /// Something that happened in a step, for effects and tests.
@@ -94,6 +100,8 @@ struct PlayerEvent {
         case attacked, targetCut, bladeShown, slitOpened, paperCurled, enemyStepped, enemyReady
         case dashed, dashEnded, dashStopped, enemyWarned, enemyStruck, wasHit, roundStarted
         case clanged, oniHit, oniRoared, oniLanded, oniOpened
+        case ultimateReady, ultimateRefused, ultimateStarted, ultimateCut, ultimateEnded, staggered
+        case waveStarted, waveCleared, riftEnded
         case shieldTorn, arrowCut, enemyCut, stumbled, lanternLit, fell, returned, cleared
     }
 
@@ -102,6 +110,8 @@ struct PlayerEvent {
     let y: Double
     /// The side of the wall: -1 is left, 1 is right, 0 means no wall.
     var side = 0.0
+    /// The combo that this hit has reached, or 0.
+    var combo = 0
 }
 
 /// The part of the level that the screen shows.

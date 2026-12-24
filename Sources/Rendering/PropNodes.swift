@@ -41,8 +41,10 @@ final class TargetNode: SKNode {
 /// A guard. It grows out of the tear while it steps forward, and a cut makes its two halves slide apart.
 class EnemyNode: SKNode {
     private let halves = PaperArt.enemyHalves()
-    private let role: EnemyRole
+    private var role: EnemyRole
     private var isTorn: Bool?
+    /// A walking guard rocks from foot to foot like a paper puppet.
+    private var stride: CGFloat = 0
     private let shade = PaperArt.groundShadow()
     fileprivate let figure = SKNode()
     fileprivate let glow = SKShapeNode.area(Theme.red)
@@ -75,11 +77,20 @@ class EnemyNode: SKNode {
         isHidden = true
     }
 
+    /// Endless mode uses its guards again, in another place and often with another weapon.
+    func become(_ enemy: Enemy) {
+        role = enemy.role
+        isTorn = nil
+        position = pt(enemy.x, enemy.y)
+        reset()
+    }
+
     func update(_ enemy: Enemy, times: GameConfig.Entrance, elapsed: CGFloat) {
         let state = enemy.phase
         show(isTorn: role == .shield && enemy.hits < 2)
         isHidden = state.rawValue < EnemyState.step.rawValue || (state == .cut && cutAge >= 0.7)
         guard !isHidden else { return }
+        position.x = CGFloat(enemy.x)
         if state == .cut { cutAge += elapsed }
         let facing = CGFloat(enemy.facing)
         let share = state == .step ? min(1, CGFloat(enemy.time / times.step)) : 1
@@ -96,6 +107,11 @@ class EnemyNode: SKNode {
             half.alpha = max(0, 1 - cutAge / 0.7)
         }
         showMove(enemy, facing: facing)
+        guard enemy.walk != 0 else { return }
+        stride += elapsed * 11
+        let step = sin(stride + CGFloat(enemy.home))
+        figure.zRotation += step * 0.045
+        figure.position.y += abs(step) * 3
     }
 
     private func show(isTorn: Bool) {
@@ -302,6 +318,12 @@ final class TearNode: SKNode {
         age = 0
         closing = 0
         isHidden = true
+    }
+
+    /// Endless mode: the paper opens at another place.
+    func open(at place: CGPoint) {
+        position = place
+        reset()
     }
 
     func update(_ enemy: Enemy, times: GameConfig.Entrance, elapsed: CGFloat) {

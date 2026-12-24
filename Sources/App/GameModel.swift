@@ -17,6 +17,8 @@ final class GameModel: ObservableObject {
         /// The gems of this clear, and whether a video has doubled them.
         var gems = 0
         var isDoubled = false
+        /// Only for Endless mode.
+        var rift: RiftBest?
     }
 
     /// Nothing while the level is being played.
@@ -89,7 +91,7 @@ final class GameModel: ObservableObject {
         sounds.play(.press)
     }
 
-    private func tuneBed() { sounds.setBed((level.stage?.number ?? 1) - 1, isQuiet: screen != nil) }
+    private func tuneBed() { sounds.setBed(StageTone.index(of: level), isQuiet: screen != nil) }
 
     // MARK: What the buttons do
 
@@ -152,6 +154,14 @@ final class GameModel: ObservableObject {
             )
             store.save(progress)
         }
+        // Endless mode gives no gems and shows no ads.
+        var rift: RiftBest?
+        if level.isEndless {
+            let new = RiftBest(wave: player.wave, kills: player.kills, score: player.points)
+            isNewBest = progress.record(new)
+            store.save(progress)
+            rift = new
+        }
         var gems = 0
         if let stage = level.stage {
             gems = wallet.reward(stage: stage.number, stars: player.stars)
@@ -160,7 +170,8 @@ final class GameModel: ObservableObject {
         result = Result(
             stage: level.stage, cuts: player.cuts, enemies: player.cuts + player.skipped, time: time,
             points: player.points, timeBonus: player.timeBonus, unhurtBonus: player.unhurtBonus,
-            fallCost: player.fallCost, score: player.score, stars: player.stars, isNewBest: isNewBest, gems: gems
+            fallCost: player.fallCost, score: player.score, stars: player.stars, isNewBest: isNewBest, gems: gems,
+            rift: rift
         )
         screen = .result
     }
