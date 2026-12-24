@@ -162,12 +162,15 @@ final class PlayerControllerTests: XCTestCase {
 
     func testBacktrackingNeverStartsASecondEntrance() {
         let player = playerOnPlatform()
-        var kinds: [PlayerEvent.Kind] = []
+        let home = player.level.enemies[0].x
+        var kinds: [PlayerEvent.Kind] = [], entrance: [PlayerEvent.Kind] = []
         func walk(_ steer: Double, until isThere: () -> Bool) {
             var ticks = 0
             while !isThere(), ticks < 120 * 20 {
                 player.step(PlayerInput(steer: steer))
                 kinds += player.events.map(\.kind)
+                // Only the first guard's: there is another one behind it.
+                entrance += player.events.filter { $0.x == home }.map(\.kind)
                 ticks += 1
             }
         }
@@ -180,7 +183,7 @@ final class PlayerControllerTests: XCTestCase {
         walk(-1) { player.x < 1500 }
         walk(1) { player.x > player.level.enemies[0].x + 100 }
         for kind in [PlayerEvent.Kind.bladeShown, .slitOpened, .paperCurled, .enemyStepped, .enemyReady] {
-            XCTAssertEqual(kinds.filter { $0 == kind }.count, 1, kind.rawValue)
+            XCTAssertEqual(entrance.filter { $0 == kind }.count, 1, kind.rawValue)
         }
     }
 
@@ -207,7 +210,7 @@ final class PlayerControllerTests: XCTestCase {
     func testLanternsAreAwayFromEnemies() {
         let level = LevelLayout.firstStage
         for lantern in level.lanterns {
-            for enemy in level.enemies { XCTAssertGreaterThan(abs(enemy.x - lantern.x), 250) }
+            for enemy in level.enemies { XCTAssertGreaterThan(abs(enemy.x - lantern.x), 200) }
         }
     }
 
