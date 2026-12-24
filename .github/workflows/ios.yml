@@ -1,0 +1,85 @@
+# Optional. Builds and tests the game on GitHub's Macs. Xcode on a Mac does not need this file.
+name: Build and check
+
+on:
+  push:
+    paths-ignore: ["**.md", "Web/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    # GitHub sometimes has no free Mac of one kind, so ask for two and use whichever starts.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Build the release version for iPhone, unsigned
+        run: |
+          set -o pipefail
+          xcodebuild build -project NinjaRift.xcodeproj -scheme NinjaRift -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/release" \
+            CODE_SIGNING_ALLOWED=NO | grep -E 'error:|warning:|BUILD'
+
+      - name: Test the rules and the input
+        run: |
+          set -o pipefail
+          device=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project NinjaRift.xcodeproj -scheme NinjaRift \
+            -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/derived" -parallel-testing-enabled NO \
+            | grep --line-buffered -E 'error:|warning:|Test [Cc]ase|TEST|Executed|crash|Restarting'
+
+      - name: Take screenshots in the iPhone simulator
+        run: |
+          id=com.example.ninjarift
+          app="$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/NinjaRift.app"
+          mkdir -p "$RUNNER_TEMP/shots"
+          device=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          xcrun simctl install "$device" "$app"
+          shot() {
+            name=$1; shift
+            xcrun simctl launch --terminate-running-process "$device" "$id" "$@"
+            sleep 8
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/shots/$name.png"
+            xcrun simctl spawn "$device" launchctl list | grep "$id"
+          }
+          xcrun simctl launch "$device" "$id"
+          sleep 15
+          shot 0-start
+          number=1
+          for moment in attack slide bounce slam gap tear enemy cut finish; do
+            shot "$number-$moment" -demoUntil "$moment"
+            number=$((number + 1))
+          done
+          shot finish-turkish -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR
+
+      # Lets tools that can read logs, but not download artifacts, see the pictures.
+      - name: Print small screenshots to the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/shots" || exit 0
+          for png in *.png; do
+            sips -s format jpeg -s formatOptions 80 --resampleWidth 900 "$png" --out "$RUNNER_TEMP/small.jpg" > /dev/null
+            echo "IMAGE-BEGIN ${png%.png}"
+            base64 -b 4000 -i "$RUNNER_TEMP/small.jpg"
+            echo "IMAGE-END"
+          done

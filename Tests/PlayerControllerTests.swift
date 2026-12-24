@@ -1,0 +1,163 @@
+import XCTest
+@testable import NinjaRift
+
+final class PlayerControllerTests: XCTestCase {
+    private struct Run: Decodable {
+        let name: String
+        let ticks: Int
+        /// Tick, steering from then on, and presses: 1 jump, 2 attack, 4 slam.
+        let inputs: [[Double]]
+        let events: [String]
+        let x, y, vx, vy: Double
+        let wallJumps, cuts: Int
+    }
+
+    /// The same presses must lead to the same run in the browser and here.
+    func testRecordedBrowserRunsMatch() throws {
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "recorded-runs", withExtension: "json"))
+        let runs = try JSONDecoder().decode([Run].self, from: Data(contentsOf: file))
+        XCTAssertEqual(runs.count, 25)
+        for run in runs {
+            let player = PlayerController()
+            var events: [String] = []
+            var steer = 0.0
+            var next = 0
+            for tick in 0..<run.ticks {
+                var input = PlayerInput(steer: steer)
+                if next < run.inputs.count, Int(run.inputs[next][0]) == tick {
+                    steer = run.inputs[next][1]
+                    let presses = Int(run.inputs[next][2])
+                    input = PlayerInput(steer: steer, jump: presses & 1 != 0, attack: presses & 2 != 0, slam: presses & 4 != 0)
+                    next += 1
+                }
+                player.step(input)
+                events += player.events.map { "\(tick) \($0.kind.rawValue)" }
+            }
+            XCTAssertEqual(events, run.events, run.name)
+            XCTAssertEqual(player.x, run.x, accuracy: 1e-6, run.name)
+            XCTAssertEqual(player.y, run.y, accuracy: 1e-6, run.name)
+            XCTAssertEqual(player.vx, run.vx, accuracy: 1e-6, run.name)
+            XCTAssertEqual(player.vy, run.vy, accuracy: 1e-6, run.name)
+            XCTAssertEqual(player.wallJumps, run.wallJumps, run.name)
+            XCTAssertEqual(player.cuts, run.cuts, run.name)
+        }
+    }
+
+    // MARK: Wall jumps
+
+    func testWallJumpNeedsAPress() {
+        let player = playerOnFirstWall()
+        for _ in 0..<240 { player.step(PlayerInput()) }
+        XCTAssertEqual(player.wallJumps, 0)
+    }
+
+    func testJumpPressedJustBeforeTheWallIsBuffered() {
+        // The press comes 12 ticks (0.1 s) before the wall is reached.
+        let touch = ticksToSecondWall()
+        XCTAssertEqual(wallJumps(pressingAt: touch - 12), 2)
+        XCTAssertEqual(wallJumps(pressingAt: touch - 24), 1, "A much earlier press is forgotten")
+    }
+
+    func testWallJumpStillWorksJustAfterLettingGo() {
+        let player = playerOnFirstWall()
+        while player.movement == .wallSlide { player.step(PlayerInput()) }
+        XCTAssertNotEqual(player.movement, .run, "The ninja must still be in the air")
+        for _ in 0..<8 { player.step(PlayerInput()) }
+        player.step(PlayerInput(jump: true))
+        XCTAssertEqual(player.movement, .wallBounce)
+    }
+
+    func testSteeringShapesAWallJumpButNeverTurnsIt() {
+        func speed(_ steer: Double) -> Double {
+            let player = playerOnFirstWall()
+            player.step(PlayerInput(jump: true))
+            for _ in 0..<20 { player.step(PlayerInput(steer: steer)) }
+            return player.vx
+        }
+        XCTAssertLessThan(speed(-1), speed(0))
+        XCTAssertGreaterThan(speed(1), speed(0))
+        XCTAssertLessThan(speed(1), 0)
+    }
+
+    // MARK: Attack beside movement
+
+    func testAttackDoesNotChangeTheMovement() {
+        let plain = PlayerController(), striking = PlayerController()
+        for tick in 0..<900 {
+            let jump = tick % 50 == 0
+            plain.step(PlayerInput(jump: jump))
+            striking.step(PlayerInput(jump: jump, attack: tick % 37 == 0))
+            XCTAssertEqual(plain.x, striking.x)
+            XCTAssertEqual(plain.y, striking.y)
+            XCTAssertEqual(plain.movement, striking.movement)
+        }
+    }
+
+    func testAttackContinuesThroughAWallJump() {
+        let player = playerOnFirstWall()
+        player.step(PlayerInput(attack: true))
+        player.step(PlayerInput(jump: true))
+        XCTAssertEqual(player.movement, .wallBounce)
+        XCTAssertEqual(player.action, .attacking)
+    }
+
+    // MARK: Slam, enemy and restart
+
+    func testSlamWorksOnlyInTheAir() {
+        let player = PlayerController()
+        player.step(PlayerInput(slam: true))
+        XCTAssertEqual(player.movement, .run)
+        player.step(PlayerInput(jump: true))
+        for _ in 0..<20 { player.step(PlayerInput()) }
+        player.step(PlayerInput(slam: true))
+        XCTAssertEqual(player.movement, .groundSlam)
+        var hasLanded = false
+        for _ in 0..<60 where !hasLanded {
+            player.step(PlayerInput())
+            hasLanded = player.events.contains { $0.kind == .slamLanded }
+        }
+        XCTAssertTrue(hasLanded)
+        XCTAssertEqual(player.movement, .run)
+    }
+
+    func testRestartGivesAFreshRun() {
+        let player = playerOnFirstWall()
+        player.step(PlayerInput(jump: true))
+        player.restart()
+        XCTAssertEqual(player.x, LevelLayout.test.start.x)
+        XCTAssertEqual(player.movement, .run)
+        XCTAssertEqual(player.wallJumps, 0)
+        XCTAssertEqual(player.time, 0)
+    }
+
+    // MARK: Helpers
+
+    /// Runs to the twin walls, jumps, and stops at the first grip.
+    private func playerOnFirstWall() -> PlayerController {
+        let player = PlayerController()
+        while player.movement != .wallSlide {
+            player.step(PlayerInput(jump: player.movement == .run && player.x > 1320))
+        }
+        // Gains height, so there is room to slide.
+        while player.vy > 0 { player.step(PlayerInput()) }
+        return player
+    }
+
+    private func ticksToSecondWall() -> Int {
+        let player = playerOnFirstWall()
+        player.step(PlayerInput(jump: true))
+        var ticks = 1
+        while player.movement != .wallSlide {
+            player.step(PlayerInput())
+            ticks += 1
+        }
+        return ticks
+    }
+
+    private func wallJumps(pressingAt tick: Int) -> Int {
+        let player = playerOnFirstWall()
+        player.step(PlayerInput(jump: true))
+        for step in 1..<(ticksToSecondWall() + 10) { player.step(PlayerInput(jump: step == tick)) }
+        return player.wallJumps
+    }
+}

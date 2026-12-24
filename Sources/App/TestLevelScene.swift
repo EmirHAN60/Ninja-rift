@@ -1,0 +1,310 @@
+import SpriteKit
+
+/// Runs the rules, moves the view and shows what happened. The rules themselves are in `PlayerController`.
+final class TestLevelScene: SKScene {
+    let router: InputRouter
+    private let player: PlayerController
+    private let config: GameConfig
+
+    /// Holds everything at 420 units of height, whatever the size of the screen.
+    private let stage = SKNode()
+    private let world = SKNode()
+    private let ninja = NinjaNode()
+    private let effects: EffectsLayer
+    private let target: TargetNode
+    private let enemy: EnemyNode
+    private let tear: TearNode
+    private let inkPool: InkPoolNode
+    private var sky: SKSpriteNode?
+    private var ridges: [[SKSpriteNode]] = []
+    private var buttons: [SKSpriteNode] = []
+    private var card: CardNode?
+
+    private var viewWidth: CGFloat = 800
+    private var hasStarted = false
+    private var lastTime: TimeInterval?
+    private var spareTime = 0.0
+    private var clock: CGFloat = 0
+    private var previous = CGPoint.zero
+    private var camera2D = CGPoint.zero
+    private var floorY: CGFloat = 0
+    private var shake = (time: CGFloat(0), size: CGFloat(0))
+
+    #if DEBUG
+    private let demo = DemoPilot()
+    #endif
+
+    init(config: GameConfig = .standard, level: LevelLayout = .test, size: CGSize) {
+        self.config = config
+        router = InputRouter(config: config.input)
+        player = PlayerController(config: config, level: level)
+        effects = EffectsLayer(level: level)
+        target = TargetNode(at: level.target)
+        enemy = EnemyNode(at: level.enemy)
+        tear = TearNode(at: level.enemy, warning: config.enemy.warning)
+        inkPool = InkPoolNode(level.ink)
+        super.init(size: size)
+        scaleMode = .resizeFill
+        backgroundColor = Theme.skyLow
+        build(level)
+        resetView()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("The scene is created in code") }
+
+    // MARK: Building
+
+    private func build(_ level: LevelLayout) {
+        addChild(stage)
+        stage.addChild(world)
+        ridges = (0..<3).map { index in
+            let texture = PaperArt.ridge(index)
+            return (0..<2).map { _ in
+                let node = SKSpriteNode(texture: texture, size: PaperArt.stripSize)
+                node.anchorPoint = CGPoint(x: 0, y: 0)
+                node.zPosition = Layer.ridge + CGFloat(index)
+                stage.addChild(node)
+                return node
+            }
+        }
+        for (index, solid) in level.solids.enumerated() {
+            place(PaperArt.solid(solid, seed: UInt64(20 + index)), at: .zero, Layer.solid)
+        }
+        place(inkPool, at: .zero, Layer.inkPool)
+        place(PaperArt.gate(), at: pt(level.finish + 40, 400), Layer.gate)
+        place(SignNode(title: L10n.signAttack, how: L10n.signAttackHow), at: pt(390, 0), Layer.sign)
+        place(SignNode(title: L10n.signWalls, how: L10n.signWallsHow), at: pt(930, 0), Layer.sign)
+        place(SignNode(title: L10n.signSlam, how: L10n.signSlamHow), at: pt(1640, 400), Layer.sign)
+        place(target, at: target.position, Layer.target)
+        place(enemy, at: enemy.position, Layer.target)
+        place(tear, at: tear.position, Layer.tear)
+        place(ninja, at: .zero, Layer.ninja)
+        place(effects, at: .zero, 0)
+    }
+
+    private func place(_ node: SKNode, at position: CGPoint, _ layer: CGFloat) {
+        node.position = position
+        node.zPosition = layer
+        world.addChild(node)
+    }
+
+    /// Fits the scene to the screen. `insets` keep the buttons away from the notch and the home bar.
+    func arrange(size: CGSize, insets: UIEdgeInsets) {
+        self.size = size
+        let scale = size.height / CGFloat(config.camera.viewHeight)
+        stage.setScale(scale)
+        viewWidth = size.width / scale
+
+        sky?.removeFromParent()
+        let newSky = PaperArt.sky(size: CGSize(width: viewWidth.rounded(.up), height: CGFloat(config.camera.viewHeight)))
+        newSky.position = pt(0, CGFloat(config.camera.viewHeight))
+        newSky.zPosition = Layer.sky
+        stage.addChild(newSky)
+        sky = newSky
+
+        let right = Double(viewWidth - insets.right / scale)
+        let bottom = config.camera.viewHeight - Double(insets.bottom / scale) / 2
+        router.viewWidth = Double(viewWidth)
+        router.buttons = [
+            InputRouter.Button(press: .jump, x: right - 62, y: bottom - 66, radius: 38, reach: 50),
+            InputRouter.Button(press: .attack, x: right - 158, y: bottom - 58, radius: 34, reach: 46)
+        ]
+        buttons.forEach { $0.removeFromParent() }
+        buttons = router.buttons.map { button in
+            let node = PaperArt.button(button.press, radius: CGFloat(button.radius))
+            node.position = pt(CGFloat(button.x), CGFloat(config.camera.viewHeight - button.y))
+            node.zPosition = Layer.buttons
+            stage.addChild(node)
+            return node
+        }
+        placeCamera()
+        showCard()
+    }
+
+    // MARK: Start and restart
+
+    /// The first press starts the run, and a press after the finish starts the next one.
+    /// Returns whether the press was used up here.
+    func menuPress() -> Bool {
+        if !hasStarted {
+            startRun()
+            return true
+        }
+        guard player.movement == .cleared else { return false }
+        if player.canRestart { startRun() }
+        return true
+    }
+
+    func startRun() {
+        player.restart()
+        hasStarted = true
+        router.clearPresses()
+        spareTime = 0
+        resetView()
+        showCard()
+    }
+
+    private func resetView() {
+        previous = pt(player.x, player.y)
+        target.reset()
+        enemy.reset()
+        tear.reset()
+        effects.reset()
+        ninja.reset(at: previous)
+        shake = (0, 0)
+        placeCamera()
+    }
+
+    private func showCard() {
+        card?.removeFromParent()
+        card = nil
+        let isDone = player.canRestart
+        buttons.forEach { $0.isHidden = !hasStarted || player.movement == .cleared }
+        guard !hasStarted || isDone else { return }
+        let width = min(470, viewWidth - 40).rounded()
+        let node = hasStarted
+            ? CardNode(
+                title: L10n.done,
+                text: L10n.result(cuts: player.cuts, wallJumps: player.wallJumps, seconds: player.time - player.clearedTime),
+                action: L10n.again, width: width
+            )
+            : CardNode(title: L10n.title, text: L10n.goal, action: L10n.start, width: width)
+        node.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 148)
+        node.zPosition = Layer.card
+        stage.addChild(node)
+        card = node
+    }
+
+    // MARK: Every frame
+
+    override func update(_ currentTime: TimeInterval) {
+        let elapsed = min(0.05, max(0, currentTime - (lastTime ?? currentTime)))
+        lastTime = currentTime
+        #if DEBUG
+        if demo.isActive {
+            demo.play(player, start: { _ = menuPress() }, advance: { advance(1.0 / 60, input: $0) })
+            return
+        }
+        #endif
+        advance(elapsed, input: nil)
+    }
+
+    private func advance(_ elapsed: Double, input: PlayerInput?) {
+        clock += CGFloat(elapsed)
+        if hasStarted {
+            spareTime += elapsed
+            var given = input
+            while spareTime >= config.tick {
+                spareTime -= config.tick
+                let couldRestart = player.canRestart
+                let wasCleared = player.movement == .cleared
+                previous = pt(player.x, player.y)
+                player.step(given ?? router.take())
+                given = given.map { PlayerInput(steer: $0.steer) }
+                player.events.forEach(react)
+                if player.canRestart != couldRestart || (player.movement == .cleared) != wasCleared { showCard() }
+            }
+        }
+        let share = hasStarted ? CGFloat(spareTime / config.tick) : 1
+        let shown = pt(
+            previous.x + (CGFloat(player.x) - previous.x) * share,
+            previous.y + (CGFloat(player.y) - previous.y) * share
+        )
+        let step = CGFloat(elapsed)
+        ninja.show(player, at: shown, elapsed: step, clock: clock)
+        target.update(step)
+        enemy.update(player.enemy, elapsed: step)
+        tear.update(player.enemy, elapsed: step)
+        inkPool.update(clock: clock)
+        effects.update(step)
+        moveCamera(step)
+    }
+
+    private func react(_ event: PlayerEvent) {
+        let x = CGFloat(event.x), y = CGFloat(event.y), side = CGFloat(event.side), up = CGFloat.pi / 2
+        switch event.kind {
+        case .jumped:
+            effects.blot(at: pt(x, y + 2), count: 5, speed: 70, color: Theme.torn, spread: 2.4, aim: up)
+        case .landed:
+            effects.blot(at: pt(x, y + 2), count: 6, speed: 70, color: Theme.torn, spread: 2.6, aim: up)
+        case .wallJumped:
+            let wall = x + side * CGFloat(config.body.width / 2)
+            effects.bendWall(x: wall, y: y + 22, side: side)
+            effects.blot(at: pt(wall, y + 16), count: 14, speed: 190, color: Theme.ink, spread: 2.2, aim: side > 0 ? 2.6 : 0.5)
+            startShake(config.camera.wallShake)
+        case .slamLanded:
+            effects.foldFloor(at: pt(x, y))
+            effects.blot(at: pt(x - 8, y + 3), count: 9, speed: 230, color: Theme.ink, spread: 0.7, aim: 2.75)
+            effects.blot(at: pt(x + 8, y + 3), count: 9, speed: 230, color: Theme.ink, spread: 0.7, aim: 0.4)
+            startShake(config.camera.slamShake)
+        case .targetCut:
+            target.cut()
+            effects.blot(at: pt(x, y + 34), count: 14, speed: 200, color: Theme.straw)
+        case .tearStarted:
+            effects.blot(at: pt(x, y + 40), count: 6, speed: 90, color: Theme.torn)
+        case .enemyEntered:
+            effects.blot(at: pt(x, y + 30), count: 14, speed: 170, color: Theme.torn)
+        case .enemyCut:
+            effects.blot(at: pt(x, y + 32), count: 24, speed: 260, color: Theme.ink)
+        case .stumbled:
+            effects.blot(at: pt(x, y + 30), count: 10, speed: 170, color: Theme.red)
+            startShake(config.camera.wallShake * 2)
+        case .inked:
+            resetView()
+        case .cleared:
+            for index in 0..<5 {
+                effects.blot(
+                    at: pt(x + 20 + CGFloat(index) * 14, y + 130), count: 6, speed: 150,
+                    color: index % 2 == 0 ? Theme.torn : Theme.red, spread: 3, aim: up
+                )
+            }
+        case .wallTouched, .wallLeft, .slamStarted, .attacked:
+            break
+        }
+    }
+
+    private func startShake(_ size: Double) {
+        shake = (CGFloat(config.camera.shakeTime), CGFloat(size))
+    }
+
+    // MARK: Camera
+
+    private func placeCamera() {
+        floorY = CGFloat(player.y)
+        camera2D = cameraGoal()
+        applyCamera(jolt: 0)
+    }
+
+    /// The view stays on the last floor during a jump, so ledges stay in sight, and climbs along with wall jumps.
+    private func cameraGoal() -> CGPoint {
+        let y = CGFloat(player.y)
+        if player.isGrounded || player.movement == .wallSlide || player.movement == .wallBounce { floorY = y }
+        floorY = min(max(floorY, y - CGFloat(config.camera.headroom)), y + CGFloat(config.camera.footroom))
+        return pt(
+            CGFloat(player.x) - viewWidth / 2 + CGFloat(config.camera.ahead),
+            floorY - CGFloat(config.camera.lift)
+        )
+    }
+
+    private func moveCamera(_ elapsed: CGFloat) {
+        let goal = cameraGoal()
+        camera2D.x += (goal.x - camera2D.x) * (1 - exp(-elapsed * CGFloat(config.camera.followX)))
+        camera2D.y += (goal.y - camera2D.y) * (1 - exp(-elapsed * CGFloat(config.camera.followY)))
+        shake.time = max(0, shake.time - elapsed)
+        let isCalm = shake.time == 0 || UIAccessibility.isReduceMotionEnabled
+        applyCamera(jolt: isCalm ? 0 : sin(shake.time * 90) * shake.size * shake.time / CGFloat(config.camera.shakeTime))
+    }
+
+    private func applyCamera(jolt: CGFloat) {
+        world.position = pt(-camera2D.x, -camera2D.y + jolt)
+        let width = PaperArt.stripSize.width
+        for (index, pair) in ridges.enumerated() {
+            let speed = [0.1, 0.22, 0.42][index] as CGFloat
+            var x = -(camera2D.x * speed).truncatingRemainder(dividingBy: width)
+            if x > 0 { x -= width }
+            let y = -60 - (camera2D.y + CGFloat(config.camera.lift)) * speed * 0.45
+            for (offset, node) in pair.enumerated() { node.position = pt(x + CGFloat(offset) * width, y + jolt) }
+        }
+    }
+}

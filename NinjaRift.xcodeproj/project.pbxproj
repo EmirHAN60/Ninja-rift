@@ -1,0 +1,523 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A89F84057024B704110E5DC5 /* DemoPilot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E205A0898BC04A2503EF3E /* DemoPilot.swift */; };
+		980E99D8E90C80C578C8D97D /* GameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B86D2D0C1D14D0D9EFF73F6 /* GameView.swift */; };
+		5694D0CBB94B651B008A31D0 /* NinjaRiftApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */; };
+		F4E33EE3F52DE783157EB4BE /* TestLevelScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 013DE63FD99C4663E80CF677 /* TestLevelScene.swift */; };
+		E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618517D5C2EFEA1FB54A746F /* GameConfig.swift */; };
+		70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE25972679464DB64F8EA8A /* LevelLayout.swift */; };
+		943DECC19E6318B7A8962E79 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFB2B86B758D052086894A50 /* Theme.swift */; };
+		831FD409A049E10F63FC1EA4 /* PlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */; };
+		036E387C2757CC5F91597544 /* PlayerStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */; };
+		D6627D620CCF652ACDD6247B /* InputRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE33900943B4E66351AA4629 /* InputRouter.swift */; };
+		669A097D8B5CDC9A97A57672 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */; };
+		91FF4ADCAF8ACE546F2702E1 /* EffectsLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */; };
+		A5AD605191CC156788E064E1 /* Layer.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE082CFC6FBB84C5B06E7283 /* Layer.swift */; };
+		7FC8CAA917603E5F32D92F32 /* NinjaNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5E0EE735A09E6E54E1182C /* NinjaNode.swift */; };
+		65919B696C71AF6053A01F5E /* NinjaPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25E1490DFB4FEF033DDA6E6 /* NinjaPose.swift */; };
+		E1BDD9F45291FB876BFA3045 /* PaperArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A198A302BCE69979741111 /* PaperArt.swift */; };
+		81FD7BCD55DA6080C4B40B87 /* PaperText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9198235D9875E936C56108DF /* PaperText.swift */; };
+		7CABE0644D5341C7EA45215E /* PropNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E31B2FD2E285D9E2A44A590A /* PropNodes.swift */; };
+		5EB094D6C3AE75B0874CAF9A /* ShapeTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */; };
+		B67F7DAAA5AD62B173720054 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 180019927AE4282F6762E6A4 /* Assets.xcassets */; };
+		3891482D5A2514016C61AC6C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */; };
+		802DD4CAD97DB868511EB650 /* InputRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22FA17F8305716A593825CDC /* InputRouterTests.swift */; };
+		9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */; };
+		FACEC85EE35812EC5CCAC9B3 /* recorded-runs.json in Resources */ = {isa = PBXBuildFile; fileRef = 1D041962697610FB747FFC69 /* recorded-runs.json */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C0BD45F51E17EF2D4566E288 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B8AD5E1C718DDEC1500EB6EF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0163EBCDB08C79FD0CEB91FC;
+			remoteInfo = NinjaRift;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		A1E205A0898BC04A2503EF3E /* DemoPilot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoPilot.swift; sourceTree = "<group>"; };
+		3B86D2D0C1D14D0D9EFF73F6 /* GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameView.swift; sourceTree = "<group>"; };
+		056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NinjaRiftApp.swift; sourceTree = "<group>"; };
+		013DE63FD99C4663E80CF677 /* TestLevelScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestLevelScene.swift; sourceTree = "<group>"; };
+		618517D5C2EFEA1FB54A746F /* GameConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameConfig.swift; sourceTree = "<group>"; };
+		7EE25972679464DB64F8EA8A /* LevelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelLayout.swift; sourceTree = "<group>"; };
+		CFB2B86B758D052086894A50 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerController.swift; sourceTree = "<group>"; };
+		451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerStates.swift; sourceTree = "<group>"; };
+		BE33900943B4E66351AA4629 /* InputRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouter.swift; sourceTree = "<group>"; };
+		E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+		C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsLayer.swift; sourceTree = "<group>"; };
+		EE082CFC6FBB84C5B06E7283 /* Layer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Layer.swift; sourceTree = "<group>"; };
+		1C5E0EE735A09E6E54E1182C /* NinjaNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NinjaNode.swift; sourceTree = "<group>"; };
+		C25E1490DFB4FEF033DDA6E6 /* NinjaPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NinjaPose.swift; sourceTree = "<group>"; };
+		F4A198A302BCE69979741111 /* PaperArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperArt.swift; sourceTree = "<group>"; };
+		9198235D9875E936C56108DF /* PaperText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperText.swift; sourceTree = "<group>"; };
+		E31B2FD2E285D9E2A44A590A /* PropNodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropNodes.swift; sourceTree = "<group>"; };
+		FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeTools.swift; sourceTree = "<group>"; };
+		180019927AE4282F6762E6A4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A45E1B46A16405E5A6F41439 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		22FA17F8305716A593825CDC /* InputRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouterTests.swift; sourceTree = "<group>"; };
+		BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControllerTests.swift; sourceTree = "<group>"; };
+		1D041962697610FB747FFC69 /* recorded-runs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recorded-runs.json"; sourceTree = "<group>"; };
+		3B7C33A0AD80DE08E6FE5D7E /* NinjaRift.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NinjaRift.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		54E086CA6117BFA04F77AF90 /* NinjaRiftTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NinjaRiftTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		56EC0174A16F169D8E63D294 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4E384BFABA1EC34FAE1D383B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C08F510817DD424651450E6D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		04AD1E4C56FFF72E5D4B8190 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A1E205A0898BC04A2503EF3E /* DemoPilot.swift */,
+				3B86D2D0C1D14D0D9EFF73F6 /* GameView.swift */,
+				056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */,
+				013DE63FD99C4663E80CF677 /* TestLevelScene.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		AAA8E3F34C989AF09CEBCFED /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				618517D5C2EFEA1FB54A746F /* GameConfig.swift */,
+				7EE25972679464DB64F8EA8A /* LevelLayout.swift */,
+				CFB2B86B758D052086894A50 /* Theme.swift */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		9E280F92B75A29BAA4F3EC6E /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */,
+				451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		56B0569A87AD89835F2DFCD5 /* Input */ = {
+			isa = PBXGroup;
+			children = (
+				BE33900943B4E66351AA4629 /* InputRouter.swift */,
+			);
+			path = Input;
+			sourceTree = "<group>";
+		};
+		B657A53BEAA3CE89F28583C2 /* Localization */ = {
+			isa = PBXGroup;
+			children = (
+				E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */,
+			);
+			path = Localization;
+			sourceTree = "<group>";
+		};
+		2A75329911F342906B2EBECB /* Rendering */ = {
+			isa = PBXGroup;
+			children = (
+				C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */,
+				EE082CFC6FBB84C5B06E7283 /* Layer.swift */,
+				1C5E0EE735A09E6E54E1182C /* NinjaNode.swift */,
+				C25E1490DFB4FEF033DDA6E6 /* NinjaPose.swift */,
+				F4A198A302BCE69979741111 /* PaperArt.swift */,
+				9198235D9875E936C56108DF /* PaperText.swift */,
+				E31B2FD2E285D9E2A44A590A /* PropNodes.swift */,
+				FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */,
+			);
+			path = Rendering;
+			sourceTree = "<group>";
+		};
+		EA4F2F89D37E6809192F26C8 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				04AD1E4C56FFF72E5D4B8190 /* App */,
+				AAA8E3F34C989AF09CEBCFED /* Config */,
+				9E280F92B75A29BAA4F3EC6E /* Core */,
+				56B0569A87AD89835F2DFCD5 /* Input */,
+				B657A53BEAA3CE89F28583C2 /* Localization */,
+				2A75329911F342906B2EBECB /* Rendering */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		C38D89DC11B1DEC658282863 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				180019927AE4282F6762E6A4 /* Assets.xcassets */,
+				EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		3F877009BB0932976278CE66 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A45E1B46A16405E5A6F41439 /* Info.plist */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		B2E3E00170F322FE5DEBCAFF /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				22FA17F8305716A593825CDC /* InputRouterTests.swift */,
+				BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */,
+				1D041962697610FB747FFC69 /* recorded-runs.json */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		5881637C36CE1DEF5B94FD0D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				3B7C33A0AD80DE08E6FE5D7E /* NinjaRift.app */,
+				54E086CA6117BFA04F77AF90 /* NinjaRiftTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		F9A1D3DEBDB2C468B451F36E /* NinjaRift */ = {
+			isa = PBXGroup;
+			children = (
+				56EC0174A16F169D8E63D294 /* README.md */,
+				EA4F2F89D37E6809192F26C8 /* Sources */,
+				C38D89DC11B1DEC658282863 /* Resources */,
+				3F877009BB0932976278CE66 /* Config */,
+				B2E3E00170F322FE5DEBCAFF /* Tests */,
+				5881637C36CE1DEF5B94FD0D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0163EBCDB08C79FD0CEB91FC /* NinjaRift */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9507E5E6E2F26C70D052B327 /* Build configuration list for PBXNativeTarget "NinjaRift" */;
+			buildPhases = (
+				2C6CABDA8733C4749FAD406C /* Sources */,
+				4E384BFABA1EC34FAE1D383B /* Frameworks */,
+				090F18B947CD47D2F969501D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NinjaRift;
+			productName = NinjaRift;
+			productReference = 3B7C33A0AD80DE08E6FE5D7E /* NinjaRift.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FB17F6ACA79BA652F0559BC7 /* NinjaRiftTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 18B58BAB61946C4B5DFCD0D0 /* Build configuration list for PBXNativeTarget "NinjaRiftTests" */;
+			buildPhases = (
+				F5D9E3190159C764C80A8F80 /* Sources */,
+				C08F510817DD424651450E6D /* Frameworks */,
+				A5341BA8BC3F31DDB3C820EF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				762CC4BDA15E7CB6267D9768 /* PBXTargetDependency */,
+			);
+			name = NinjaRiftTests;
+			productName = NinjaRiftTests;
+			productReference = 54E086CA6117BFA04F77AF90 /* NinjaRiftTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B8AD5E1C718DDEC1500EB6EF /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					0163EBCDB08C79FD0CEB91FC = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					FB17F6ACA79BA652F0559BC7 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 0163EBCDB08C79FD0CEB91FC;
+					};
+				};
+			};
+			buildConfigurationList = A5977DB6906AABF59810AF0D /* Build configuration list for PBXProject "NinjaRift" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				tr,
+			);
+			mainGroup = F9A1D3DEBDB2C468B451F36E;
+			productRefGroup = 5881637C36CE1DEF5B94FD0D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0163EBCDB08C79FD0CEB91FC /* NinjaRift */,
+				FB17F6ACA79BA652F0559BC7 /* NinjaRiftTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		090F18B947CD47D2F969501D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B67F7DAAA5AD62B173720054 /* Assets.xcassets in Resources */,
+				3891482D5A2514016C61AC6C /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5341BA8BC3F31DDB3C820EF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FACEC85EE35812EC5CCAC9B3 /* recorded-runs.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2C6CABDA8733C4749FAD406C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A89F84057024B704110E5DC5 /* DemoPilot.swift in Sources */,
+				980E99D8E90C80C578C8D97D /* GameView.swift in Sources */,
+				5694D0CBB94B651B008A31D0 /* NinjaRiftApp.swift in Sources */,
+				F4E33EE3F52DE783157EB4BE /* TestLevelScene.swift in Sources */,
+				E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */,
+				70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */,
+				943DECC19E6318B7A8962E79 /* Theme.swift in Sources */,
+				831FD409A049E10F63FC1EA4 /* PlayerController.swift in Sources */,
+				036E387C2757CC5F91597544 /* PlayerStates.swift in Sources */,
+				D6627D620CCF652ACDD6247B /* InputRouter.swift in Sources */,
+				669A097D8B5CDC9A97A57672 /* L10n.swift in Sources */,
+				91FF4ADCAF8ACE546F2702E1 /* EffectsLayer.swift in Sources */,
+				A5AD605191CC156788E064E1 /* Layer.swift in Sources */,
+				7FC8CAA917603E5F32D92F32 /* NinjaNode.swift in Sources */,
+				65919B696C71AF6053A01F5E /* NinjaPose.swift in Sources */,
+				E1BDD9F45291FB876BFA3045 /* PaperArt.swift in Sources */,
+				81FD7BCD55DA6080C4B40B87 /* PaperText.swift in Sources */,
+				7CABE0644D5341C7EA45215E /* PropNodes.swift in Sources */,
+				5EB094D6C3AE75B0874CAF9A /* ShapeTools.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F5D9E3190159C764C80A8F80 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				802DD4CAD97DB868511EB650 /* InputRouterTests.swift in Sources */,
+				9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		762CC4BDA15E7CB6267D9768 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0163EBCDB08C79FD0CEB91FC /* NinjaRift */;
+			targetProxy = C0BD45F51E17EF2D4566E288 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0EFE968CDACF83E54833CA3C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		29851405A9EA3ACC1B7285FF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		0DF3F4D53AD58FC019AC35D1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Ninja Rift";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ninjarift;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A2E0C384D08CB02E8821EAD8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Ninja Rift";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ninjarift;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		A53D8A5BA4910AB6AFE0E3F0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ninjarift.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/NinjaRift.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/NinjaRift";
+			};
+			name = Debug;
+		};
+		FB87515C6B2986AD1539A4A0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ninjarift.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/NinjaRift.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/NinjaRift";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A5977DB6906AABF59810AF0D /* Build configuration list for PBXProject "NinjaRift" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0EFE968CDACF83E54833CA3C /* Debug */,
+				29851405A9EA3ACC1B7285FF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9507E5E6E2F26C70D052B327 /* Build configuration list for PBXNativeTarget "NinjaRift" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0DF3F4D53AD58FC019AC35D1 /* Debug */,
+				A2E0C384D08CB02E8821EAD8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		18B58BAB61946C4B5DFCD0D0 /* Build configuration list for PBXNativeTarget "NinjaRiftTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A53D8A5BA4910AB6AFE0E3F0 /* Debug */,
+				FB87515C6B2986AD1539A4A0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B8AD5E1C718DDEC1500EB6EF /* Project object */;
+}

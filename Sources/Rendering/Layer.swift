@@ -1,0 +1,18 @@
+import CoreGraphics
+
+/// Drawing order. The view ignores the order in which nodes were added.
+enum Layer {
+    static let sky: CGFloat = 0
+    static let ridge: CGFloat = 1
+    static let tear: CGFloat = 10
+    static let inkPool: CGFloat = 20
+    static let solid: CGFloat = 30
+    static let sign: CGFloat = 40
+    static let gate: CGFloat = 45
+    static let fold: CGFloat = 50
+    static let target: CGFloat = 55
+    static let ninja: CGFloat = 60
+    static let blots: CGFloat = 80
+    static let buttons: CGFloat = 100
+    static let card: CGFloat = 110
+}
