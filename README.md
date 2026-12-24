@@ -86,7 +86,7 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 
 **Checked:**
 
-- V2 (commit `34b57b8`), on GitHub's Mac with Xcode 26: the unsigned release build for iPhone, all 23 tests (26 browser runs replayed exactly), and 13 simulator screenshots.
+- V2 (commit `34b57b8`), on GitHub's Mac with Xcode 26: the unsigned release build for iPhone, all 23 tests (26 browser runs replayed exactly), and simulator screenshots of the start, slide, wall jump, slam, slit, step, waiting Oni and finish.
 - The full stage, in the browser rules: 360 simulated runs from beginner to expert, all of which reached the gate, and 3,000 random runs. No enemy stepped out behind the ninja, closer than 70 points or twice.
 - Several inputs at once with keyboard, mouse and touch in Chromium.
 - The Swift version of the full stage: see the latest run under **Actions** on GitHub.

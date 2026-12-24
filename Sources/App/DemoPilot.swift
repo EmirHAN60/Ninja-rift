@@ -16,6 +16,11 @@ final class DemoPilot {
 
     var isActive: Bool { moment != nil }
 
+    /// Remembers when something happened first. One frame can hold several steps, so the scene reports every event.
+    func note(_ event: PlayerEvent) {
+        if marks[event.kind.rawValue] == nil { marks[event.kind.rawValue] = frame }
+    }
+
     /// Runs the whole way to the moment within one frame.
     func play(_ player: PlayerController, start: () -> Void, advance: (PlayerInput) -> Void) {
         guard !isDone, let moment else { return }
@@ -23,7 +28,6 @@ final class DemoPilot {
         start()
         while frame < 60 * 120, !hasReached(moment, player) {
             advance(input(for: player, moment))
-            for event in player.events where marks[event.kind.rawValue] == nil { marks[event.kind.rawValue] = frame }
             frame += 1
         }
     }

@@ -281,6 +281,9 @@ final class TestLevelScene: SKScene {
     }
 
     private func react(_ event: PlayerEvent) {
+        #if DEBUG
+        demo.note(event)
+        #endif
         let x = CGFloat(event.x), y = CGFloat(event.y), side = CGFloat(event.side), up = CGFloat.pi / 2
         switch event.kind {
         case .jumped:
