@@ -95,16 +95,20 @@ const CONFIG = {
     spear: { speed: 46, keep: 112, leash: 90, backs: true },
     archer: { speed: 52, keep: 200, leash: 80, backs: true }
   },
-  // Endless mode. A wave has `count` guards and `more` for every later wave; `field` is how many stand there at once.
+  // A slash from a wall, or within `window` seconds of one while in the air. Its ink reaches farther and cuts everyone it meets once.
+  // `reach` and `height` are for a slash on the spot, `ahead` lengthens the arc of a dash. Its cuts fill the ring by `charge` and
+  // keep the combo for `combo` seconds.
+  wallCut: { window: 0.35, reach: 150, height: 56, ahead: 110, charge: 2, combo: 8 },
+  // Endless mode: sections follow each other to the right. Every `post`-th one is a guard post whose screen opens with the last cut,
+  // and each post makes the next guards a little harder.
   rift: {
-    slots: 11, first: 0.8, pause: 1.6, count: 5, more: 2, most: 25, field: 4, fieldMost: 9, gap: 0.35, retry: 0.1,
-    away: 170, near: 620, apart: 100, clear: 0.9, archers: 2, heartEvery: 3, bonus: 100,
-    // From these waves on a role joins, and how often it is picked.
-    roles: [['sword', 1, 5], ['spear', 2, 2], ['archer', 3, 1.5], ['shield', 4, 2]],
-    // Guards rest less and walk faster, and more of them may attack, but never two at the same moment.
-    // The warnings keep their length up to wave `hasty` and then shrink slowly, never below `windLeast` of it.
-    hasty: 8, windLess: 0.03, windLeast: 0.7,
-    restLess: 0.04, restLeast: 0.55, faster: 0.04, fastest: 1.5, second: 3, third: 7, warnGap: 0.35
+    slots: 22, clear: 0.9, ahead: 1500, behind: 900, post: 4, bonus: 100, metre: 40, perMetre: 2, archers: 2,
+    low: -1200, high: 1600, crowd: 0.55, crowdMore: 0.1,
+    // From these depths on a role joins, and how often it is picked.
+    roles: [['sword', 1, 5], ['spear', 1, 1.5], ['archer', 2, 1.5], ['shield', 2, 2]],
+    // The warnings keep their length up to depth `hasty` and then shrink slowly, never below `windLeast` of it.
+    hasty: 6, windLess: 0.03, windLeast: 0.7,
+    restLess: 0.05, restLeast: 0.55, faster: 0.05, fastest: 1.5, second: 3, third: 6, warnGap: 0.35
   },
   target: { width: 30, height: 54 },
   enemy: { width: 40, height: 84, stumble: 0.5, stumbleSpeed: 0.35, contactPause: 1,
@@ -383,22 +387,22 @@ const CHAIN = {
   viewCenter: 340
 };
 
-// Endless mode: one wide hall between two walls to climb, two shelves to fight on, a high one to dive from,
-// and the places where the paper can tear open.
-const RIFT = {
-  endless: true, moves: true,
-  start: { x: 700, y: 0 },
-  solids: [
-    [-600, -400, 0, 1200], [0, -400, 1400, 0], [1400, -400, 2000, 1200],
-    [220, 95, 460, 108], [940, 95, 1180, 108], [580, 200, 820, 213]
-  ],
-  ink: [], lanterns: [], target: null, enemies: [], finish: null,
-  spots: [
-    [90, 0], [200, 0], [320, 0], [440, 0], [560, 0], [700, 0], [840, 0], [960, 0], [1080, 0], [1200, 0], [1310, 0],
-    [290, 108], [390, 108], [1010, 108], [1110, 108]
-  ],
-  viewRange: [-100, 1500]
-};
+// The sections of Endless mode. (0, 0) is the floor where a section begins, `rise` the floor where it ends. Widths of blocks are multiples of 30.
+// Guards stand at the first `spots`; more of them the deeper the run gets. `post` has a screen that opens with the last cut.
+const SECTIONS = [
+  { name: 'field', w: 900, rise: 0, solids: [[0, -520, 900, 0]], ink: [], spots: [[420, 0], [560, 0], [800, 0], [700, 0]] },
+  { name: 'pools', w: 930, rise: 0, solids: [[0, -520, 270, 0], [390, -520, 660, 0], [780, -520, 930, 0]], ink: [[270, 390], [660, 780]], spots: [[590, 0], [480, 0], [870, 0]] },
+  { name: 'shelf', w: 990, rise: 0, solids: [[0, -520, 990, 0], [420, 95, 720, 108]], ink: [], spots: [[480, 0], [570, 108], [660, 0], [870, 0], [670, 108]] },
+  { name: 'climb', w: 1050, rise: 380, solids: [[0, -520, 660, 0], [480, 130, 510, 640], [660, -140, 1050, 380]], ink: [], spots: [[730, 380], [330, 0], [870, 380], [990, 380]] },
+  { name: 'tower', w: 1200, rise: 640, solids: [[0, -520, 510, 0], [330, 130, 360, 560], [510, -200, 990, 320], [810, 450, 840, 900], [990, 120, 1200, 640]], ink: [], spots: [[580, 320], [720, 320], [1060, 640], [250, 0]] },
+  { name: 'drop', w: 960, rise: -260, solids: [[0, -520, 360, 0], [360, -780, 960, -260]], ink: [], spots: [[560, -260], [700, -260], [860, -260]] },
+  { name: 'steps', w: 1020, rise: 180, solids: [[0, -520, 240, 0], [330, -460, 480, 60], [570, -400, 720, 120], [810, -340, 1020, 180]], ink: [[240, 330], [480, 570], [720, 810]], spots: [[405, 60], [645, 120], [930, 180]] },
+  { name: 'tunnel', w: 990, rise: 0, solids: [[0, -520, 990, 0], [330, 160, 750, 520]], ink: [], spots: [[420, 0], [560, 0], [880, 0], [700, 0]] },
+  { name: 'ledges', w: 1080, rise: 380, solids: [[0, -520, 690, 0], [270, 95, 420, 108], [510, 130, 540, 640], [690, -140, 1080, 380], [840, 475, 990, 488]], ink: [], spots: [[345, 108], [760, 380], [900, 380], [400, 0], [915, 488]] },
+  { name: 'post', post: true, w: 1050, rise: 0, solids: [[0, -520, 1050, 0], [330, 95, 570, 108]], ink: [], door: [990, 0, 1020, 900], spots: [[420, 0], [560, 0], [450, 108], [700, 0], [840, 0], [300, 0]] },
+  { name: 'high post', post: true, w: 1230, rise: 380, solids: [[0, -520, 480, 0], [300, 130, 330, 640], [480, -140, 1230, 380], [660, 475, 900, 488]], ink: [], door: [1170, 380, 1200, 1280], spots: [[620, 380], [760, 380], [780, 488], [900, 380], [1040, 380], [230, 0]] }
+];
+const RIFT = { endless: true, moves: true, below: 130, start: { x: 120, y: 0 }, solids: [], ink: [], lanterns: [], target: null, enemies: [], finish: null };
 
 const approach = (value, goal, step) =>
   value < goal ? Math.min(value + step, goal) : Math.max(value - step, goal);
@@ -458,14 +462,23 @@ class PlayerController {
     // Seconds since the ultimate began, or -1.
     this.ultimate = -1;
     this.ultimateHit = false;
-    this.wave = 0;
-    this.waveLeft = 0;
-    this.waveTime = 0;
-    this.spawnGap = 0;
+    // Endless mode: how many posts were opened, plus one.
+    this.wave = this.level.endless ? 1 : 0;
+    this.sections = [];
+    this.sectionCount = 0;
+    this.distance = 0;
+    this.wallTime = 0;
+    this.wallCut = false;
+    this.wallCutDone = false;
+    this.wallWay = 1;
     this.isOver = false;
     this.seed = this.seed || 1;
     // Endless mode uses the same few guards over and over.
-    if (this.level.endless) for (let i = 0; i < this.config.rift.slots; i++) this.enemies.push({ ...this.makeEnemy(0, 0, 'sword', 'cut'), time: 99 });
+    if (this.level.endless) {
+      for (let i = 0; i < this.config.rift.slots; i++) this.enemies.push({ ...this.makeEnemy(0, 0, 'sword', 'cut'), time: 99 });
+      this.level = { ...this.level };
+      this.extend();
+    }
     this.waves = [];
     this.pointsBefore = 0;
     this.contactPause = 0;
@@ -489,7 +502,7 @@ class PlayerController {
   makeEnemy(x, y, role, phase) {
     return {
       counted: false, x, y, role, hits: this.config.roles[role].hits, struckBy: -1, phase, time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0,
-      home: x, attack: null, turn: 0, taken: 0, from: x, goal: x, walk: 0, way: 1, wait: 0
+      home: x, attack: null, turn: 0, taken: 0, from: x, goal: x, walk: 0, way: 1, wait: 0, section: -1, post: false
     };
   }
 
@@ -517,6 +530,9 @@ class PlayerController {
   get fallCost() { return this.falls * this.config.score.fall; }
   /// The result at the gate.
   get score() { return Math.max(0, this.points + this.timeBonus + this.unhurtBonus - this.fallCost); }
+  /// Endless mode: metres to the right, and the score with them.
+  get metres() { return Math.floor(this.distance / this.config.rift.metre); }
+  get runScore() { return this.points + this.metres * this.config.rift.perMetre; }
   get stars() { return 1 + this.level.stars.filter(s => this.score >= s).length; }
   get grounded() { return this.movement === 'run' || (this.movement === 'cleared' && this.vy === 0); }
   get canRestart() { return this.movement === 'cleared' && this.clearedTime >= this.config.finish.restartDelay; }
@@ -550,6 +566,8 @@ class PlayerController {
     // A thumb that rests almost in the middle counts as no steering.
     this.steering = Math.abs(input.steer) < 0.1 ? 0 : Math.max(-1, Math.min(1, input.steer));
 
+    if (this.movement === 'wallSlide' || this.movement === 'wallBounce') this.wallTime = c.wallCut.window;
+    else this.wallTime = this.movement === 'run' ? 0 : Math.max(0, this.wallTime - dt);
     this.steerFacing = this.steering === 0 ? this.facing : Math.sign(this.steering);
     if (input.ultimate && this.startUltimate()) return;
     // The direction belongs to the press, also when the slash has to wait.
@@ -569,6 +587,7 @@ class PlayerController {
     this.updateTargets(dt);
 
     this.updateLanterns();
+    if (this.level.endless && this.touchesInk()) this.fallInRun();
     if (this.hearts <= 0 && this.offersRevive && !this.hasRevived && !this.touchesInk()) {
       this.isDown = true;
       this.events.push({ kind: 'downed', x: this.x, y: this.y });
@@ -654,15 +673,42 @@ class PlayerController {
   addCharge() {
     const most = this.config.ultimate.kills;
     if (this.charge >= most) return;
-    this.charge += 1;
+    this.charge = Math.min(most, this.charge + (this.isWallCutting ? this.config.wallCut.charge : 1));
     if (this.charge === most) this.events.push({ kind: 'ultimateReady', x: this.x, y: this.y });
   }
 
+  // ---- The wall cut ----
+  /// Counts while the slash is on its way, so a slam after it is worth what it always was.
+  get isWallCutting() { return this.wallCut && this.action === 'slashing'; }
+
+  /// One long stroke of ink. It hits everyone in reach once, but not through paper.
+  cleave(way, reach, height) {
+    const c = this.config, body = c.body, below = Math.max(height, c.attack.below), above = Math.max(height, c.attack.above);
+    this.wallCutDone = true;
+    this.events.push({ kind: 'wallCut', x: this.x, y: this.y, side: way });
+    const reaches = (x, y, tall) => (x - this.x) * way > 0 && (x - this.x) * way < reach && this.y - below < y + tall && this.y + body.height + above > y &&
+      !this.isBlocked(this.x, this.y + body.height / 2, x, y + tall / 2);
+    this.arrows = this.arrows.filter(arrow => {
+      if (!reaches(arrow.x, arrow.y, 0)) return true;
+      this.addPoints(c.arrow.score);
+      this.events.push({ kind: 'arrowCut', x: arrow.x, y: arrow.y });
+      return false;
+    });
+    for (const enemy of this.enemies) {
+      if (enemy.phase !== 'standing' || enemy.move === 'air' || enemy.struckBy === this.swings || !reaches(enemy.x, enemy.y, this.sizeOf(enemy).height)) continue;
+      if (enemy.role === 'oni') this.strikeOni(enemy); else this.strikeEnemy(enemy);
+    }
+  }
+
   // ---- The ink arc ----
+  /// How far ahead of the ninja the arc reaches.
+  get arcReach() { return Math.max((this.dashExit - this.x) * this.facing, 0) + this.config.attack.slashes[this.slash].reach + this.config.arc.ahead; }
+
   /// Runs on from the guard that was just cut. Only where guards walk: the chain test stays as it is.
   sweepArc(from) {
     if (!this.level.moves || this.movement !== 'dash') return;
-    const c = this.config, way = this.facing, tip = Math.max((this.dashExit - this.x) * way, 0) + c.attack.slashes[this.slash].reach + c.arc.ahead;
+    if (this.wallCut) { this.cleave(this.facing, this.arcReach + this.config.wallCut.ahead, 0); return; }
+    const c = this.config, way = this.facing, tip = this.arcReach;
     const reaches = (x, y, height) => (x - this.x) * way > 0 && (x - this.x) * way < tip &&
       this.y - c.attack.below < y + height && this.y + c.body.height + c.attack.above > y;
     this.arrows = this.arrows.filter(arrow => {
@@ -686,7 +732,7 @@ class PlayerController {
     enemy.walk = 0;
     if (!this.level.moves || enemy.move !== 'rest' || enemy.moveTime < enemy.pause || (this.movement === 'dash' && this.dashEnemy === enemy)) return;
     const endless = !!this.level.endless, far = Math.abs(this.x - enemy.x), toward = Math.sign(this.x - enemy.x);
-    const sees = endless ? Math.abs(this.y - enemy.y) < w.height : far < w.sight && Math.abs(this.y - enemy.y) < w.height;
+    const sees = far < w.sight && Math.abs(this.y - enemy.y) < w.height;
     let way = 0, speed = own.speed * (endless ? Math.min(r.fastest, 1 + r.faster * (this.wave - 1)) : 1);
     if (sees) {
       if (far > own.keep && enemy.role !== 'archer') way = toward;
@@ -725,43 +771,78 @@ class PlayerController {
     return this.seed / 2147483647;
   }
 
-  updateRift(dt) {
+  updateRift() {
     if (!this.level.endless) return;
-    const r = this.config.rift, alive = this.enemies.filter(e => e.phase !== 'cut').length;
-    if (this.waveLeft === 0 && alive === 0) {
-      if (this.wave > 0 && this.waveTime === 0) {
-        this.points += r.bonus * this.wave;
-        if (this.wave % r.heartEvery === 0) this.hearts = Math.min(this.config.hearts.most, this.hearts + 1);
-        this.events.push({ kind: 'waveCleared', x: this.x, y: this.y });
-      }
-      this.waveTime += dt;
-      if (this.waveTime < (this.wave === 0 ? r.first : r.pause)) return;
-      this.waveTime = 0;
+    this.distance = Math.max(this.distance, this.x - this.level.start.x);
+    this.extend();
+    for (const section of this.sections) {
+      if (!section.door || this.enemies.some(e => e.section === section.id && e.phase !== 'cut')) continue;
+      const [left, floor] = section.door;
+      section.door = null;
       this.wave += 1;
-      this.waveLeft = Math.min(r.most, r.count + r.more * (this.wave - 1));
-      this.spawnGap = 0;
-      this.events.push({ kind: 'waveStarted', x: this.x, y: this.y });
-      return;
+      this.points += this.config.rift.bonus * this.wave;
+      this.hearts = Math.min(this.config.hearts.most, this.hearts + 1);
+      this.join();
+      this.events.push({ kind: 'postOpened', x: left + 15, y: floor });
     }
-    this.spawnGap = Math.max(0, this.spawnGap - dt);
-    if (this.waveLeft === 0 || this.spawnGap > 0 || alive >= Math.min(r.fieldMost, r.field + Math.floor((this.wave - 1) / 2))) return;
-    this.spawnGap = this.spawn() ? r.gap : r.retry;
   }
 
-  /// Tears the paper open somewhere in reach, but never beside the ninja or another guard.
-  spawn() {
-    const r = this.config.rift, spots = this.level.spots, slot = this.enemies.findIndex(e => e.phase === 'cut' && e.time >= r.clear);
-    const [x, y] = spots[Math.floor(this.random() * spots.length)];
-    if (slot < 0 || Math.abs(x - this.x) < r.away || Math.abs(x - this.x) > r.near) return false;
-    if (this.enemies.some(e => e.phase !== 'cut' && Math.abs(e.x - x) < r.apart && Math.abs(e.y - y) < this.config.enemy.height)) return false;
-    const archers = this.enemies.filter(e => e.phase !== 'cut' && e.role === 'archer').length;
-    const roles = r.roles.filter(([role, from]) => this.wave >= from && (role !== 'archer' || archers < r.archers));
+  /// Adds sections ahead and drops the ones far behind.
+  extend() {
+    const r = this.config.rift, before = this.sectionCount;
+    for (let last = this.sections.at(-1); !last || last.x + last.w < this.x + r.ahead; last = this.sections.at(-1)) this.addSection(last);
+    if (this.sectionCount === before) return;
+    while (this.sections.length > 2 && this.sections[0].x + this.sections[0].w < this.x - r.behind) {
+      const { id } = this.sections.shift();
+      for (const enemy of this.enemies) if (enemy.section === id && enemy.phase !== 'cut') { enemy.phase = 'cut'; enemy.time = 99; }
+    }
+    this.join();
+  }
+
+  addSection(last) {
+    const r = this.config.rift, id = this.sectionCount, x = last ? last.x + last.w : 0, y = last ? last.y + last.rise : 0;
+    const isPost = id % r.post === r.post - 1;
+    // The first one is always the open field, and nothing comes twice in a row.
+    const choice = SECTIONS.filter(s => !!s.post === isPost && s.name !== last?.name && y + s.rise >= r.low && y + s.rise <= r.high);
+    const plan = id === 0 ? SECTIONS[0] : choice[Math.floor(this.random() * choice.length)];
+    const move = ([left, bottom, right, top]) => [left + x, bottom + y, right + x, top + y];
+    this.sections.push({
+      id, name: plan.name, x, y, w: plan.w, rise: plan.rise, solids: plan.solids.map(move), door: plan.door ? move(plan.door) : null,
+      ink: plan.ink.map(([left, right]) => [left + x, right + x, y - 75])
+    });
+    this.sectionCount += 1;
+    const depth = this.wave + (this.sections.some(s => s.door && s.id < id) ? 1 : 0);
+    const count = Math.min(plan.spots.length, Math.round(plan.spots.length * (r.crowd + r.crowdMore * (depth - 1))));
+    let archers = 0;
+    for (const [left, floor] of plan.spots.slice(0, count)) {
+      const slot = this.enemies.findIndex(e => e.phase === 'cut' && e.time >= r.clear);
+      if (slot < 0) return;
+      const role = this.pickRole(depth, archers < r.archers);
+      if (role === 'archer') archers += 1;
+      this.enemies[slot] = { ...this.makeEnemy(x + left, y + floor, role, 'hidden'), section: id, post: isPost };
+    }
+  }
+
+  pickRole(depth, mayShoot) {
+    const roles = this.config.rift.roles.filter(([role, from]) => depth >= from && (role !== 'archer' || mayShoot));
     let pick = this.random() * roles.reduce((sum, role) => sum + role[2], 0), role = roles[0][0];
     for (const [name, , share] of roles) { role = name; pick -= share; if (pick < 0) break; }
-    this.enemies[slot] = this.makeEnemy(x, y, role, 'hidden');
-    this.waveLeft -= 1;
-    this.enter(this.enemies[slot], 'blade');
-    return true;
+    return role;
+  }
+
+  /// The blocks of all sections, closed screens and the end of the paper behind.
+  join() {
+    const { x, y } = this.sections[0];
+    this.level.solids = [[x - 60, y - 1500, x, y + 1500], ...this.sections.flatMap(s => s.door ? [...s.solids, s.door] : s.solids)];
+    this.level.ink = this.sections.flatMap(s => s.ink);
+  }
+
+  /// A fall costs a heart and leads back to where the section begins.
+  fallInRun() {
+    const section = this.sections.findLast(s => s.x <= this.x) || this.sections[0], hearts = this.hearts - 1;
+    this.returnToLantern({ x: section.x + 60, y: section.y });
+    this.hearts = hearts;
+    this.contactPause = this.config.hearts.grace;
   }
 
   /// Passing a lantern lights it. A fall leads back to the last one.
@@ -778,9 +859,9 @@ class PlayerController {
   }
 
   /// Beaten enemies stay beaten and the clock goes on.
-  returnToLantern() {
+  returnToLantern(place = null) {
     this.events.push({ kind: 'fell', x: this.x, y: this.y });
-    const spot = this.level.lanterns[this.lantern] || this.level.start;
+    const spot = place || this.level.lanterns[this.lantern] || this.level.start;
     this.falls += 1;
     this.arrows = [];
     this.waves = [];
@@ -827,6 +908,10 @@ class PlayerController {
     this.hitTime = -1;
     this.swings += 1;
     this.dashEnemy = null;
+    this.wallCut = !!this.level.moves && this.wallTime > 0 && this.movement !== 'groundSlam';
+    this.wallCutDone = false;
+    // From the wall it goes away from it, whatever is held.
+    this.wallWay = this.movement === 'wallSlide' ? -this.wallSide : this.attackWay;
     if (this.passing && this.attackWay !== this.facing) { this.endDash(false); this.vx = 0; }
     if (this.movement === 'run' || this.movement === 'jump') this.facing = this.attackWay;
     this.events.push({ kind: 'attacked', x: this.x, y: this.y });
@@ -1132,6 +1217,7 @@ class PlayerController {
     const striking = this.action === 'slashing' && (this.movement !== 'dash' || this.passing) && this.attackTime >= now.hitFrom;
     // One press, one guard: a dash cuts only the guard it was aimed at.
     if (striking && !this.dashEnemy && this.level.target && !this.targetCut && this.bladeReaches(this.level.target, c.target)) this.cutTarget();
+    if (striking && this.wallCut && !this.wallCutDone && !this.dashEnemy) this.cleave(this.wallWay, this.config.wallCut.reach, this.config.wallCut.height);
     this.attackGap = Math.max(0, this.attackGap - dt);
     for (const enemy of this.enemies) {
       this.updateEntrance(enemy, dt);
@@ -1251,7 +1337,7 @@ class PlayerController {
     this.stumbleTime = 0;
     this.contactPause = Math.max(this.contactPause, this.config.dash.grace);
     this.combo += 1;
-    this.comboTime = this.config.combo.timeout;
+    this.comboTime = this.isWallCutting ? this.config.wallCut.combo : this.config.combo.timeout;
   }
 
   get entranceDuration() { const e = this.config.entrance; return e.blade + e.slit + e.curl + e.step; }
@@ -1264,7 +1350,8 @@ class PlayerController {
 
   /// The enemy's place must lie in front of the player, not too close, not too far, and on the same floor.
   inRange(enemy) {
-    const e = this.config.entrance, ahead = (enemy.x - this.x) * this.facing;
+    const e = this.config.entrance, ahead = enemy.post ? Math.abs(enemy.x - this.x) : (enemy.x - this.x) * this.facing;
+    // At a post they step out on both sides, so nobody is left behind the ninja and the screen always opens.
     return ahead >= e.clearance && ahead <= this.triggerDistance && this.y >= enemy.y - (this.level.below || 1) && this.y <= enemy.y + e.above;
   }
 
@@ -1461,26 +1548,28 @@ class PlayerController {
 // ===== END OF RULES =====
 // ---- Sound -------------------------------------------------------------
 // Every sound is computed from layers, no recordings. `SoundRecipe` in Swift holds the same numbers.
+// `drive` pushes the sum against a soft ceiling, which makes it denser and harder. A `metal` layer rings like struck steel.
 // A layer: kind, start, length, attack (s), frequency from and to (Hz), gain, resonance of the noise.
 const SOUNDS = {
-  slash1: { level: 0.34, layers: [['noise', 0, 0.14, 0.02, 2200, 5200, 1, 1.4]] },
-  slash2: { level: 0.34, layers: [['noise', 0, 0.14, 0.02, 5000, 2000, 1, 1.4]] },
-  slash3: { level: 0.34, layers: [['noise', 0, 0.11, 0.012, 3200, 6800, 1, 1.8]] },
-  slash4: { level: 0.46, layers: [['noise', 0, 0.22, 0.04, 1100, 4200, 1, 1.2], ['sine', 0, 0.16, 0.02, 190, 90, 0.45, 0]] },
-  dash: { level: 0.4, layers: [['noise', 0, 0.24, 0.05, 600, 2800, 1, 1.1], ['sine', 0, 0.12, 0.01, 240, 420, 0.2, 0]] },
-  cut: { level: 0.7, layers: [['noise', 0, 0.16, 0.002, 3900, 1300, 1, 0.8], ['triangle', 0, 0.09, 0.002, 520, 170, 0.45, 0], ['sine', 0, 0.16, 0.003, 150, 62, 0.8, 0]] },
-  straw: { level: 0.55, layers: [['noise', 0, 0.12, 0.002, 2600, 1500, 1, 0.8], ['triangle', 0, 0.08, 0.002, 330, 190, 0.6, 0]] },
-  shield: { level: 0.7, layers: [['noise', 0, 0.26, 0.004, 1900, 600, 1, 0.7], ['triangle', 0, 0.14, 0.002, 280, 110, 0.7, 0]] },
-  clang: { level: 0.4, layers: [['sine', 0, 0.38, 0.001, 2093, 2080, 0.5, 0], ['sine', 0, 0.3, 0.001, 3170, 3150, 0.4, 0], ['sine', 0, 0.2, 0.001, 4720, 4700, 0.3, 0], ['noise', 0, 0.04, 0.001, 5000, 3000, 0.7, 0.9]] },
-  arrow: { level: 0.38, layers: [['triangle', 0, 0.07, 0.001, 1300, 820, 0.8, 0], ['noise', 0, 0.06, 0.001, 3600, 2400, 0.8, 1]] },
+  slash1: { level: 0.42, layers: [['noise', 0, 0.025, 0.0005, 7500, 5000, 0.9, 1], ['noise', 0.004, 0.11, 0.006, 3000, 7600, 0.8, 1.7], ['metal', 0, 0.12, 0.001, 1500, 1500, 0.14, 0]] },
+  slash2: { level: 0.42, layers: [['noise', 0, 0.025, 0.0005, 8000, 5000, 0.9, 1], ['noise', 0.004, 0.11, 0.006, 7200, 2600, 0.8, 1.7], ['metal', 0, 0.12, 0.001, 1680, 1680, 0.14, 0]] },
+  slash3: { level: 0.44, layers: [['noise', 0, 0.02, 0.0005, 8500, 6000, 1, 1], ['noise', 0.003, 0.09, 0.004, 4200, 9000, 0.8, 2], ['metal', 0, 0.14, 0.001, 1880, 1880, 0.16, 0]] },
+  slash4: { level: 0.56, drive: 1.6, layers: [['noise', 0, 0.03, 0.0005, 7000, 3500, 1, 0.9], ['noise', 0.004, 0.19, 0.012, 1500, 6500, 0.9, 1.3], ['sine', 0, 0.14, 0.003, 230, 80, 0.6, 0], ['metal', 0, 0.2, 0.001, 1250, 1250, 0.16, 0]] },
+  dash: { level: 0.48, layers: [['noise', 0, 0.03, 0.0005, 6500, 4000, 0.8, 1], ['noise', 0.005, 0.18, 0.012, 1200, 6200, 1, 1.4], ['sine', 0, 0.1, 0.004, 300, 120, 0.35, 0]] },
+  cut: { level: 0.84, drive: 2.2, layers: [['noise', 0, 0.022, 0.0005, 8500, 5000, 1, 0.9], ['noise', 0.003, 0.12, 0.001, 4300, 900, 0.85, 0.7], ['triangle', 0, 0.06, 0.001, 640, 140, 0.55, 0], ['sine', 0, 0.15, 0.002, 180, 50, 0.95, 0], ['metal', 0, 0.16, 0.001, 1150, 1150, 0.16, 0]] },
+  wallCut: { level: 0.8, drive: 1.8, layers: [['noise', 0, 0.03, 0.0005, 9000, 5500, 1, 0.9], ['noise', 0.004, 0.24, 0.006, 8500, 1400, 0.9, 1.3], ['metal', 0, 0.36, 0.001, 880, 860, 0.3, 0], ['sine', 0, 0.18, 0.002, 210, 58, 0.8, 0]] },
+  straw: { level: 0.66, drive: 1.6, layers: [['noise', 0, 0.02, 0.0005, 6500, 4000, 0.9, 0.9], ['noise', 0.002, 0.1, 0.001, 2800, 1300, 1, 0.8], ['triangle', 0, 0.07, 0.001, 360, 170, 0.6, 0]] },
+  shield: { level: 0.8, drive: 1.9, layers: [['noise', 0, 0.025, 0.0005, 5000, 2600, 1, 0.8], ['noise', 0.004, 0.2, 0.002, 2000, 500, 0.8, 0.7], ['triangle', 0, 0.12, 0.001, 300, 95, 0.8, 0], ['metal', 0, 0.3, 0.001, 430, 425, 0.35, 0]] },
+  clang: { level: 0.62, drive: 1.5, layers: [['noise', 0, 0.018, 0.0005, 7000, 4500, 1, 0.9], ['metal', 0, 0.42, 0.0005, 790, 785, 0.5, 0], ['metal', 0.002, 0.34, 0.0005, 1185, 1178, 0.35, 0], ['triangle', 0, 0.05, 0.001, 420, 160, 0.5, 0]] },
+  arrow: { level: 0.46, layers: [['noise', 0, 0.015, 0.0005, 6500, 4000, 1, 0.9], ['triangle', 0, 0.06, 0.0005, 1500, 700, 0.8, 0], ['noise', 0.002, 0.05, 0.001, 3600, 2000, 0.7, 1]] },
   jump: { level: 0.2, layers: [['noise', 0, 0.13, 0.02, 500, 1500, 1, 1.2], ['sine', 0, 0.1, 0.01, 260, 430, 0.5, 0]] },
   wallJump: { level: 0.34, layers: [['sine', 0, 0.12, 0.002, 150, 60, 1, 0], ['noise', 0, 0.1, 0.002, 1100, 420, 0.8, 0.9]] },
   land: { level: 0.2, layers: [['sine', 0, 0.08, 0.002, 120, 60, 1, 0], ['noise', 0, 0.07, 0.002, 500, 240, 0.8, 0.8]] },
   dive: { level: 0.32, layers: [['noise', 0, 0.22, 0.03, 3200, 600, 1, 1.4]] },
-  slam: { level: 0.82, layers: [['sine', 0, 0.42, 0.002, 130, 38, 1, 0], ['noise', 0, 0.28, 0.002, 750, 160, 0.9, 0.7], ['noise', 0, 0.06, 0.001, 3200, 1100, 0.5, 0.8]] },
-  hurt: { level: 0.62, layers: [['triangle', 0, 0.22, 0.002, 230, 85, 1, 0], ['noise', 0, 0.16, 0.002, 1300, 450, 0.8, 0.8]] },
+  slam: { level: 0.96, drive: 2.8, layers: [['noise', 0, 0.03, 0.0005, 3600, 1200, 0.9, 0.8], ['sine', 0, 0.5, 0.001, 120, 31, 1.2, 0], ['triangle', 0, 0.1, 0.001, 260, 60, 0.7, 0], ['noise', 0.002, 0.26, 0.001, 950, 130, 0.9, 0.7], ['noise', 0.06, 0.34, 0.02, 420, 110, 0.35, 0.9]] },
+  hurt: { level: 0.7, drive: 1.8, layers: [['noise', 0, 0.02, 0.0005, 4000, 2000, 0.8, 0.8], ['triangle', 0, 0.2, 0.001, 240, 75, 1, 0], ['noise', 0.002, 0.14, 0.001, 1400, 400, 0.8, 0.8]] },
   warn: { level: 0.46, layers: [['sine', 0, 0.06, 0.001, 1240, 1160, 1, 0], ['sine', 0.09, 0.08, 0.001, 1240, 1160, 1, 0], ['noise', 0, 0.02, 0.001, 2500, 2200, 0.5, 1]] },
-  strike: { level: 0.32, layers: [['noise', 0, 0.14, 0.015, 1500, 3600, 1, 1.2]] },
+  strike: { level: 0.4, layers: [['noise', 0, 0.02, 0.001, 6000, 4000, 0.7, 1], ['noise', 0.003, 0.12, 0.01, 1700, 4600, 1, 1.4]] },
   tear: { level: 0.24, layers: [['noise', 0, 0.3, 0.12, 1800, 4600, 1, 0.9]] },
   lantern: { level: 0.4, layers: [['pluck', 0, 0.7, 0.002, 587.3, 587.3, 1, 0], ['pluck', 0.09, 0.8, 0.002, 880, 880, 0.9, 0]] },
   gate: { level: 0.55, layers: [['pluck', 0, 1, 0.002, 293.7, 293.7, 1, 0], ['pluck', 0.12, 1, 0.002, 440, 440, 0.9, 0], ['pluck', 0.24, 1, 0.002, 587.3, 587.3, 0.9, 0], ['pluck', 0.36, 1.2, 0.002, 880, 880, 0.9, 0]] },
@@ -1490,12 +1579,17 @@ const SOUNDS = {
   wave: { level: 0.36, layers: [['noise', 0, 0.42, 0.12, 260, 900, 1, 1]] },
   drum: { level: 0.6, layers: [['sine', 0, 0.34, 0.002, 150, 62, 1, 0], ['noise', 0, 0.08, 0.001, 900, 300, 0.5, 0.8], ['sine', 0.16, 0.4, 0.002, 130, 55, 1, 0]] },
   stormReady: { level: 0.42, layers: [['pluck', 0, 0.6, 0.002, 659.3, 659.3, 1, 0], ['pluck', 0.07, 0.7, 0.002, 987.8, 987.8, 0.9, 0], ['pluck', 0.14, 0.8, 0.002, 1318.5, 1318.5, 0.7, 0]] },
-  stormDraw: { level: 0.42, layers: [['noise', 0, 0.24, 0.16, 700, 5200, 1, 1.3], ['sine', 0, 0.24, 0.12, 180, 620, 0.4, 0]] },
-  storm: { level: 0.85, layers: [['noise', 0, 0.42, 0.003, 5200, 500, 1, 0.8], ['sine', 0, 0.55, 0.003, 120, 34, 1, 0], ['triangle', 0, 0.2, 0.002, 620, 120, 0.4, 0]] },
+  stormDraw: { level: 0.5, layers: [['noise', 0, 0.24, 0.18, 700, 8000, 1, 1.6], ['metal', 0, 0.24, 0.16, 520, 1040, 0.3, 0], ['sine', 0, 0.24, 0.16, 90, 420, 0.5, 0]] },
+  storm: { level: 0.98, drive: 2.6, layers: [['noise', 0, 0.04, 0.0005, 9000, 5000, 1.1, 0.8], ['noise', 0.003, 0.5, 0.002, 7000, 260, 1, 0.8], ['sine', 0, 0.85, 0.001, 150, 27, 1.3, 0], ['triangle', 0, 0.16, 0.001, 700, 90, 0.6, 0], ['metal', 0.01, 0.95, 0.001, 392, 388, 0.32, 0], ['metal', 0.02, 0.8, 0.001, 587.3, 582, 0.24, 0]] },
   press: { level: 0.26, layers: [['sine', 0, 0.05, 0.001, 720, 640, 1, 0], ['noise', 0, 0.02, 0.001, 1800, 1500, 0.4, 1]] },
-  // A koto note over each cut of a combo, one step higher every time.
-  ...Object.fromEntries([293.7, 349.2, 392, 440, 523.3, 587.3].map((f, i) => ['note' + (i + 1), { level: 0.22, layers: [['pluck', 0, 0.55, 0.002, f, f, 1, 0]] }]))
+  // A ringing blade over each cut of a combo, one step higher every time.
+...Object.fromEntries([587.3, 698.5, 784, 880, 1046.5, 1174.7, 1396.9, 1568].map((f, i) => ['note' + (i + 1), { level: 0.3, layers: [['metal', 0, 0.4, 0.001, f, f, 0.7, 0], ['pluck', 0, 0.3, 0.001, f, f, 0.6, 0]] }]))
 };
+// What happens when many sounds meet in one frame: at most `starts` new ones, `voices` at once, and none twice within `gap` seconds.
+// The most important go first. Warnings come before cuts: they can save a life.
+const SOUND_LIMITS = { starts: 4, voices: 12, gap: 0.045 };
+const SOUND_WEIGHTS = { storm: 9, warn: 8, hurt: 8, roar: 8, slam: 7, stormDraw: 7, stormReady: 6, wallCut: 6, clang: 5, shield: 5, cut: 5, oniOpen: 5, gate: 5, drum: 4, straw: 4, arrow: 4 };
+const weightOf = name => SOUND_WEIGHTS[name] ?? (name.startsWith('note') ? 4 : 2);
 const SOUND_RATE = 32000, SOUND_MASTER = 0.75;
 
 /// The quiet bed under each stage: wind, and a few plucked notes (time, frequency, gain) or drums. It loops without a seam.
@@ -1517,10 +1611,19 @@ function addLayer(out, [kind, start, length, attack, from, to, gain, ring], seed
     const loud = Math.min(1, t / attack) * Math.pow(1 - share, kind === 'pluck' ? 3 : 2);
     let value;
     if (kind === 'noise') {
-      const k = 2 * Math.sin(Math.PI * f / SOUND_RATE), white = r() * 2 - 1;
+      // Above this the filter would run away.
+      const k = 2 * Math.sin(Math.PI * Math.min(f, 6200) / SOUND_RATE), white = r() * 2 - 1;
       low += k * band; const high = white - low - band / ring; band += k * high; value = band;
     } else {
       turn += f / SOUND_RATE; turn -= Math.floor(turn);
+      if (kind === 'metal') {
+        // The tones of a struck bar. The higher ones fade sooner.
+        value = 0;
+        for (const [times, strength, fade] of [[1, 1, 0], [2.76, 0.7, 1], [5.4, 0.45, 3], [8.93, 0.25, 5]])
+          if (f * times < SOUND_RATE * 0.45) value += Math.sin(2 * Math.PI * times * from * t * (1 + (to / from - 1) * share / 2)) * strength * (1 - share) ** fade;
+        out[(first + i) % out.length] += value * loud * gain;
+        continue;
+      }
       const wave = Math.sin(turn * 2 * Math.PI);
       value = kind === 'sine' ? wave : kind === 'triangle' ? 4 * Math.abs(turn - 0.5) - 1
         : wave + 0.5 * (1 - share) * Math.sin(turn * 4 * Math.PI) + 0.25 * (1 - share) ** 3 * Math.sin(turn * 6 * Math.PI);
@@ -1535,8 +1638,9 @@ function levelled(out, level) {
   return out;
 }
 function effectSamples(name) {
-  const { layers, level } = SOUNDS[name], out = new Float32Array(Math.ceil(Math.max(...layers.map(l => l[1] + l[2])) * SOUND_RATE));
+  const { layers, level, drive } = SOUNDS[name], out = new Float32Array(Math.ceil(Math.max(...layers.map(l => l[1] + l[2])) * SOUND_RATE));
   layers.forEach((l, i) => addLayer(out, l, 11 + i));
+  if (drive) { levelled(out, drive); for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i]); }
   return levelled(out, level);
 }
 function bedSamples(index) {
@@ -1709,8 +1813,8 @@ const TEXT = {
     earned: n => `+${n} gems`, double: 'Double the gems (video)', doubled: 'Doubled', noVideo: 'No video right now',
     down: 'Out of hearts', reviveHow: 'Stand up right here, once per run.', revive: 'Stand up (video)', toLantern: 'Back to the lantern',
     adTitle: 'Test ad', adLeft: n => `${n} s`, adEarned: 'Reward earned', adOver: 'You can close it now', closeAd: 'Close', testOffline: 'Test: no connection', testGems: 'Test: +5000 gems', testReset: 'Test: empty the shop',
-    rift: 'Endless Rift', riftBest: n => `best wave ${n}`, wave: n => `Wave ${n}`, waveLeft: n => `${n} left`, riftOver: 'The rift closed',
-    riftRows: { wave: 'Wave', kills: 'Guards cut', score: 'Score' }, endRun: 'End the run', ultimate: 'Ink storm', ultimateKey: 'E',
+    rift: 'Endless Rift', riftBest: n => `best ${n} m`, metres: n => `${n} m`, depth: n => `Depth ${n}`, postLeft: n => `Guard post · ${n} left`, riftOver: 'The rift closed',
+    riftRows: { distance: 'Distance', kills: 'Guards cut', score: 'Score' }, endRun: 'End the run', ultimate: 'Ink storm', ultimateKey: 'E',
     turn: 'Turn your phone sideways'
   },
   tr: {
@@ -1742,8 +1846,8 @@ const TEXT = {
     earned: n => `+${n} mücevher`, double: 'Mücevherleri ikiye katla (video)', doubled: 'İkiye katlandı', noVideo: 'Şu an video yok',
     down: 'Can kalmadı', reviveHow: 'Tam burada ayağa kalk, koşu başına bir kez.', revive: 'Ayağa kalk (video)', toLantern: 'Fenere dön',
     adTitle: 'Test reklamı', adLeft: n => `${n} sn`, adEarned: 'Ödül kazanıldı', adOver: 'Artık kapatabilirsin', closeAd: 'Kapat', testOffline: 'Test: bağlantı yok', testGems: 'Test: +5000 mücevher', testReset: 'Test: dükkânı sıfırla',
-    rift: 'Sonsuz Yarık', riftBest: n => `en iyi dalga ${n}`, wave: n => `Dalga ${n}`, waveLeft: n => `${n} kaldı`, riftOver: 'Yarık kapandı',
-    riftRows: { wave: 'Dalga', kills: 'Kesilen muhafız', score: 'Puan' }, endRun: 'Koşuyu bitir', ultimate: 'Mürekkep fırtınası', ultimateKey: 'E',
+    rift: 'Sonsuz Yarık', riftBest: n => `en iyi ${n} m`, metres: n => `${n} m`, depth: n => `Derinlik ${n}`, postLeft: n => `Karakol · ${n} kaldı`, riftOver: 'Yarık kapandı',
+    riftRows: { distance: 'Mesafe', kills: 'Kesilen muhafız', score: 'Puan' }, endRun: 'Koşuyu bitir', ultimate: 'Mürekkep fırtınası', ultimateKey: 'E',
     turn: 'Telefonunu yan çevir'
   }
 }[(navigator.language || 'en').toLowerCase().startsWith('tr') ? 'tr' : 'en'];
@@ -1969,9 +2073,9 @@ function torii(g, x, y, w, h, color) {
 const DRAWN_FROM = -200;  // Solids are drawn down to here at most.
 
 /// One solid as a cut-paper block. (0, 0) of the drawing is its top left corner.
-function solidSheet(solid, seed, scale) {
-  const [left, bottom, right, top] = solid, w = right - left, h = top - Math.max(bottom, DRAWN_FROM), pad = 16;
-  const wall = w < 60 || h < 60;
+function solidSheet(solid, seed, scale, drawnFrom = DRAWN_FROM, hangs = false) {
+  const [left, bottom, right, top] = solid, w = right - left, h = top - Math.max(bottom, drawnFrom), pad = 16;
+  const wall = w < 60 || h < 60 || hangs;
   const image = sheet(w + pad * 2, h + pad * 2, scale, g => {
     g.translate(pad, pad);
     g.save(); g.shadowColor = 'rgba(25,15,30,.45)'; g.shadowBlur = 9 * scale; g.shadowOffsetX = 4 * scale; g.shadowOffsetY = 3 * scale;
@@ -2003,6 +2107,68 @@ function solidSheet(solid, seed, scale) {
     if (wall) { g.fillStyle = THEME.torn; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 5) g.lineTo(x, h + 2 + r() * 5); g.lineTo(w, h); g.closePath(); g.fill(); }
   });
   return { image, x: left - pad, y: top + pad, w: w + pad * 2, h: h + pad * 2 };
+}
+
+/// The sheets of Endless mode. Every block is cut from one of them, so nothing is drawn from scratch during the run.
+const PARTS = { ground: [1080, 520], ceiling: [420, 360], wall: [30, 510], shelf: [300, 13], door: [30, 510] };
+const partFor = ([left, bottom, right, top]) => right - left > 60 ? (top - bottom < 60 ? 'shelf' : top - bottom === 360 ? 'ceiling' : 'ground') : 'wall';
+function partSheets(scale) {
+  const sheets = Object.fromEntries(Object.entries(PARTS).map(([name, [w, h]], i) => [name, name === 'door' ? doorSheet(w, h, scale) : solidSheet([name === 'ground' ? 0 : 1, -h, w + (name === 'ground' ? 0 : 1), 0], 20 + i, scale, -h, name === 'ceiling')]));
+  // The gold edge for sides of the ground that can be gripped.
+  sheets.grip = { image: sheet(6, 520, scale, g => { g.fillStyle = THEME.grip; g.fillRect(0, 0, 6, 520); g.fillStyle = 'rgba(23,21,28,.45)'; for (let y = 26; y < 520; y += 22) g.fillRect(0, y, 6, 2); }) };
+  return sheets;
+}
+/// The screen of a guard post: light paper in a dark frame, with red seals.
+function doorSheet(w, h, scale) {
+  const pad = 16;
+  return { image: sheet(w + pad * 2, h + pad * 2, scale, g => {
+    g.translate(pad, pad);
+    g.save(); g.shadowColor = 'rgba(25,15,30,.45)'; g.shadowBlur = 9 * scale; g.shadowOffsetX = 4 * scale;
+    g.fillStyle = THEME.ink; g.fillRect(0, 0, w, h); g.restore();
+    g.fillStyle = THEME.torn; g.fillRect(4, 0, w - 8, h); fibres(g, 4, 0, w - 8, h, 9, 1.4);
+    g.fillStyle = THEME.ink; for (let y = 26; y < h; y += 52) g.fillRect(4, y, w - 8, 3);
+    g.fillStyle = THEME.red; for (const y of [h - 52, h - 260]) { g.beginPath(); g.arc(w / 2, y, 9, 0, 7); g.fill(); }
+  }) };
+}
+/// Cuts a block out of its sheet: the left half from its left end, the right half from its right end. The top always fits, and so does the bottom of a wall.
+function drawPart(name, x, y, w, h) {
+  const pad = 16, { image } = art.parts[name], [fullW, fullH] = PARTS[name], s = art.scale, half = Math.round(w / 2), foot = h < fullH && name === 'wall' ? 30 : 0;
+  const piece = (sx, sy, sw, sh, dx, dy) => g.drawImage(image, sx * s, sy * s, sw * s, sh * s, dx, dy, sw, sh);
+  const columns = w === fullW ? [[0, w + pad * 2, 0]] : [[fullW - (w - half) + pad, w - half + pad, half + pad], [0, half + pad + 1, 0]];
+  for (const [sx, sw, dx] of columns) {
+    if (foot) piece(sx, fullH + pad - foot, sw, foot + pad, x - pad + dx, y + h - foot);
+    piece(sx, 0, sw, (foot ? h - foot + 1 : Math.min(h, fullH) + pad) + pad - (foot ? 0 : h < fullH ? pad : 0), x - pad + dx, y - pad);
+  }
+}
+/// The sections of Endless mode that are in view.
+function drawSections() {
+  const seen = ([left, , right]) => right > camera.x - 20 && left < camera.x + view.w + 20;
+  for (const section of player.sections) {
+    for (const solid of section.solids) {
+      if (!seen(solid)) continue;
+      const [left, bottom, right, top] = solid, name = partFor(solid);
+      drawPart(name, X(left), Y(top), right - left, top - bottom);
+      if (name !== 'ground') continue;
+      // Gold wherever nothing lies against the side.
+      for (const side of [0, 1]) {
+        const edge = side ? right : left, near = player.level.solids.filter(o => o !== solid && partFor(o) === 'ground' && (side ? o[0] : o[2]) === edge).map(o => o[3]);
+        const long = Math.min(520, top - Math.max(bottom, ...near));
+        if (long > 9) g.drawImage(art.parts.grip.image, 0, 9 * art.scale, 6 * art.scale, (long - 9) * art.scale, X(edge) - (side ? 6 : 0), Y(top) + 9, 6, long - 9);
+      }
+    }
+    if (section.door && seen(section.door)) for (const up of [1020, 510]) drawPart('door', X(section.door[0]), Y(section.door[1]) - up, 30, 510);
+  }
+  for (const d of doors) {
+    // The cut screen: its upper part slides up, the lower one sinks, and both fade.
+    const t = d.age / DOOR_TIME, move = 240 * t * t;
+    g.globalAlpha = 1 - t;
+    g.save(); g.beginPath(); g.rect(X(d.x) - 40, Y(d.y) - 700, 80, 640); g.clip(); drawPart('door', X(d.x) - 15, Y(d.y) - 510 - move, 30, 510); g.restore();
+    g.save(); g.beginPath(); g.rect(X(d.x) - 40, Y(d.y) - 60, 80, 60); g.clip(); drawPart('door', X(d.x) - 15, Y(d.y) - 510 + move * 0.3, 30, 510); g.restore();
+    g.globalAlpha = 1;
+  }
+  // Behind the last section the paper ends.
+  const end = X(player.sections[0].x);
+  if (end > 0) { g.fillStyle = THEME.torn; g.fillRect(-10, -10, end + 10, view.h + 20); g.fillStyle = THEME.ink; g.fillRect(-10, -10, end + 5, view.h + 20); }
 }
 
 // ---- Ninja -------------------------------------------------------------
@@ -2068,14 +2234,15 @@ let camera = { x: 0, y: 0 }, floorY = 0, shake = { time: 0, size: 0 }, spare = 0
 let previous = { x: player.x, y: player.y };
 let phase = 0, pose = POSES.stand(), cloak = [], blots = [], flex = null, crease = null;
 let cutTime = 0, look = 0, lead = 0, ghosts = [], trail = 0, cuts = [], arcs = [], popups = [], notice = null, overAge = 0;
-const ARC_TIME = 0.24, POPUP = { life: 0.75, most: 4, gap: 0.07, rise: 34 }, CUT_TIME = 0.14, CURTAIN_TIME = 0.4;
+let doors = [];
+const DOOR_TIME = 0.45, ARC_TIME = 0.24, POPUP = { life: 0.75, most: 4, gap: 0.07, rise: 34 }, CUT_TIME = 0.14, CURTAIN_TIME = 0.4;
 // The curtain hides the jump of the view after a start or a fall. It covers at once and slides away: 1 is shut.
 let curtain = 0, hud = 0;
 // For each enemy: how long its tear is visible, and how far it has closed again.
 let tears = [];
 
 function resetEffects() {
-  flex = crease = null; cutTime = 0; resetTears(); phase = 0; ghosts = []; cuts = []; arcs = []; popups = []; notice = null; overAge = 0;
+  flex = crease = null; cutTime = 0; resetTears(); phase = 0; ghosts = []; cuts = []; arcs = []; popups = []; doors = []; notice = null; overAge = 0;
   cloak = Array.from({ length: 5 }, () => [player.x, player.y + 42]);
 }
 function resetTears() { tears = player.enemies.map(() => ({ age: 0, closed: level.ready || level.endless ? 1 : 0 })); }
@@ -2085,7 +2252,7 @@ let shaft = null;
 function findShaft(p) {
   const climbs = p.movement === 'wallSlide' || p.movement === 'wallBounce';
   if (!climbs) { if (p.grounded || p.movement === 'dash') shaft = null; return; }
-  const beside = level.solids.filter(s => s[1] < p.y + 60 && s[3] > p.y - 20);
+  const beside = p.level.solids.filter(s => s[1] < p.y + 60 && s[3] > p.y - 20);
   const left = Math.max(...beside.filter(s => s[2] <= p.x).map(s => s[2])), right = Math.min(...beside.filter(s => s[0] >= p.x).map(s => s[0]));
   if (right - left < CONFIG.camera.shaft) shaft = (left + right) / 2;
 }
@@ -2152,6 +2319,13 @@ function inkArc() {
   arcs.push({ x: player.x, y: player.y + 36, way: player.facing, long, up: player.slash % 2 ? -1 : 1, last: player.slash === 3, age: 0 });
 }
 
+/// A cut from the wall: the same brush, longer and sharper, with its ink thrown forwards.
+function wallArc(e) {
+  const long = player.movement === 'dash' ? player.arcReach + CONFIG.wallCut.ahead : CONFIG.wallCut.reach;
+  arcs.push({ x: e.x, y: e.y + 36, way: e.side, long, up: player.slash % 2 ? -1 : 1, last: true, wall: true, age: 0 });
+  blot(e.x + e.side * 40, e.y + 36, 12, 330, blade().streak, 0.5, e.side > 0 ? 0 : 3.14);
+}
+
 function react(e) {
   // Endless mode uses its guards again, so a new tear opens where the new one stands.
   if (e.kind === 'bladeShown' && level.endless) { const i = player.enemies.findIndex(n => n.phase === 'blade' && n.home === e.x && n.y === e.y); if (i >= 0) tears[i] = { age: 0, closed: 0 }; }
@@ -2159,7 +2333,7 @@ function react(e) {
   if (e.kind === 'attacked') sparks(e.x + player.facing * 30, e.y + 34, 6, 150);
   if (e.kind === 'enemyCut' || e.kind === 'oniHit' || e.kind === 'targetCut') sparks(e.x, e.y + 40, 15, 210);
   if (['enemyCut', 'shieldTorn', 'oniHit', 'targetCut'].includes(e.kind)) popup(e);
-  if (['enemyCut', 'shieldTorn', 'oniHit', 'clanged'].includes(e.kind) && player.movement === 'dash' && player.ultimate < 0) inkArc();
+  if (['enemyCut', 'shieldTorn', 'oniHit', 'clanged'].includes(e.kind) && player.movement === 'dash' && !player.wallCut && player.ultimate < 0) inkArc();
   const c = CONFIG.camera;
   switch (e.kind) {
     case 'jumped': blot(e.x, e.y + 2, 5, 70, THEME.torn, 2.4, 1.57); break;
@@ -2190,7 +2364,8 @@ function react(e) {
     case 'ultimateStarted': shake = { time: 0, size: 0 }; break;
     case 'ultimateCut': shake = { time: c.shakeTime * 2.5, size: c.slamShake }; for (let i = 0; i < 5; i++) blot(e.x + player.ultimateWay * i * 85, e.y + 30, 6, 280, i % 2 ? THEME.ink : blade().streak); break;
     case 'ultimateReady': blot(e.x, e.y + 40, 16, 170, THEME.gold); notice = { text: `${TEXT.ultimate}: ${touchMode ? '◎' : TEXT.ultimateKey}`, age: 0 }; break;
-    case 'waveStarted': notice = { text: TEXT.wave(player.wave), age: 0 }; break;
+    case 'postOpened': notice = { text: TEXT.depth(player.wave), age: 0 }; doors.push({ x: e.x, y: e.y, age: 0 }); blot(e.x, e.y + 60, 22, 240, THEME.torn); break;
+    case 'wallCut': wallArc(e); break;
     case 'riftEnded': blot(e.x, e.y + 30, 34, 260, THEME.ink); break;
     case 'bladeShown': case 'slitOpened': blot(e.x, e.y + 104, 5, 80, THEME.torn); break;
     case 'paperCurled': blot(e.x, e.y + 60, 14, 150, THEME.torn); break;
@@ -2228,7 +2403,8 @@ const progress = {
   load() {
     try {
       const data = JSON.parse(localStorage.getItem(this.key) || '{}');
-      if (data.rift && [data.rift.wave, data.rift.kills, data.rift.score].every(Number.isFinite)) this.rift = { wave: data.rift.wave, kills: data.rift.kills, score: data.rift.score };
+// Results from before Endless mode was a run have no distance.
+      if (data.rift && [data.rift.distance, data.rift.kills, data.rift.score].every(Number.isFinite)) this.rift = { distance: data.rift.distance, kills: data.rift.kills, score: data.rift.score };
       for (const [id, b] of Object.entries(data.best || {})) if ([b.score, b.time, b.stars].every(Number.isFinite)) this.best[id] = { score: b.score, time: b.time, stars: b.stars };
     } catch { this.saved = false; }
   },
@@ -2239,10 +2415,10 @@ const progress = {
     this.save();
     return isBest;
   },
-  /// Endless mode keeps its best wave, kills and score.
-  recordRift(wave, kills, score) {
+  /// Endless mode keeps its best distance, kills and score.
+  recordRift(distance, kills, score) {
     const old = this.rift, isBest = !old || score > old.score;
-    this.rift = { wave: Math.max(wave, old?.wave ?? 0), kills: Math.max(kills, old?.kills ?? 0), score: Math.max(score, old?.score ?? 0) };
+    this.rift = { distance: Math.max(distance, old?.distance ?? 0), kills: Math.max(kills, old?.kills ?? 0), score: Math.max(score, old?.score ?? 0) };
     this.save();
     return isBest;
   },
@@ -2286,7 +2462,7 @@ function show(next) {
     // The first stage that is not done yet.
     const current = STAGES.find(s => !progress.best[s.stage]) ?? STAGES.at(-1);
     const first = make('div', 'row first');
-    first.append(button(`${progress.best[1] ? TEXT.continue : TEXT.play}: ${TEXT.stages[current.stage - 1]}`, () => open(current), 'main'), button(progress.rift ? `${TEXT.rift} · ${TEXT.riftBest(progress.rift.wave)}` : TEXT.rift, () => open(RIFT), 'rift'), button(`${TEXT.shop} · ${TEXT.gems(wallet.gems)}`, () => openShop()));
+    first.append(button(`${progress.best[1] ? TEXT.continue : TEXT.play}: ${TEXT.stages[current.stage - 1]}`, () => open(current), 'main'), button(progress.rift ? `${TEXT.rift} · ${TEXT.riftBest(progress.rift.distance)}` : TEXT.rift, () => open(RIFT), 'rift'), button(`${TEXT.shop} · ${TEXT.gems(wallet.gems)}`, () => openShop()));
     panel.append(make('h1', '', 'Ninja Rift'), make('p', '', TEXT.goal), first);
     const list = make('div', 'stages');
     STAGES.forEach((stage, i) => {
@@ -2307,8 +2483,8 @@ function show(next) {
     const stand = button(TEXT.revive, () => ads.show(true, earned => stoodUp(earned)), 'main');
     panel.append(make('h2', '', TEXT.down), make('p', '', TEXT.reviveHow), stand, button(level.endless ? TEXT.endRun : TEXT.toLantern, () => stoodUp(false)));
   } else if (level.endless) {
-    const p = player, isBest = progress.recordRift(p.wave, p.kills, p.points), table = make('dl');
-    for (const [name, value] of [['wave', p.wave], ['kills', p.kills], ['score', p.points]]) table.append(make('dt', name, TEXT.riftRows[name]), make('dd', name, String(value)));
+    const p = player, isBest = progress.recordRift(p.metres, p.kills, p.runScore), table = make('dl');
+    for (const [name, value] of [['distance', TEXT.metres(p.metres)], ['kills', p.kills], ['score', p.runScore]]) table.append(make('dt', name, TEXT.riftRows[name]), make('dd', name, String(value)));
     panel.append(make('h2', '', TEXT.riftOver), table);
     if (isBest) panel.append(make('p', 'note', TEXT.newBest));
     // No ads here: they come only between stages.
@@ -2450,6 +2626,8 @@ function update(dt) {
   cuts = cuts.filter(cut => cut.age < CUT_TIME);
   for (const arc of arcs) arc.age += dt;
   arcs = arcs.filter(arc => arc.age < ARC_TIME);
+  for (const door of doors) door.age += dt;
+  doors = doors.filter(door => door.age < DOOR_TIME);
   for (const p of popups) p.age += dt;
   popups = popups.filter(p => p.age < POPUP.life);
   if (notice && (notice.age += dt) > 1.6) notice = null;
@@ -2479,7 +2657,7 @@ function draw() {
   if (shake.time > 0 && !still.matches) jolt = Math.sin(shake.time * 90) * shake.size * shake.time / CONFIG.camera.shakeTime;
   g.translate(0, jolt);
   art.ridges.forEach((image, i) => {
-    const speed = [0.1, 0.22, 0.42][i], drop = (camera.y + CONFIG.camera.lift) * speed * 0.2;
+    const speed = [0.1, 0.22, 0.42][i], drop = Math.max(-50, (camera.y + CONFIG.camera.lift) * speed * 0.2);
     let x = -((camera.x * speed) % STRIP.width);
     if (x > 0) x -= STRIP.width;
     for (; x < view.w; x += STRIP.width) g.drawImage(image, x, view.h - STRIP.height + drop + 60, STRIP.width + 0.7, STRIP.height);
@@ -2487,6 +2665,7 @@ function draw() {
   g.globalAlpha = tone.mist[1]; g.drawImage(art.mist, 0, -4, view.w, view.h + 8); g.globalAlpha = 1;
   player.enemies.forEach((enemy, i) => { if (inView(enemy.x)) drawTear(enemy, tears[i]); });
   for (const b of art.solids) if (b.x < camera.x + view.w && b.x + b.w > camera.x) g.drawImage(b.image, X(b.x), Y(b.y), b.w, b.h);
+  if (art.parts) drawSections();
   drawInk();
   drawSigns();
   level.lanterns.forEach((spot, i) => { if (inView(spot.x)) drawLantern(spot, i <= player.lantern); });
@@ -2534,7 +2713,7 @@ const inView = x => x > camera.x - 120 && x < camera.x + view.w + 120;
 
 /// The ink between the ledges, with two slow waves and a light rim.
 function drawInk() {
-  for (const [left, right, surface] of level.ink) {
+  for (const [left, right, surface] of player.level.ink) {
     if (right < camera.x || left > camera.x + view.w || Y(surface) > view.h + 10) continue;
     const from = Math.max(0, X(left)), to = Math.min(view.w, X(right));
     const wave = [];
@@ -2593,12 +2772,12 @@ function drawCuts() {
 
 /// The ink arc: a brush stroke that runs forwards from the cut, thick in the middle and sharp at both ends.
 function drawArcs() {
-  for (const { x, y, way, long, up, last, age } of arcs) {
+  for (const { x, y, way, long, up, last, wall, age } of arcs) {
     const t = age / ARC_TIME, reach = long * (1 - (1 - Math.min(1, t * 3.2)) ** 2), from = reach * Math.max(0, t - 0.35) * 1.1, sword = blade();
     const shape = (grow, share) => {
       const one = [], two = [];
       for (let i = 0; i <= 18; i++) {
-        const k = i / 18, bow = Math.sin(k * Math.PI), thick = (13 * bow * k ** 0.6 * (1 - t) * share) + grow * bow;
+        const k = i / 18, bow = Math.sin(k * Math.PI), thick = ((wall ? 19 : 13) * bow * k ** (wall ? 1.1 : 0.6) * (1 - t) * share) + grow * bow;
         const px = X(x) + way * (from + (reach - from) * k), py = Y(y) + up * (15 - 34 * k * k);
         one.push([px, py - thick]); two.push([px, py + thick * 0.7]);
       }
@@ -2682,17 +2861,22 @@ function drawCombo() {
   g.textAlign = 'left'; g.fillStyle = THEME.red; g.font = `700 32px ${FONT}`; g.fillText(count, 30, 49);
   const w = g.measureText(count).width;
   g.fillStyle = THEME.ink; g.font = `600 18px ${FONT}`; g.fillText(TEXT.hits, 36 + w, 48);
-  g.fillStyle = THEME.red; g.fillRect(26, 55, 88 * left, 4);
+  g.fillStyle = THEME.red; g.fillRect(26, 55, 88 * Math.min(1, left), 4);
 }
 
 /// Hearts and score at the top, only in the stages. The name of the stage shows for the first moments.
 function drawStatus() {
-  const x = view.w / 2, text = String(player.points);
+  const x = view.w / 2, text = String(level.endless ? player.runScore : player.points);
   paper(x - 92, 14, 184, 36, THEME.torn);
   for (let i = 0; i < CONFIG.hearts.most; i++) heart(x - 70 + i * 24, 32, i < player.hearts ? THEME.red : 'rgba(23,21,28,.18)');
   g.textAlign = 'right'; g.fillStyle = THEME.ink; g.font = `700 24px ${FONT}`; g.fillText(text, x + 80, 40);
   if (level.endless) {
-    if (player.wave > 0) { const left = player.waveLeft + player.enemies.filter(e => e.phase !== 'cut').length, text = `${TEXT.wave(player.wave)}   ·   ${TEXT.waveLeft(left)}`; g.font = `600 18px ${FONT}`; const w = g.measureText(text).width + 26; paper(x - w / 2, 58, w, 25, THEME.torn); g.textAlign = 'center'; g.fillStyle = THEME.ink; g.fillText(text, x, 77); }
+const post = player.sections.find(s => s.door && s.x < player.x + 60 && player.x < s.x + s.w);
+    const left = post ? player.enemies.filter(e => e.section === post.id && e.phase !== 'cut').length : 0;
+    const tag = left ? TEXT.postLeft(left) : `${TEXT.metres(player.metres)}   ·   ${TEXT.depth(player.wave)}`;
+    g.font = `600 18px ${FONT}`;
+    const w = g.measureText(tag).width + 26;
+    paper(x - w / 2, 58, w, 25, THEME.torn); g.textAlign = 'center'; g.fillStyle = THEME.ink; g.fillText(tag, x, 77);
     return;
   }
   if (player.time > 2.4 || player.oni?.phase === 'standing') return;
@@ -2773,7 +2957,7 @@ function drawGate() {
 
 function drawCrease() {
   if (!crease) return;
-  const t = crease.age / 0.5, reach = 26 + t * 110, solid = level.solids.find(s => s[3] === crease.y && crease.x > s[0] - 13 && crease.x < s[2] + 13);
+  const t = crease.age / 0.5, reach = 26 + t * 110, solid = player.level.solids.find(s => s[3] === crease.y && crease.x > s[0] - 13 && crease.x < s[2] + 13);
   if (!solid) return;
   g.globalAlpha = 1 - t;
   // The ink ring lies flat on the paper and never reaches past a ledge.
@@ -2798,7 +2982,7 @@ function drawCrease() {
 
 function drawFlex() {
   if (!flex) return;
-  const bend = Math.sin(flex.age / 0.24 * Math.PI) * 11, solid = level.solids.find(s => Math.abs((flex.side > 0 ? s[0] : s[2]) - flex.x) < 2);
+  const bend = Math.sin(flex.age / 0.24 * Math.PI) * 11, solid = player.level.solids.find(s => Math.abs((flex.side > 0 ? s[0] : s[2]) - flex.x) < 2);
   if (!solid) return;
   const low = Math.max(solid[1], flex.y - 52), high = Math.min(solid[3] - 10, flex.y + 52), curve = [];
   for (let i = 0; i <= 12; i++) { const y = low + (high - low) * i / 12; curve.push([X(flex.x - flex.side * bend * Math.sin(i / 12 * Math.PI)), Y(y)]); }
@@ -3081,7 +3265,7 @@ function drawNinja() {
   if (striking) { a.armA = look.from + (look.to - look.from) * swung; a.elbowA = 0.1; a.lean += look.lean * (1 - t); }
   if (player.ultimate >= 0) { const drawn = player.ultimate < CONFIG.ultimate.windup; a.armA = drawn ? 3.6 * Math.min(1, player.ultimate / 0.1) : 0.6; a.elbowA = 0.1; a.lean += drawn ? -0.18 : 0.45; }
   const j = joints(a, f), at = ([x, y]) => [X(px + x), Y(py + y)];
-  const floor = Math.max(...level.solids.filter(s => px > s[0] && px < s[2] && s[3] <= py + 1).map(s => s[3]), -999);
+  const floor = Math.max(...player.level.solids.filter(s => px > s[0] && px < s[2] && s[3] <= py + 1).map(s => s[3]), -999);
   if (floor > -999 && py - floor < 200) shadow(X(px), Y(floor), 17 * (1 - (py - floor) / 260));
   if (player.movement === 'groundSlam') for (const dx of [-9, 0, 9]) line([[X(px + dx), Y(py + 60)], [X(px + dx), Y(py + 92 - Math.abs(dx) * 2)]], 3, 'rgba(23,21,28,.4)');
   // A short cloak over the back shoulder. It trails behind and swings with every turn.
@@ -3213,7 +3397,8 @@ function layout() {
   if (!art || art.scale !== scale || art.level !== level) art = {
     scale, level,
     ridges: [0, 1, 2].map(i => ridgeSheet(i, Math.min(1.5, scale))),
-    solids: level.solids.map((s, i) => solidSheet(s, 20 + i, scale))
+    solids: level.solids.map((s, i) => solidSheet(s, 20 + i, scale)),
+    parts: level.endless ? partSheets(scale) : null
   };
   art.sky = sheet(view.w, view.h, scale, g => {
     const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0, tone.skyTop); c.addColorStop(0.75, tone.skyLow);
@@ -3255,7 +3440,7 @@ function option(id, text, checked, change) {
 }
 
 // ---- Playing the sounds ------------------------------------------------
-const audio = { context: null, buffers: {}, isOn: true, last: {}, bed: null, bedIndex: -1 };
+const audio = { context: null, buffers: {}, asked: new Set(), voices: [], isOn: true, last: {}, bed: null, bedIndex: -1 };
 try { audio.isOn = localStorage.getItem('ninja-rift-sound') !== 'off'; } catch { /* Stays on. */ }
 
 /// Browsers allow sound only after a press, so everything is prepared then.
@@ -3265,19 +3450,38 @@ function wakeSound() {
   if (!Context) return;
   try {
     const c = audio.context = new Context(), wrap = samples => { const b = c.createBuffer(1, samples.length, SOUND_RATE); b.copyToChannel(samples, 0); return b; };
-    audio.out = c.createGain(); audio.out.gain.value = audio.isOn ? SOUND_MASTER : 0; audio.out.connect(c.destination);
+    audio.out = c.createGain(); audio.out.gain.value = audio.isOn ? SOUND_MASTER : 0; 
+    // Holds back the peaks when many sounds meet.
+    const limit = c.createDynamicsCompressor();
+    for (const [name, value] of Object.entries({ threshold: -5, knee: 3, ratio: 16, attack: 0.002, release: 0.09 })) limit[name].value = value;
+    audio.out.connect(limit); limit.connect(c.destination);
     for (const name in SOUNDS) audio.buffers[name] = wrap(effectSamples(name));
     audio.wrap = wrap;
     setBed();
   } catch { audio.context = null; }
 }
-/// The same sound never starts twice within a few hundredths of a second, so many at once do not add up.
-function play(name) {
+/// Sounds of one frame are collected first. Only the few that matter most start, at most one cut and the highest note among them.
+function play(name) { if (audio.isOn && audio.context) audio.asked.add(name); }
+function startSounds() {
   const c = audio.context;
-  if (!c || !audio.isOn || !audio.buffers[name] || c.currentTime - (audio.last[name] ?? -1) < 0.045) return;
-  audio.last[name] = c.currentTime;
-  const source = c.createBufferSource();
-  source.buffer = audio.buffers[name]; source.connect(audio.out); source.start();
+  if (!c || !audio.asked.size) return;
+  const names = [...audio.asked].filter(name => audio.buffers[name] && c.currentTime - (audio.last[name] ?? -1) >= SOUND_LIMITS.gap);
+  audio.asked.clear();
+  const notes = names.filter(name => name.startsWith('note')).sort();
+  const chosen = names.filter(name => !notes.includes(name) || name === notes.at(-1)).sort((a, b) => weightOf(b) - weightOf(a)).slice(0, SOUND_LIMITS.starts);
+  for (const name of chosen) {
+    if (audio.voices.length >= SOUND_LIMITS.voices) {
+      // The oldest of the least important ones makes room, unless all that play matter more.
+      const least = Math.min(...audio.voices.map(v => v.weight));
+      if (least > weightOf(name)) continue;
+      const [old] = audio.voices.splice(audio.voices.findIndex(v => v.weight === least), 1);
+      old.gain.gain.setTargetAtTime(0, c.currentTime, 0.006); old.source.stop(c.currentTime + 0.04);
+    }
+    const source = c.createBufferSource(), gain = c.createGain(), voice = { source, gain, weight: weightOf(name) };
+    source.buffer = audio.buffers[name]; source.connect(gain); gain.connect(audio.out);
+    source.onended = () => { audio.voices = audio.voices.filter(v => v !== voice); gain.disconnect(); };
+    source.start(); audio.voices.push(voice); audio.last[name] = c.currentTime;
+  }
 }
 /// The bed of the open stage. It stays the same after a restart.
 function setBed() {
@@ -3303,8 +3507,9 @@ function setSound(isOn) {
 function hear(e) {
   switch (e.kind) {
     case 'attacked': play(player.movement === 'dash' ? 'dash' : 'slash' + (player.slash + 1)); break;
-    case 'enemyCut': case 'oniHit': play('cut'); play('note' + Math.max(1, Math.min(6, player.combo))); break;
-    case 'waveStarted': play('drum'); break;
+    case 'enemyCut': case 'oniHit': play('cut'); play('note' + Math.max(1, Math.min(8, player.combo))); break;
+    case 'postOpened': play('drum'); play('tear'); break;
+    case 'wallCut': play('wallCut'); break;
     case 'enemyStruck': play(player.oni?.attack === 'wave' && player.oni.phase === 'standing' ? 'wave' : 'strike'); break;
     default: if (HEARD[e.kind] && inView(e.x)) play(HEARD[e.kind]);
   }
@@ -3312,7 +3517,7 @@ function hear(e) {
 const HEARD = {
   jumped: 'jump', wallJumped: 'wallJump', landed: 'land', slamStarted: 'dive', slamLanded: 'slam', targetCut: 'straw', shieldTorn: 'shield', arrowCut: 'arrow',
   clanged: 'clang', dashStopped: 'land', wasHit: 'hurt', stumbled: 'hurt', enemyWarned: 'warn', bladeShown: 'tear', paperCurled: 'tear', lanternLit: 'lantern',
-  staggered: 'clang', ultimateReady: 'stormReady', ultimateStarted: 'stormDraw', ultimateCut: 'storm', waveCleared: 'lantern', riftEnded: 'fall', fell: 'fall', cleared: 'gate', oniRoared: 'roar', oniLanded: 'slam', oniOpened: 'oniOpen'
+  staggered: 'clang', ultimateReady: 'stormReady', ultimateStarted: 'stormDraw', ultimateCut: 'storm', riftEnded: 'fall', fell: 'fall', cleared: 'gate', oniRoared: 'roar', oniLanded: 'slam', oniOpened: 'oniOpen'
 };
 for (const name of ['pointerdown', 'keydown', 'touchend']) addEventListener(name, wakeSound, { capture: true, passive: true });
 addEventListener('visibilitychange', () => { if (document.hidden) audio.context?.suspend().catch(() => {}); else wakeSound(); });
@@ -3371,7 +3576,7 @@ for (const name of ['pointerup', 'pointercancel']) canvas.addEventListener(name,
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0);
   last = now;
-  if (art) { update(dt); draw(); }
+  if (art) { update(dt); startSounds(); draw(); }
   requestAnimationFrame(frame);
 }
 resetEffects();
