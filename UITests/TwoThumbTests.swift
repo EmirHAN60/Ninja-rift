@@ -104,7 +104,7 @@ final class TwoThumbTests: XCTestCase {
     func testButtonsAtTheTop() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         let report = try open(level: "chain", from: "70,0")
-        try send([tap(report.place("pause"), at: 0)], report)
+        try send([tap(report.place("pause"), report, at: 0)])
         XCTAssertTrue(app.buttons["Resume"].waitForExistence(timeout: 30), "The pause menu is open")
         sleep(3)
         try shoot("pause")
@@ -167,31 +167,31 @@ final class TwoThumbTests: XCTestCase {
         let slow = min(15, max(1, 1 / (try speed())))
         print("PROBE speed \(String(format: "%.2f", 1 / slow))")
         let middle = CGPoint(x: report.safe[1] + 110, y: report.height - 90)
-        let left = Finger(at: middle, time: 0)
+        let left = Finger(at: upright(middle, report), time: 0)
         var x = middle.x
         for hold in thumb {
             // Far enough to turn round from the other end, in small moves like a real thumb.
             let goal = middle.x + hold.way * 60
             for part in 1...4 {
-                left.move(to: CGPoint(x: x + (goal - x) * Double(part) / 4, y: middle.y), time: hold.time * slow + Double(part) * 0.015)
+                left.move(to: upright(CGPoint(x: x + (goal - x) * Double(part) / 4, y: middle.y), report), time: hold.time * slow + Double(part) * 0.015)
             }
             x = goal
         }
         left.lift(at: end * slow)
         var fingers = [left]
-        for press in presses { fingers.append(tap(try report.place(press.name), at: press.time * slow, for: 0.09 * slow)) }
+        for press in presses { fingers.append(tap(try report.place(press.name), report, at: press.time * slow, for: 0.09 * slow)) }
         if let swipe = swipe.map({ $0 * slow }) {
             let top = CGPoint(x: report.width * 0.7, y: report.height * 0.35)
-            let finger = Finger(at: top, time: swipe)
+            let finger = Finger(at: upright(top, report), time: swipe)
             for part in 1...5 {
-                finger.move(to: CGPoint(x: top.x, y: top.y + Double(part) * 22), time: swipe + Double(part) * 0.016)
+                finger.move(to: upright(CGPoint(x: top.x, y: top.y + Double(part) * 22), report), time: swipe + Double(part) * 0.016)
             }
             finger.lift(at: swipe + 0.12 * slow)
             fingers.append(finger)
         }
         // The guards were awake while the speed was measured, so the restart button sets the level up again.
-        try send([tap(try report.place("restart"), at: 0)], report)
-        try send(fingers, report)
+        try send([tap(try report.place("restart"), report, at: 0)])
+        try send(fingers)
         try letPass(ticks: 30)
         let result = try read()
         let events = result.lines.filter { !$0.event.isEmpty }
@@ -200,15 +200,21 @@ final class TwoThumbTests: XCTestCase {
         return result
     }
 
-    private func tap(_ place: CGPoint, at time: Double, for length: Double = 0.09) -> Finger {
-        let finger = Finger(at: place, time: time)
+    private func tap(_ place: CGPoint, _ report: Report, at time: Double, for length: Double = 0.09) -> Finger {
+        let finger = Finger(at: upright(place, report), time: time)
         finger.lift(at: time + length)
         return finger
     }
 
-    private func send(_ fingers: [Finger], _ report: Report) throws {
-        let orientation = try XCTUnwrap(UIInterfaceOrientation(rawValue: report.orientation))
-        XCTAssertNil(PlayFingers(fingers, orientation))
+    /// The tool takes every place as if the iPhone stood upright, however it is turned.
+    private func upright(_ place: CGPoint, _ report: Report) -> CGPoint {
+        report.orientation == UIInterfaceOrientation.landscapeRight.rawValue
+            ? CGPoint(x: report.height - place.y, y: place.x)
+            : CGPoint(x: place.y, y: report.width - place.x)
+    }
+
+    private func send(_ fingers: [Finger]) throws {
+        XCTAssertNil(PlayFingers(fingers, .portrait))
     }
 
     private func open(level: String, from: String, isCoarse: Bool = false) throws -> Report {

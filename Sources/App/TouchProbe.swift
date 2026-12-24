@@ -9,6 +9,21 @@ final class TouchProbe {
     private var lines: [[String: Any]] = []
     private var tick = 0
 
+    /// Writes down how long the app took from its start to the first picture, so screenshots can wait for it.
+    @MainActor
+    static func noteFirstFrame() {
+        guard !hasShown else { return }
+        hasShown = true
+        var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else { return }
+        let start = info.kp_proc.p_starttime
+        let seconds = Date().timeIntervalSince1970 - Double(start.tv_sec) - Double(start.tv_usec) / 1_000_000
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("first-frame.txt")
+        try? String(format: "%.2f", seconds).write(to: file, atomically: true, encoding: .utf8)
+    }
+    @MainActor private static var hasShown = false
+
     /// A new run starts a new page.
     func clear() { lines = [] }
 

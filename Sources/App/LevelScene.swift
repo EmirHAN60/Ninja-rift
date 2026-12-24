@@ -283,6 +283,10 @@ final class LevelScene: SKScene {
     // MARK: Every frame
 
     override func update(_ currentTime: TimeInterval) {
+        #if DEBUG
+        // From the second frame on, the first one has been drawn.
+        if lastTime != nil { TouchProbe.noteFirstFrame() }
+        #endif
         let elapsed = min(0.05, max(0, currentTime - (lastTime ?? currentTime)))
         lastTime = currentTime
         guard !isHeld else { return }
