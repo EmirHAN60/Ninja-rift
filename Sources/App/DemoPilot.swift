@@ -31,6 +31,7 @@ final class DemoPilot {
     }
 
     /// Opens the level that `-level` names, instead of the menu.
+    @MainActor
     static func openLevel(_ model: GameModel) {
         let levels = ["chain": LevelLayout.chainTest, "combat": .combatTest]
         guard let name = UserDefaults.standard.string(forKey: "level") else { return }
