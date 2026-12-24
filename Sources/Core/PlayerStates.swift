@@ -20,16 +20,24 @@ enum EnemyState: Int {
 /// How a standing enemy attacks. `windup` is the warning.
 enum EnemyMove {
     case rest, windup, strike
+    /// Only the Oni: its leap, the opening after an attack, and the pause between two parts of the fight.
+    case air, open, roar
 }
 
-/// What a guard fights with. The numbers of each role are in `GameConfig.Roles`.
-enum EnemyRole: String, CaseIterable {
+enum OniAttack {
+    case sweep, leap, wave
+}
+
+/// What an enemy fights with. The numbers of each role are in `GameConfig.Roles`.
+enum EnemyRole: String {
     case sword, spear, shield, archer
+    /// The boss. It fights by `GameConfig.Oni`.
+    case oni
 }
 
 /// One enemy of the level during a run.
 struct Enemy {
-    let x: Double
+    var x: Double
     let y: Double
     var role = EnemyRole.sword
     /// Cut at least once in this run, also when a new round has brought it back.
@@ -47,6 +55,12 @@ struct Enemy {
     var moveTime = 0.0
     /// The rest before the next attack.
     var pause = 0.0
+    /// Only the Oni: its attack, how many it has made in this part, the hits of this opening, and its leap.
+    var attack = OniAttack.sweep
+    var turn = 0
+    var taken = 0
+    var leapFrom = 0.0
+    var leapTo = 0.0
 }
 
 /// An arrow in flight.
@@ -55,6 +69,13 @@ struct Arrow {
     let y: Double
     var x: Double
     var time = 0.0
+}
+
+/// An ink wave that runs along the floor.
+struct Wave {
+    let way: Double
+    let y: Double
+    var x: Double
 }
 
 /// One moment of input. `jump`, `attack` and `slam` are fresh presses, not held buttons.
@@ -72,6 +93,7 @@ struct PlayerEvent {
         case jumped, landed, wallTouched, wallLeft, wallJumped, slamStarted, slamLanded
         case attacked, targetCut, bladeShown, slitOpened, paperCurled, enemyStepped, enemyReady
         case dashed, dashEnded, dashStopped, enemyWarned, enemyStruck, wasHit, roundStarted
+        case clanged, oniHit, oniRoared, oniLanded, oniOpened
         case shieldTorn, arrowCut, enemyCut, stumbled, lanternLit, fell, returned, cleared
     }
 

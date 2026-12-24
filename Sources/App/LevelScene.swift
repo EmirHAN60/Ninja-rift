@@ -50,6 +50,9 @@ final class LevelScene: SKScene {
     private let comboTag = ComboNode()
     /// Hearts, score and name, only in a stage.
     private let status: StatusNode?
+    private let oniBar = OniBarNode()
+    private let seal: SKSpriteNode?
+    private let waves = (0..<4).map { _ in PaperArt.wave() }
     private var shake = (time: CGFloat(0), size: CGFloat(0))
 
     #if DEBUG
@@ -63,7 +66,8 @@ final class LevelScene: SKScene {
         ninja = NinjaNode(ghosts: config.dash.trailMost)
         effects = EffectsLayer(level: level)
         target = level.target.map(TargetNode.init)
-        enemies = level.enemies.map(EnemyNode.init)
+        enemies = level.enemies.map { $0.role == .oni ? OniNode(at: $0) : EnemyNode(at: $0) }
+        seal = level.enemies.contains { $0.role == .oni } ? PaperArt.gateSeal() : nil
         tears = level.enemies.map(TearNode.init)
         lanterns = level.lanterns.map(LanternNode.init)
         inks = level.ink.map(InkNode.init)
@@ -98,7 +102,10 @@ final class LevelScene: SKScene {
             let bordersInk = level.ink.contains { $0.left <= solid.right && solid.right < $0.right }
             place(PaperArt.solid(solid, bordersInk: bordersInk, seed: UInt64(20 + index)), at: .zero, Layer.solid)
         }
-        if let finish = level.finish { place(PaperArt.gate(), at: pt(finish.x + 40, finish.y), Layer.gate) }
+        if let finish = level.finish {
+            place(PaperArt.gate(), at: pt(finish.x + 40, finish.y), Layer.gate)
+            if let seal { place(seal, at: pt(finish.x + 40, finish.y), Layer.gate + 1) }
+        }
         if level.returnAfter != nil {
             place(SignNode(title: L10n.signDash, how: L10n.signAttackHow), at: pt(200, 0), Layer.sign)
         } else if level.stage?.number == 1 {
@@ -110,12 +117,15 @@ final class LevelScene: SKScene {
             place(SignNode(title: L10n.signSpear, how: L10n.signSpearHow), at: pt(450, 0), Layer.sign)
             place(SignNode(title: L10n.signArcher, how: L10n.signArcherHow), at: pt(1010, 0), Layer.sign)
             place(SignNode(title: L10n.signShield, how: L10n.signShieldHow), at: pt(5010, 380), Layer.sign)
+        } else if level.stage?.number == 5 {
+            place(SignNode(title: L10n.signOni, how: L10n.signOniHow), at: pt(230, 0), Layer.sign)
         }
         if let target { place(target, at: target.position, Layer.target) }
         enemies.forEach { place($0, at: $0.position, Layer.target) }
         if !level.isReady { tears.forEach { place($0, at: $0.position, Layer.tear) } }
         lanterns.forEach { place($0, at: $0.position, Layer.lantern) }
         inks.forEach { place($0, at: $0.position, Layer.ink) }
+        waves.forEach { place($0, at: .zero, Layer.arrow) }
         flying.forEach { place($0, at: .zero, Layer.arrow) }
         place(ninja, at: .zero, Layer.ninja)
         place(effects, at: .zero, 0)
@@ -125,6 +135,8 @@ final class LevelScene: SKScene {
             status.zPosition = Layer.buttons
             stage.addChild(status)
         }
+        oniBar.zPosition = Layer.buttons
+        stage.addChild(oniBar)
         veil.anchorPoint = .zero
         veil.zPosition = Layer.veil
         veil.alpha = 0
@@ -172,6 +184,7 @@ final class LevelScene: SKScene {
         ] : []
         comboTag.position = pt(CGFloat(left) + 18, CGFloat(config.camera.viewHeight) - 18)
         status?.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 14)
+        oniBar.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 56)
         restingThumb = pt(CGFloat(left) + 92, CGFloat(config.camera.viewHeight - bottom) + 60)
         buttons.forEach { $0.removeFromParent() }
         buttons = router.buttons.map { button in
@@ -298,7 +311,16 @@ final class LevelScene: SKScene {
             node.xScale = CGFloat(arrow.way)
         }
         comboTag.show(player)
+        for (index, node) in waves.enumerated() {
+            node.isHidden = index >= player.waves.count
+            guard !node.isHidden else { continue }
+            let wave = player.waves[index]
+            node.position = pt(CGFloat(wave.x), CGFloat(wave.y))
+            node.xScale = CGFloat(wave.way)
+        }
+        seal?.isHidden = player.isGateOpen
         status?.show(player)
+        oniBar.show(player)
         effects.update(step)
         moveCamera(step)
     }
@@ -342,6 +364,16 @@ final class LevelScene: SKScene {
         case .shieldTorn:
             effects.blot(at: pt(x - CGFloat(player.facing) * 20, y + 44), count: 18, speed: 220, color: Theme.torn)
             startShake(config.camera.wallShake)
+        case .clanged:
+            effects.blot(at: pt(x + (player.x < event.x ? -34 : 34), y + 50), count: 9, speed: 210, color: Theme.blade)
+        case .oniHit:
+            effects.blot(at: pt(x, y + 50), count: 16, speed: 230, color: Theme.ink)
+        case .oniRoared:
+            effects.blot(at: pt(x, y + 60), count: 30, speed: 300, color: Theme.gold)
+            startShake(config.camera.slamShake)
+        case .oniLanded:
+            effects.blot(at: pt(x, y + 4), count: 22, speed: 260, color: Theme.torn)
+            startShake(config.camera.slamShake)
         case .arrowCut:
             effects.blot(at: pt(x, y), count: 7, speed: 150, color: Theme.straw)
         case .enemyCut:
@@ -378,7 +410,7 @@ final class LevelScene: SKScene {
                 )
             }
         case .wallTouched, .wallLeft, .slamStarted, .attacked, .enemyStepped, .enemyReady, .fell,
-             .dashEnded, .enemyWarned, .enemyStruck:
+             .dashEnded, .enemyWarned, .enemyStruck, .oniOpened:
             break
         }
     }
@@ -404,6 +436,14 @@ final class LevelScene: SKScene {
         floorY = min(max(floorY, y - CGFloat(config.camera.headroom)), y + CGFloat(config.camera.footroom))
         if let center = player.level.viewCenter {
             return pt(CGFloat(center) - viewWidth / 2, CGFloat(player.level.start.y - config.camera.lift))
+        }
+        if let range = player.level.viewRange {
+            // The arena stays in view: in its middle on a wide screen, otherwise never past its walls.
+            let left = CGFloat(range.lowerBound), right = CGFloat(range.upperBound)
+            let x = right - left <= viewWidth
+                ? (left + right - viewWidth) / 2
+                : max(left, min(right - viewWidth, CGFloat(player.x) - viewWidth / 2 + look))
+            return pt(x, CGFloat(player.level.start.y - config.camera.lift))
         }
         return pt(
             CGFloat(player.x) - viewWidth / 2 + look,

@@ -1,6 +1,6 @@
 /// The later stages. Every gap, wall and shelf fits the jumps and the dash of the first one.
 extension LevelLayout {
-    static let stages = [firstStage, secondStage, thirdStage, fourthStage]
+    static let stages = [firstStage, secondStage, thirdStage, fourthStage, oniStage]
 
     /// Stage 2: bridges over the ink, the first spears, archers and shields.
     static let secondStage = LevelLayout(
@@ -230,5 +230,22 @@ extension LevelLayout {
         finish: Spot(x: 7650, y: 1980),
         below: 130,
         stage: Stage(number: 4, par: 60, stars: [3800, 7500])
+    )
+
+    /// Stage 5: the Oni on one flat floor between two walls. The gate opens once the Oni is cut.
+    static let oniStage = LevelLayout(
+        start: Spot(x: 90, y: 0),
+        solids: [
+            Solid(left: -600, bottom: -400, right: 0, top: 900),
+            Solid(left: 0, bottom: -400, right: 960, top: 0),
+            Solid(left: 960, bottom: -400, right: 1560, top: 900)
+        ],
+        ink: [],
+        lanterns: [],
+        target: nil,
+        enemies: [EnemySpot(x: 620, y: 0, role: .oni)],
+        finish: Spot(x: 800, y: 0),
+        stage: Stage(number: 5, par: 75, stars: [5000, 6500]),
+        viewRange: -40...1000
     )
 }

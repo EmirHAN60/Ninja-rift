@@ -62,6 +62,7 @@ private struct MainMenu: View {
                 Text(L10n.practice).font(.paper(19))
                 Button(L10n.practiceChain) { model.open(.chainTest) }
                 Button(L10n.practiceCombat) { model.open(.combatTest) }
+                Button(L10n.practiceOni) { model.open(.oniStage) }
             }
             .buttonStyle(PaperButton())
         }

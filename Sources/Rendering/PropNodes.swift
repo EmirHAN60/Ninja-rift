@@ -39,15 +39,15 @@ final class TargetNode: SKNode {
 }
 
 /// A guard. It grows out of the tear while it steps forward, and a cut makes its two halves slide apart.
-final class EnemyNode: SKNode {
+class EnemyNode: SKNode {
     private let halves = PaperArt.enemyHalves()
     private let role: EnemyRole
     private var isTorn: Bool?
     private let shade = PaperArt.groundShadow()
-    private let figure = SKNode()
-    private let glow = SKShapeNode.area(Theme.red)
-    private let mark = PaperArt.warning()
-    private let arc = SKShapeNode.area(Theme.red)
+    fileprivate let figure = SKNode()
+    fileprivate let glow = SKShapeNode.area(Theme.red)
+    fileprivate let mark = PaperArt.warning()
+    fileprivate let arc = SKShapeNode.area(Theme.red)
     private var cutAge: CGFloat = 0
 
     init(at spot: LevelLayout.EnemySpot) {
@@ -106,7 +106,7 @@ final class EnemyNode: SKNode {
 
     /// The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
     /// A spear thrusts in a straight line, and an archer keeps still.
-    private func showMove(_ enemy: Enemy, facing: CGFloat) {
+    fileprivate func showMove(_ enemy: Enemy, facing: CGFloat) {
         let isWarning = enemy.move == .windup, isStriking = enemy.move == .strike
         let time = CGFloat(enemy.moveTime)
         glow.isHidden = !isWarning
@@ -133,6 +133,122 @@ final class EnemyNode: SKNode {
             }
             arc.path = .closed(outer + inner.reversed())
         }
+    }
+}
+
+/// The Oni. Every warning also shows on the floor where the attack will hit, and a golden glow shows when it can be hurt.
+final class OniNode: EnemyNode {
+    private let config = GameConfig.standard
+    private let ring = SKShapeNode.stroke(Theme.gold, width: 4)
+    /// Where a sweep or a landing will hit.
+    private let area = SKShapeNode.area(Theme.red.faded(0.5), edge: Theme.red, width: 2.5)
+    private let chevronRims = SKShapeNode.stroke(Theme.torn, width: 9)
+    private let chevrons = SKShapeNode.stroke(Theme.red, width: 5)
+    private let homeX: CGFloat
+
+    override init(at spot: LevelLayout.EnemySpot) {
+        homeX = CGFloat(spot.x)
+        super.init(at: spot)
+        let circle = CGPath(ellipseIn: CGRect(x: -74, y: -20, width: 148, height: 152), transform: nil)
+        glow.path = circle
+        ring.path = circle
+        // The glow lies behind the Oni.
+        glow.zPosition = -0.4
+        for (node, order) in [(ring, -0.3), (area, -0.2), (chevronRims, 1.8), (chevrons, 1.9)] as [(SKShapeNode, CGFloat)] {
+            node.zPosition = order
+            node.isHidden = true
+            addChild(node)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Created in code") }
+
+    override func reset() {
+        super.reset()
+        position.x = homeX
+    }
+
+    fileprivate override func showMove(_ enemy: Enemy, facing: CGFloat) {
+        let rules = config.oni, part = config.part(of: enemy), time = CGFloat(enemy.moveTime)
+        let isLeap = enemy.attack == .leap, isWarning = enemy.move == .windup
+        let share = isWarning ? min(1, time / 0.2) : 0, beat = 0.5 + 0.5 * sin(time * 22)
+        let rise = CGFloat(config.height(of: enemy))
+        position.x = CGFloat(enemy.x)
+
+        var turn: CGFloat = 0, push: CGFloat = 0, low: CGFloat = 1
+        switch enemy.move {
+        case .windup:
+            turn = (enemy.attack == .sweep ? 0.16 : isLeap ? -0.05 : 0.24) * share
+            push = -9 * share
+            low = isLeap ? 1 - 0.16 * share : 1
+        case .strike:
+            turn = isLeap ? 0 : -0.22
+            push = isLeap ? 0 : 20
+            low = isLeap ? 0.88 : 1
+        case .open:
+            turn = -0.12
+            low = 0.94 + 0.015 * sin(time * 9)
+        case .roar:
+            push = UIAccessibility.isReduceMotionEnabled ? 0 : 3 * sin(time * 70)
+            low = 1.05
+        case .rest, .air:
+            break
+        }
+        figure.zRotation = facing * turn
+        figure.position = pt(figure.position.x + facing * push, figure.position.y + rise)
+        figure.yScale *= low
+        mark.isHidden = !isWarning
+        mark.position = pt(0, 146)
+
+        let left = enemy.move == .open ? max(0, min(1, (CGFloat(rules.open[part]) - time) / 0.25)) : 0
+        ring.isHidden = left == 0
+        glow.isHidden = left == 0 && enemy.move != .roar
+        glow.fillColor = left > 0 ? Theme.gold : Theme.red
+        glow.alpha = left > 0 ? 0.5 * left : 0.3 + 0.3 * beat
+
+        area.isHidden = !(isWarning && enemy.attack == .sweep) && !(isLeap && (isWarning || enemy.move == .air))
+        area.alpha = 0.6 + 0.4 * beat
+        if !area.isHidden {
+            if isLeap {
+                let reach = CGFloat(rules.leap.reach), middle = CGFloat(enemy.leapTo - enemy.x)
+                area.path = CGPath(ellipseIn: CGRect(x: middle - reach, y: -11, width: reach * 2, height: 18), transform: nil)
+            } else {
+                let end = facing * CGFloat(rules.sweep.reach)
+                area.path = .closed([pt(0, 5), pt(end, 5), pt(end, -8), pt(0, -8)])
+            }
+        }
+        showChevrons(isWarning && enemy.attack == .wave ? (part == 2 ? [-1, 1] : [facing]) : [], beat: beat)
+        showSweep(enemy.move == .strike && enemy.attack == .sweep, facing: facing)
+    }
+
+    /// The way the waves will run.
+    private func showChevrons(_ ways: [CGFloat], beat: CGFloat) {
+        chevrons.isHidden = ways.isEmpty
+        chevronRims.isHidden = ways.isEmpty
+        guard !ways.isEmpty else { return }
+        let path = CGMutablePath()
+        for way in ways {
+            for step in 0..<4 {
+                let x = way * (56 + CGFloat(step) * 34 + 12 * beat)
+                path.addLines(between: [pt(x - way * 8, 24), pt(x + way * 5, 13), pt(x - way * 8, 2)])
+            }
+        }
+        chevrons.path = path
+        chevronRims.path = path
+    }
+
+    private func showSweep(_ isStriking: Bool, facing: CGFloat) {
+        arc.isHidden = !isStriking
+        guard isStriking else { return }
+        let reach = CGFloat(config.oni.sweep.reach)
+        var outer: [CGPoint] = [], inner: [CGPoint] = []
+        for step in 0...14 {
+            let share = CGFloat(step) / 14, turn = .pi - 2.5 * share, thick = 22 * sin(share * .pi)
+            outer.append(pt(facing * sin(turn) * reach, 30 + cos(turn) * 34))
+            inner.append(pt(facing * sin(turn) * (reach - thick), 30 + cos(turn) * (34 - thick * 0.6)))
+        }
+        arc.path = .closed(outer + inner.reversed())
     }
 }
 

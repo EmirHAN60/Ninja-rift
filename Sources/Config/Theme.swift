@@ -36,7 +36,7 @@ enum Theme {
         case .sword: UIColor(hex: 0x7A4A3A)
         case .spear: UIColor(hex: 0x3F5A63)
         case .shield: UIColor(hex: 0x6B5A2F)
-        case .archer: armor
+        case .archer, .oni: armor
         }
     }
 

@@ -33,6 +33,8 @@ final class PlayerController {
     private(set) var clearedTime = 0.0
     private(set) var events: [PlayerEvent] = []
     private(set) var arrows: [Arrow] = []
+    /// The Oni's ink waves.
+    private(set) var waves: [Wave] = []
     /// Counts only in a stage. Without a heart the run goes back to the last lantern.
     private(set) var hearts = 0
     /// How often a strike or an arrow has hit the ninja.
@@ -74,6 +76,8 @@ final class PlayerController {
     private var returnTime = 0.0
     /// The number of the current slash since the start. One slash hits an enemy once.
     private var swings = 0
+    /// The points at the start of the Oni's current part. A new try begins with them.
+    private var pointsBefore = 0
 
     init(config: GameConfig = .standard, level: LevelLayout = .firstStage) {
         self.config = config
@@ -86,6 +90,9 @@ final class PlayerController {
     var skipped: Int { enemies.count + (level.target == nil ? 0 : 1) - cuts }
     var isGrounded: Bool { movement == .run || (movement == .cleared && vy == 0) }
     var canRestart: Bool { movement == .cleared && clearedTime >= config.finish.restartDelay }
+
+    var oni: Enemy? { enemies.first { $0.role == .oni } }
+    var isGateOpen: Bool { oni.map { $0.phase == .cut } ?? true }
 
     // MARK: Score
 
@@ -165,6 +172,8 @@ final class PlayerController {
         hurts = 0
         points = 0
         swings = 0
+        waves = []
+        pointsBefore = 0
     }
 
     /// Moves the run forward by one tick.
@@ -223,7 +232,7 @@ final class PlayerController {
             returnToLantern()
             return
         }
-        if let finish = level.finish, x >= finish.x, y >= finish.y - 1 {
+        if let finish = level.finish, isGateOpen, x >= finish.x, y >= finish.y - 1 {
             movement = .cleared
             emit(.cleared)
         }
@@ -251,6 +260,8 @@ final class PlayerController {
         let spot = lantern >= 0 ? level.lanterns[lantern] : level.start
         falls += 1
         arrows = []
+        waves = []
+        resetOni()
         hearts = config.hearts.most
         x = spot.x
         y = spot.y
@@ -321,10 +332,11 @@ final class PlayerController {
     /// One press, one target: the nearest standing enemy in the pressed direction that is on screen, in range
     /// and not behind paper.
     private func dashTarget() -> Int? {
-        let dash = config.dash, size = config.enemy
+        let dash = config.dash
         var best: Int?
         var nearest = Double.infinity
-        for (index, enemy) in enemies.enumerated() where enemy.phase == .standing {
+        for (index, enemy) in enemies.enumerated() where enemy.phase == .standing && enemy.move != .air {
+            let size = self.size(of: enemy)
             let ahead = (enemy.x - x) * attackWay, height = enemy.y - y
             let distance = (ahead * ahead + height * height).squareRoot()
             guard ahead > 0, distance <= dash.range, abs(height) <= dash.height, distance < nearest else { continue }
@@ -689,7 +701,7 @@ final class PlayerController {
     private func updateTargets(_ dt: Double) {
         let isStriking = action == .slashing && (movement != .dash || isPassing)
             && attackTime >= config.attack.slashes[slash].hitFrom
-        let size = config.enemy
+        let touch = config.enemy
         // One press, one enemy: a dash cuts only the enemy it was aimed at.
         if isStriking, dashEnemy == nil, !targetCut, let spot = level.target,
            bladeReaches(x: spot.x, y: spot.y, config.target.width, config.target.height) {
@@ -701,20 +713,26 @@ final class PlayerController {
             let enemy = enemies[index]
             // Only a complete entrance makes an enemy dangerous.
             guard enemy.phase == .standing else { continue }
-            if isStriking, enemy.struckBy != swings, dashEnemy == nil || dashEnemy == index,
+            let size = self.size(of: enemy)
+            if isStriking, enemy.struckBy != swings, enemy.move != .air, dashEnemy == nil || dashEnemy == index,
                bladeReaches(x: enemy.x, y: enemy.y, size.width, size.height) {
-                strikeEnemy(index)
+                if enemy.role == .oni { strikeOni(index) } else { strikeEnemy(index) }
+                continue
+            }
+            if enemy.role == .oni {
+                updateOni(index, dt)
                 continue
             }
             updateEnemyAttack(index, dt)
             if contactPause == 0, movement != .dash, action != .slashing,
-               abs(x - enemy.x) < (config.body.width + size.width) / 2, isAtHeight(of: enemy) {
-                contactPause = size.contactPause
-                stumbleTime = size.stumble
+               abs(x - enemy.x) < (config.body.width + touch.width) / 2, isAtHeight(of: enemy) {
+                contactPause = touch.contactPause
+                stumbleTime = touch.stumble
                 emit(.stumbled)
             }
         }
         updateArrows(dt, isStriking: isStriking)
+        updateWaves(dt)
         updateRound(dt)
     }
 
@@ -752,6 +770,8 @@ final class PlayerController {
             enemies[index].pause = rules.rest
             attackGap = rules.attackGap
             setMove(index, .rest)
+        case .air, .open, .roar:
+            break
         }
     }
 
@@ -838,8 +858,9 @@ final class PlayerController {
             abs(spotX - x) <= config.slam.reach && abs(spotY - y) < 1
         }
         if !targetCut, let spot = level.target, isInReach(spot.x, spot.y) { cutTarget(at: spot) }
-        for index in enemies.indices where enemies[index].phase == .standing {
-            if isInReach(enemies[index].x, enemies[index].y) { cutEnemy(index) }
+        for index in enemies.indices where enemies[index].phase == .standing && enemies[index].move != .air {
+            guard isInReach(enemies[index].x, enemies[index].y) else { continue }
+            if enemies[index].role == .oni { strikeOni(index) } else { cutEnemy(index) }
         }
     }
 
@@ -849,6 +870,137 @@ final class PlayerController {
         countHit()
         addPoints(config.score.target)
         emit(.targetCut, x: spot.x, y: spot.y)
+    }
+
+    private func size(of enemy: Enemy) -> (width: Double, height: Double) {
+        enemy.role == .oni ? (config.oni.width, config.oni.height) : (config.enemy.width, config.enemy.height)
+    }
+
+    // MARK: The Oni
+
+    /// rest (it walks closer), windup (the warning), strike or air, then open: the only time a hit counts.
+    private func updateOni(_ index: Int, _ dt: Double) {
+        let rules = config.oni, part = config.part(of: enemies[index])
+        enemies[index].moveTime += dt
+        let oni = enemies[index], time = oni.moveTime
+        let way: Double = x == oni.x ? oni.facing : x > oni.x ? 1 : -1
+        switch oni.move {
+        case .rest:
+            enemies[index].facing = way
+            let far = abs(x - oni.x), order = rules.order[part]
+            let next = order[oni.turn % order.count]
+            if far > rules.sweep.range * 0.8 { enemies[index].x = inArena(oni.x + way * rules.walk * dt, index) }
+            let isTooFar = next == .sweep && far > rules.sweep.range
+            guard time >= oni.pause, !isTooFar || time >= oni.pause + rules.approach else { return }
+            enemies[index].attack = isTooFar ? .leap : next
+            enemies[index].turn += 1
+            enemies[index].leapFrom = enemies[index].x
+            // The landing place is fixed with the warning, so there is time to leave it.
+            enemies[index].leapTo = inArena(x, index)
+            setMove(index, .windup)
+            emit(.enemyWarned, x: enemies[index].x, y: oni.y)
+        case .windup:
+            guard time >= rules.windup(oni.attack) else { return }
+            setMove(index, oni.attack == .leap ? .air : .strike)
+            emit(.enemyStruck, x: oni.x, y: oni.y)
+            guard oni.attack == .wave else { return }
+            for side in (part == 2 ? [oni.facing, -oni.facing] : [oni.facing]) {
+                waves.append(Wave(way: side, y: oni.y, x: oni.x + side * rules.width / 2))
+            }
+        case .air:
+            let share = min(1, time / rules.leap.air)
+            enemies[index].x = oni.leapFrom + (oni.leapTo - oni.leapFrom) * share
+            guard share >= 1 else { return }
+            setMove(index, .strike)
+            emit(.oniLanded, x: enemies[index].x, y: oni.y)
+            if abs(x - enemies[index].x) < rules.leap.reach, y < oni.y + rules.leap.height { tryHurt(way) }
+        case .strike:
+            let ahead = (x - oni.x) * oni.facing
+            if oni.attack == .sweep, ahead > -config.body.width / 2, ahead < rules.sweep.reach, y < oni.y + rules.sweep.height {
+                tryHurt(oni.facing)
+            }
+            guard time >= rules.strike(oni.attack) else { return }
+            enemies[index].taken = 0
+            setMove(index, .open)
+            emit(.oniOpened, x: oni.x, y: oni.y)
+        case .open:
+            if time >= rules.open[part] { closeOni(index, part) }
+        case .roar:
+            if time >= rules.roar { closeOni(index, part) }
+        }
+    }
+
+    private func closeOni(_ index: Int, _ part: Int) {
+        enemies[index].pause = config.oni.pause[part]
+        setMove(index, .rest)
+    }
+
+    /// A new try begins with the part of the fight that was lost.
+    private func resetOni() {
+        guard let index = enemies.firstIndex(where: { $0.role == .oni }), enemies[index].phase == .standing else { return }
+        enemies[index].hits = config.roles.oni.hits - config.part(of: enemies[index]) * config.oni.part
+        enemies[index].x = level.enemies[index].x
+        enemies[index].turn = 0
+        enemies[index].pause = config.oni.roar
+        points = pointsBefore
+        setMove(index, .rest)
+    }
+
+    /// Keeps the Oni between the walls around its place.
+    private func inArena(_ goal: Double, _ index: Int) -> Double {
+        let home = level.enemies[index], half = config.oni.width / 2 + 8
+        let walls = level.solids.filter { $0.top > home.y && $0.bottom < home.y + config.oni.height }
+        let left = walls.map(\.right).filter { $0 <= home.x }.max() ?? -.infinity
+        let right = walls.map(\.left).filter { $0 >= home.x }.min() ?? .infinity
+        return max(left + half, min(right - half, goal))
+    }
+
+    private func tryHurt(_ way: Double) {
+        if contactPause == 0, movement != .dash { hurt(way) }
+    }
+
+    /// Waves run along the floor. A jump or a dash gets past them.
+    private func updateWaves(_ dt: Double) {
+        let rules = config.oni.wave
+        for index in waves.indices { waves[index].x += waves[index].way * rules.speed * dt }
+        waves.removeAll { wave in
+            level.solids.contains { wave.x > $0.left && wave.x < $0.right && wave.y + 1 > $0.bottom && wave.y + 1 < $0.top }
+        }
+        for wave in waves where abs(wave.x - x) < (rules.width + config.body.width) / 2 && y < wave.y + rules.height {
+            tryHurt(wave.way)
+        }
+    }
+
+    /// Outside its opening the Oni blocks. That costs nothing: the dash still goes through and the next slash can follow.
+    private func strikeOni(_ index: Int) {
+        enemies[index].struckBy = swings
+        let oni = enemies[index]
+        guard oni.move == .open else {
+            hitTime = attackTime
+            contactPause = max(contactPause, config.dash.grace)
+            emit(.clanged, x: oni.x, y: oni.y)
+            return
+        }
+        guard oni.hits > 1 else {
+            waves = []
+            cutEnemy(index)
+            return
+        }
+        let part = config.part(of: oni)
+        enemies[index].hits -= 1
+        enemies[index].taken += 1
+        countHit()
+        addPoints(config.oni.score)
+        emit(.oniHit, x: oni.x, y: oni.y)
+        if config.part(of: enemies[index]) != part {
+            hearts = min(config.hearts.most, hearts + 1)
+            enemies[index].turn = 0
+            pointsBefore = points
+            setMove(index, .roar)
+            emit(.oniRoared, x: oni.x, y: oni.y)
+        } else if enemies[index].taken >= config.oni.most {
+            closeOni(index, part)
+        }
     }
 
     /// One slash hits an enemy once. The first hit on a shield only tears it, and its guard needs a moment.

@@ -19,6 +19,7 @@ struct GameConfig {
     var roles = Roles()
     var shield = Shield()
     var arrow = Arrow()
+    var oni = Oni()
     var hearts = Hearts()
     var score = Score()
     var entrance = Entrance()
@@ -28,6 +29,16 @@ struct GameConfig {
     var input = Input()
 
     static let standard = GameConfig()
+
+    /// The part of the Oni's fight, from 0 to 2.
+    func part(of enemy: NinjaRift.Enemy) -> Int { min(2, (roles.oni.hits - enemy.hits) / oni.part) }
+
+    /// How high the Oni is above the floor, for drawing.
+    func height(of enemy: NinjaRift.Enemy) -> Double {
+        guard enemy.move == .air else { return 0 }
+        let share = min(1, enemy.moveTime / oni.leap.air)
+        return 4 * share * (1 - share) * oni.leap.rise
+    }
 
     /// The rules of one enemy: the plain guard's, changed by its role.
     func rules(for role: EnemyRole) -> Enemy {
@@ -195,6 +206,8 @@ struct GameConfig {
         var shield = Role(hits: 2, score: 200, windup: 0.65, rest: 1.4)
         /// Shoots one level arrow. A slash cuts it in the air.
         var archer = Role(hits: 1, score: 150, range: 420, windup: 0.8, strike: 0.1, rest: 2)
+        /// The boss. Its own rules are in `Oni`.
+        var oni = Role(hits: 27, score: 1000)
 
         subscript(role: EnemyRole) -> Role {
             switch role {
@@ -202,6 +215,7 @@ struct GameConfig {
             case .spear: spear
             case .shield: shield
             case .archer: archer
+            case .oni: oni
             }
         }
     }
@@ -221,6 +235,69 @@ struct GameConfig {
         /// How many may be in the air at once.
         var most = 1
         var score = 25
+    }
+
+    /// The Oni warns, attacks and then stands open. Only then a hit counts. Lists hold one value for each of its three parts.
+    struct Oni {
+        struct Sweep {
+            var range = 100.0
+            var windup = 0.75
+            var strike = 0.18
+            var reach = 122.0
+            var height = 50.0
+        }
+
+        struct Leap {
+            var windup = 0.6
+            var air = 0.65
+            var rise = 95.0
+            var reach = 84.0
+            var height = 30.0
+            var land = 0.12
+        }
+
+        /// Waves run along the floor until they meet a wall. In the last part one runs each way.
+        struct Wave {
+            var windup = 0.8
+            var strike = 0.16
+            var speed = 300.0
+            var width = 34.0
+            var height = 30.0
+        }
+
+        var width = 64.0
+        var height = 110.0
+        var walk = 80.0
+        /// Each part ends after this many hits, and one opening takes at most `most`.
+        var part = 9
+        var most = 3
+        var score = 50
+        var order: [[OniAttack]] = [[.sweep, .leap], [.sweep, .wave, .leap], [.leap, .wave, .sweep]]
+        var pause = [0.9, 0.75, 0.6]
+        var open = [1.4, 1.25, 1.1]
+        /// The pause when a part ends. The ninja gets a heart back.
+        var roar = 1.2
+        /// After this long without getting close enough for a sweep it leaps instead.
+        var approach = 2.2
+        var sweep = Sweep()
+        var leap = Leap()
+        var wave = Wave()
+
+        func windup(_ attack: OniAttack) -> Double {
+            switch attack {
+            case .sweep: sweep.windup
+            case .leap: leap.windup
+            case .wave: wave.windup
+            }
+        }
+
+        func strike(_ attack: OniAttack) -> Double {
+            switch attack {
+            case .sweep: sweep.strike
+            case .leap: leap.land
+            case .wave: wave.strike
+            }
+        }
     }
 
     /// Only in the stages. Every lantern fills them again.

@@ -19,13 +19,13 @@ footer b{color:#ffb39f;font-weight:700}
 @media(min-width:1300px){footer{font-size:21px}}
 #screen{grid-area:1/1;align-self:stretch;justify-self:stretch;display:grid;place-items:center;overflow:auto;padding:12px;background:rgba(23,21,28,.5)}
 #screen[hidden]{display:none}main>canvas{grid-area:1/1}
-section{background:#fff8e8;color:#17151c;padding:20px 28px 22px;max-width:760px;width:100%;text-align:center;box-shadow:0 10px 0 -4px rgba(23,21,28,.35);clip-path:polygon(0 1%,12% 0,31% 1%,55% 0,78% 1%,100% 0,99.4% 30%,100% 62%,99.5% 100%,70% 99.2%,44% 100%,18% 99%,.5% 100%,0 66%,.6% 34%)}
+section{background:#fff8e8;color:#17151c;padding:20px 28px 22px;max-width:820px;width:100%;text-align:center;box-shadow:0 10px 0 -4px rgba(23,21,28,.35);clip-path:polygon(0 1%,12% 0,31% 1%,55% 0,78% 1%,100% 0,99.4% 30%,100% 62%,99.5% 100%,70% 99.2%,44% 100%,18% 99%,.5% 100%,0 66%,.6% 34%)}
 .pause,.result{max-width:400px;display:grid;gap:8px}
 h1,h2,section p,dl{margin:0}h1{font-size:clamp(38px,8vh,58px);line-height:1}h2{font-size:34px;line-height:1.1}section p{font-size:18px}
 button{font:inherit;color:#17151c;background:#f1dfbd;border:2px solid #17151c;border-radius:4px;padding:8px 16px;min-height:44px;cursor:pointer}
 button.main{background:#d1402f;color:#fff8e8;font-size:22px}.menu .main{margin:12px 0}
 button:hover{filter:brightness(1.06)}button:focus-visible{outline:4px solid #e0a83a;outline-offset:2px}button:disabled{opacity:.45;cursor:default}
-.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.stages button{display:grid;gap:1px;justify-items:center;align-content:center;padding:8px 6px}
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px}.stages button{display:grid;gap:1px;justify-items:center;align-content:center;padding:8px 6px}
 .stages b{font-size:20px;line-height:1.1}small{font-size:15px;color:#5b4a3a}
 .stars{color:#d1402f;font-size:22px;letter-spacing:2px;line-height:1.1}.stars i{color:#cbb994;font-style:normal}.result .stars{font-size:40px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:14px}
@@ -85,11 +85,29 @@ const CONFIG = {
     // The first hit only tears the paper shield. A ground slam cuts straight through.
     shield: { hits: 2, score: 200, windup: 0.65, rest: 1.4 },
     // Shoots one level arrow. A slash cuts it in the air.
-    archer: { hits: 1, score: 150, range: 420, windup: 0.8, strike: 0.1, rest: 2 }
+    archer: { hits: 1, score: 150, range: 420, windup: 0.8, strike: 0.1, rest: 2 },
+    // The boss. Its own rules are in `oni` below.
+    oni: { hits: 27, score: 1000 }
   },
   // A torn shield keeps its guard from attacking for `stagger`.
   shield: { stagger: 0.9, score: 50 },
   arrow: { speed: 330, length: 26, height: 44, life: 1.6, most: 1, score: 25 },
+  // The Oni warns, attacks and then stands open. Only then a hit counts. Lists hold one value for each of its three parts.
+  oni: {
+    width: 64, height: 110, walk: 80,
+    // Each part ends after `part` hits, and one opening takes at most `most`.
+    part: 9, most: 3, score: 50,
+    order: [['sweep', 'leap'], ['sweep', 'wave', 'leap'], ['leap', 'wave', 'sweep']],
+    pause: [0.9, 0.75, 0.6], open: [1.4, 1.25, 1.1],
+    // The pause when a part ends. The ninja gets a heart back.
+    roar: 1.2,
+    // After this long without getting close enough for a sweep it leaps instead.
+    approach: 2.2,
+    sweep: { range: 100, windup: 0.75, strike: 0.18, reach: 122, height: 50 },
+    leap: { windup: 0.6, air: 0.65, rise: 95, reach: 84, height: 30, land: 0.12 },
+    // Waves run along the floor until they meet a wall. In the last part one runs each way.
+    wave: { windup: 0.8, strike: 0.16, speed: 300, width: 34, height: 30 }
+  },
   // Only in the stages. Without a heart the run goes back to the last lantern, and every lantern fills them again.
   hearts: { most: 3, grace: 1.5 },
   // Each hit of a combo is worth `step` more, up to `most` times the points.
@@ -278,6 +296,17 @@ const STAGE4 = {
   finish: { x: 7650, y: 1980 }
 };
 
+// The Oni's own stage: one flat floor between two walls. The gate opens once the Oni is cut.
+const STAGE5 = {
+  stage: 5, par: 75, stars: [5000, 6500],
+  start: { x: 90, y: 0 },
+  solids: [[-600, -400, 0, 900], [0, -400, 960, 0], [960, -400, 1560, 900]],
+  ink: [], lanterns: [], target: null,
+  enemies: [{ x: 620, y: 0, role: 'oni' }],
+  finish: { x: 800, y: 0 },
+  viewRange: [-40, 1000]
+};
+
 // The combat test: four enemies at different heights, a climb and a gate. The enemies come back after all four are cut.
 const COMBAT = {
   start: { x: 80, y: 0 },
@@ -370,7 +399,9 @@ class PlayerController {
     this.steerFacing = 1;
     this.targetCut = false;
     this.targetCounted = false;
-    this.enemies = this.level.enemies.map(e => ({ counted: false, x: e.x, y: e.y, role: e.role || 'sword', hits: this.config.roles[e.role || 'sword'].hits, struckBy: -1, phase: this.level.ready ? 'standing' : 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0 }));
+    this.enemies = this.level.enemies.map(e => ({ counted: false, x: e.x, y: e.y, role: e.role || 'sword', hits: this.config.roles[e.role || 'sword'].hits, struckBy: -1, phase: this.level.ready ? 'standing' : 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0, home: e.x, attack: null, turn: 0, taken: 0, from: e.x, goal: e.x }));
+    this.waves = [];
+    this.pointsBefore = 0;
     this.contactPause = 0;
     this.arrows = [];
     this.swings = 0;
@@ -390,6 +421,11 @@ class PlayerController {
   get skipped() { return this.enemies.length + (this.level.target ? 1 : 0) - this.cuts; }
   /// The rules of one enemy: the plain guard's, changed by its role.
   rulesOf(enemy) { return { ...this.config.enemy, ...this.config.roles[enemy.role] }; }
+  sizeOf(enemy) { return enemy.role === 'oni' ? this.config.oni : this.config.enemy; }
+  get oni() { return this.enemies.find(e => e.role === 'oni'); }
+  /// The part of the fight, from 0 to 2.
+  partOf(oni) { return Math.min(2, Math.floor((this.config.roles.oni.hits - oni.hits) / this.config.oni.part)); }
+  get gateOpen() { return !this.oni || this.oni.phase === 'cut'; }
   get timeBonus() { return Math.max(0, Math.round((this.level.par - (this.time - this.clearedTime)) * this.config.score.second)); }
   get unhurtBonus() { return this.hurts === 0 ? this.config.score.unhurt : 0; }
   get fallCost() { return this.falls * this.config.score.fall; }
@@ -445,7 +481,7 @@ class PlayerController {
 
     this.updateLanterns();
     if (this.touchesInk() || this.hearts <= 0) { this.returnToLantern(); return; }
-    if (this.level.finish && this.x >= this.level.finish.x && this.y >= this.level.finish.y - 1) {
+    if (this.level.finish && this.gateOpen && this.x >= this.level.finish.x && this.y >= this.level.finish.y - 1) {
       this.movement = 'cleared';
       this.events.push({ kind: 'cleared', x: this.x, y: this.y });
     }
@@ -470,6 +506,8 @@ class PlayerController {
     const spot = this.level.lanterns[this.lantern] || this.level.start;
     this.falls += 1;
     this.arrows = [];
+    this.waves = [];
+    if (this.oni) this.resetOni(this.oni);
     if (this.level.stage) this.hearts = this.config.hearts.most;
     this.x = spot.x;
     this.y = spot.y;
@@ -520,9 +558,11 @@ class PlayerController {
 
   /// One press, one target: the nearest standing enemy in the pressed direction that is on screen, in range and not behind paper.
   dashTarget() {
-    const d = this.config.dash, body = this.config.body, size = this.config.enemy, v = this.view, way = this.attackWay;
+    const d = this.config.dash, body = this.config.body, v = this.view, way = this.attackWay;
     let best = null, nearest = Infinity;
     for (const enemy of this.enemies) {
+      if (enemy.move === 'air') continue;
+      const size = this.sizeOf(enemy);
       const ahead = (enemy.x - this.x) * way, height = enemy.y - this.y, distance = Math.sqrt(ahead * ahead + height * height);
       if (enemy.phase !== 'standing' || ahead <= 0 || distance > d.range || Math.abs(height) > d.height || distance >= nearest) continue;
       if (enemy.x - size.width / 2 < v.left || enemy.x + size.width / 2 > v.right || enemy.y < v.bottom || enemy.y + size.height > v.top) continue;
@@ -820,10 +860,11 @@ class PlayerController {
       this.updateEntrance(enemy, dt);
       // Only a complete entrance makes an enemy dangerous.
       if (enemy.phase !== 'standing') continue;
-      if (striking && enemy.struckBy !== this.swings && (!this.dashEnemy || this.dashEnemy === enemy) && this.bladeReaches(enemy, c.enemy)) {
-        this.strikeEnemy(enemy);
+      if (striking && enemy.struckBy !== this.swings && (!this.dashEnemy || this.dashEnemy === enemy) && enemy.move !== 'air' && this.bladeReaches(enemy, this.sizeOf(enemy))) {
+        if (enemy.role === 'oni') this.strikeOni(enemy); else this.strikeEnemy(enemy);
         continue;
       }
+      if (enemy.role === 'oni') { this.updateOni(enemy, dt); continue; }
       this.updateEnemyAttack(enemy, dt);
       if (this.contactPause === 0 && this.movement !== 'dash' && this.action !== 'slashing' &&
           Math.abs(this.x - enemy.x) < (c.body.width + c.enemy.width) / 2 &&
@@ -834,6 +875,7 @@ class PlayerController {
       }
     }
     this.updateArrows(dt, striking);
+    this.updateWaves(dt);
     this.updateRound(dt);
   }
 
@@ -978,7 +1020,7 @@ class PlayerController {
     const inReach = spot =>
       Math.abs(spot.x - this.x) <= this.config.slam.reach && Math.abs(spot.y - this.y) < 1;
     if (this.level.target && !this.targetCut && inReach(this.level.target)) this.cutTarget();
-    for (const enemy of this.enemies) if (enemy.phase === 'standing' && inReach(enemy)) this.cutEnemy(enemy);
+    for (const enemy of this.enemies) if (enemy.phase === 'standing' && enemy.move !== 'air' && inReach(enemy)) { if (enemy.role === 'oni') this.strikeOni(enemy); else this.cutEnemy(enemy); }
   }
 
   cutTarget() {
@@ -986,6 +1028,122 @@ class PlayerController {
     this.countHit();
     this.addPoints(this.config.score.target);
     this.events.push({ kind: 'targetCut', x: this.level.target.x, y: this.level.target.y });
+  }
+
+  // ---- The Oni ----
+  /// rest (it walks closer), windup (the warning), strike or air, then open: the only time a hit counts.
+  updateOni(oni, dt) {
+    const o = this.config.oni, part = this.partOf(oni), way = Math.sign(this.x - oni.x) || oni.facing;
+    oni.moveTime += dt;
+    const time = oni.moveTime;
+    if (oni.move === 'rest') {
+      oni.facing = way;
+      const far = Math.abs(this.x - oni.x), next = o.order[part][oni.turn % o.order[part].length];
+      if (far > o.sweep.range * 0.8) oni.x = this.inArena(oni.x + way * o.walk * dt);
+      if (time < oni.pause || (next === 'sweep' && far > o.sweep.range && time < oni.pause + o.approach)) return;
+      oni.attack = next === 'sweep' && far > o.sweep.range ? 'leap' : next;
+      oni.turn += 1;
+      oni.from = oni.x;
+      // The landing place is fixed with the warning, so there is time to leave it.
+      oni.goal = oni.attack === 'leap' ? this.inArena(this.x) : oni.x;
+      this.enemyMove(oni, 'windup');
+      this.events.push({ kind: 'enemyWarned', x: oni.x, y: oni.y });
+    } else if (oni.move === 'windup') {
+      if (time < o[oni.attack].windup) return;
+      this.enemyMove(oni, oni.attack === 'leap' ? 'air' : 'strike');
+      this.events.push({ kind: 'enemyStruck', x: oni.x, y: oni.y });
+      if (oni.attack !== 'wave') return;
+      for (const side of part === 2 ? [oni.facing, -oni.facing] : [oni.facing]) this.waves.push({ x: oni.x + side * o.width / 2, y: oni.y, way: side });
+    } else if (oni.move === 'air') {
+      const share = Math.min(1, time / o.leap.air);
+      oni.x = oni.from + (oni.goal - oni.from) * share;
+      if (share < 1) return;
+      this.enemyMove(oni, 'strike');
+      this.events.push({ kind: 'oniLanded', x: oni.x, y: oni.y });
+      if (Math.abs(this.x - oni.x) < o.leap.reach && this.y < oni.y + o.leap.height) this.tryHurt(way);
+    } else if (oni.move === 'strike') {
+      const ahead = (this.x - oni.x) * oni.facing, body = this.config.body;
+      if (oni.attack === 'sweep' && ahead > -body.width / 2 && ahead < o.sweep.reach && this.y < oni.y + o.sweep.height) this.tryHurt(oni.facing);
+      if (time < (oni.attack === 'leap' ? o.leap.land : o[oni.attack].strike)) return;
+      oni.taken = 0;
+      this.enemyMove(oni, 'open');
+      this.events.push({ kind: 'oniOpened', x: oni.x, y: oni.y });
+    } else if (time >= (oni.move === 'open' ? o.open[part] : o.roar)) this.closeOni(oni, part);
+  }
+
+  closeOni(oni, part) {
+    oni.pause = this.config.oni.pause[part];
+    this.enemyMove(oni, 'rest');
+  }
+
+  /// A new try begins with the part of the fight that was lost.
+  resetOni(oni) {
+    const o = this.config.oni, all = this.config.roles.oni.hits;
+    if (oni.phase !== 'standing') return;
+    oni.hits = all - this.partOf(oni) * o.part;
+    oni.x = oni.home;
+    this.points = this.pointsBefore;
+    oni.turn = 0;
+    oni.pause = o.roar;
+    this.enemyMove(oni, 'rest');
+  }
+
+  /// How high the Oni is above the floor, for drawing.
+  heightOf(oni) {
+    if (oni.move !== 'air') return 0;
+    const share = Math.min(1, oni.moveTime / this.config.oni.leap.air);
+    return 4 * share * (1 - share) * this.config.oni.leap.rise;
+  }
+
+  /// Keeps the Oni between the walls around it.
+  inArena(x) {
+    const half = this.config.oni.width / 2 + 8, oni = this.oni;
+    let left = -Infinity, right = Infinity;
+    for (const s of this.level.solids) {
+      if (s[3] <= oni.y || s[1] >= oni.y + this.config.oni.height) continue;
+      if (s[2] <= oni.home) left = Math.max(left, s[2]);
+      if (s[0] >= oni.home) right = Math.min(right, s[0]);
+    }
+    return Math.max(left + half, Math.min(right - half, x));
+  }
+
+  tryHurt(way) { if (this.contactPause === 0 && this.movement !== 'dash') this.hurt(way); }
+
+  /// Waves run along the floor. A jump or a dash gets past them.
+  updateWaves(dt) {
+    const w = this.config.oni.wave, body = this.config.body;
+    this.waves = this.waves.filter(wave => {
+      wave.x += wave.way * w.speed * dt;
+      if (this.level.solids.some(s => wave.x > s[0] && wave.x < s[2] && wave.y + 1 > s[1] && wave.y + 1 < s[3])) return false;
+      if (Math.abs(wave.x - this.x) < (w.width + body.width) / 2 && this.y < wave.y + w.height) this.tryHurt(wave.way);
+      return true;
+    });
+  }
+
+  /// Outside its opening the Oni blocks. That costs nothing: the dash still goes through and the next slash can follow.
+  strikeOni(oni) {
+    const o = this.config.oni;
+    oni.struckBy = this.swings;
+    if (oni.move !== 'open') {
+      this.hitTime = this.attackTime;
+      this.contactPause = Math.max(this.contactPause, this.config.dash.grace);
+      this.events.push({ kind: 'clanged', x: oni.x, y: oni.y });
+      return;
+    }
+    if (oni.hits <= 1) { this.waves = []; this.cutEnemy(oni); return; }
+    const part = this.partOf(oni);
+    oni.hits -= 1;
+    oni.taken += 1;
+    this.countHit();
+    this.addPoints(o.score);
+    this.events.push({ kind: 'oniHit', x: oni.x, y: oni.y });
+    if (this.partOf(oni) !== part) {
+      this.hearts = Math.min(this.config.hearts.most, this.hearts + 1);
+      oni.turn = 0;
+      this.pointsBefore = this.points;
+      this.enemyMove(oni, 'roar');
+      this.events.push({ kind: 'oniRoared', x: oni.x, y: oni.y });
+    } else if (oni.taken >= o.most) this.closeOni(oni, part);
   }
 
   /// One slash hits an enemy once. The first hit on a shield only tears it, and its guard needs a moment.
@@ -1014,10 +1172,10 @@ class PlayerController {
 const TEXT = {
   en: {
     goal: 'Cut your way through the paper world to the red gate.',
-    stages: ['Paper Valley', 'Crane Bridges', 'Ink Steps', 'Lantern Tower'], practice: 'Practice', practices: ['Chain test', 'Combat run'],
+    stages: ['Paper Valley', 'Crane Bridges', 'Ink Steps', 'Lantern Tower', 'The Oni’s Gate'], practice: 'Practice', practices: ['Chain test', 'Combat run', 'Oni fight'],
     play: 'Play', continue: 'Continue', resume: 'Resume', restart: 'Restart', menu: 'Main menu', next: 'Next stage', again: 'Again',
     paused: 'Paused', best: 'Best', locked: 'Locked', stars: n => `${n} of 3 stars`, stage: n => `Stage ${n}`,
-    allDone: 'You have crossed every stage.', newBest: 'New best score',
+    allDone: 'You beat the Oni and crossed every stage.', signOni: ['The Oni blocks well', 'Strike when it glows gold'], newBest: 'New best score',
     rows: { points: 'Fighting', time: 'Time bonus', unhurt: 'Never hit', falls: 'Falls', score: 'Score' }, cut: (cuts, all, time) => `${cuts} of ${all} cut   ·   ${time} s`,
     signSpear: ['Spears reach far', 'Dash past, then cut'], signArcher: ['Arrows fly straight', 'Cut them or jump'], signShield: ['Shields take two hits', 'Or dive onto them'],
     notSaved: 'This browser keeps no progress for this page.',
@@ -1034,10 +1192,10 @@ const TEXT = {
   },
   tr: {
     goal: 'Kâğıt dünyada yolunu keserek kırmızı kapıya ulaş.',
-    stages: ['Kâğıt Vadi', 'Turna Köprüleri', 'Mürekkep Basamakları', 'Fener Kulesi'], practice: 'Alıştırma', practices: ['Zincir testi', 'Dövüş koşusu'],
+    stages: ['Kâğıt Vadi', 'Turna Köprüleri', 'Mürekkep Basamakları', 'Fener Kulesi', 'Oni’nin Kapısı'], practice: 'Alıştırma', practices: ['Zincir testi', 'Dövüş koşusu', 'Oni dövüşü'],
     play: 'Oyna', continue: 'Devam et', resume: 'Sürdür', restart: 'Baştan başla', menu: 'Ana menü', next: 'Sonraki bölüm', again: 'Tekrar',
     paused: 'Duraklatıldı', best: 'En iyi', locked: 'Kilitli', stars: n => `3 yıldızdan ${n}`, stage: n => `Bölüm ${n}`,
-    allDone: 'Bütün bölümleri geçtin.', newBest: 'Yeni en iyi puan',
+    allDone: 'Oni’yi yendin ve bütün bölümleri geçtin.', signOni: ['Oni sıkı savunur', 'Altın gibi parlayınca vur'], newBest: 'Yeni en iyi puan',
     rows: { points: 'Dövüş', time: 'Süre bonusu', unhurt: 'Hiç vurulmadan', falls: 'Düşme', score: 'Puan' }, cut: (cuts, all, time) => `${cuts} / ${all} kesildi   ·   ${time} sn`,
     signSpear: ['Mızrak uzağa erişir', 'Atılıp geç, sonra kes'], signArcher: ['Oklar düz uçar', 'Kes veya zıpla'], signShield: ['Kalkan iki vuruş ister', 'Ya da üstüne dal'],
     notSaved: 'Bu tarayıcı bu sayfa için ilerlemeyi saklamıyor.',
@@ -1277,7 +1435,7 @@ function joints(a, facing) {
 
 // ---- Game --------------------------------------------------------------
 const canvas = document.getElementById('game'), g = canvas.getContext('2d');
-const STAGES = [LEVEL, STAGE2, STAGE3, STAGE4], PRACTICE = [CHAIN, COMBAT];
+const STAGES = [LEVEL, STAGE2, STAGE3, STAGE4, STAGE5], PRACTICE = [CHAIN, COMBAT, STAGE5];
 let level = STAGES[0];
 // What lies over the game: 'menu', 'pause', 'result' or nothing while playing.
 let screen = 'menu';
@@ -1306,6 +1464,12 @@ function goalCamera(p) {
   if (p.grounded || ['wallSlide', 'wallBounce', 'dash'].includes(p.movement)) floorY = p.y;
   floorY = Math.min(Math.max(floorY, p.y - c.headroom), p.y + c.footroom);
   if (level.viewCenter !== undefined) return { x: level.viewCenter - view.w / 2, y: level.start.y - c.lift };
+  if (level.viewRange) {
+    // The arena stays in view: in its middle on a wide screen, otherwise never past its walls.
+    const [left, right] = level.viewRange;
+    const x = right - left <= view.w ? (left + right - view.w) / 2 : Math.max(left, Math.min(right - view.w, p.x - view.w / 2 + look));
+    return { x, y: level.start.y - c.lift };
+  }
   return { x: p.x - view.w / 2 + look, y: floorY - c.lift + lead };
 }
 function goalLead(p) {
@@ -1342,6 +1506,10 @@ function react(e) {
     case 'roundStarted': resetTears(); break;
     case 'targetCut': cutTime = clock; blot(e.x, e.y + 34, 14, 200, THEME.straw); break;
     case 'shieldTorn': blot(e.x - player.facing * 20, e.y + 44, 18, 220, THEME.torn); shake = { time: c.shakeTime, size: c.wallShake }; break;
+    case 'clanged': blot(e.x + (player.x < e.x ? -34 : 34), e.y + 50, 9, 210, THEME.steel); break;
+    case 'oniHit': blot(e.x, e.y + 50, 16, 230, THEME.ink); break;
+    case 'oniRoared': blot(e.x, e.y + 60, 30, 300, THEME.gold); shake = { time: c.shakeTime * 3, size: c.slamShake }; break;
+    case 'oniLanded': blot(e.x, e.y + 4, 22, 260, THEME.torn); shake = { time: c.shakeTime, size: c.slamShake }; break;
     case 'arrowCut': blot(e.x, e.y, 7, 150, THEME.straw); break;
     case 'enemyCut': blot(e.x, e.y + 32, 24, 260, THEME.ink); break;
     case 'bladeShown': case 'slitOpened': blot(e.x, e.y + 104, 5, 80, THEME.torn); break;
@@ -1519,14 +1687,14 @@ function draw() {
   level.lanterns.forEach((spot, i) => { if (inView(spot.x)) drawLantern(spot, i <= player.lantern); });
   drawGate();
   drawCrease(); drawFlex();
-  drawTarget(); player.enemies.forEach(enemy => { if (inView(enemy.x)) drawEnemy(enemy); }); player.arrows.forEach(drawArrow); drawGhosts(); drawNinja();
+  drawTarget(); player.enemies.forEach(enemy => { if (enemy.role === 'oni') drawOni(enemy); else if (inView(enemy.x)) drawEnemy(enemy); }); player.waves.forEach(drawWave); player.arrows.forEach(drawArrow); drawGhosts(); drawNinja();
   for (const b of blots) { g.fillStyle = b.color; g.globalAlpha = 1 - b.age / b.life; g.beginPath(); g.arc(X(b.x), Y(b.y), b.size, 0, 7); g.fill(); }
   g.globalAlpha = 1;
   g.setTransform(s, 0, 0, s, 0, 0);
   if (wipe > 0) { g.fillStyle = THEME.ink; g.globalAlpha = wipe; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1; }
   if (started && player.combo > 1) drawCombo();
   if (started && player.movement !== 'cleared') { if (touchMode) drawButtons(); else if (INPUT.mouseArrows) drawArrows(); }
-  if (started && level.stage) drawStatus();
+  if (started && level.stage) { drawStatus(); drawOniBar(); }
 }
 
 const inView = x => x > camera.x - 120 && x < camera.x + view.w + 120;
@@ -1587,12 +1755,25 @@ function drawStatus() {
   paper(x - 92, 14, 184, 36, THEME.torn);
   for (let i = 0; i < CONFIG.hearts.most; i++) heart(x - 70 + i * 24, 32, i < player.hearts ? THEME.red : 'rgba(23,21,28,.18)');
   g.textAlign = 'right'; g.fillStyle = THEME.ink; g.font = `700 24px ${FONT}`; g.fillText(text, x + 80, 40);
-  if (player.time > 2.4) return;
+  if (player.time > 2.4 || player.oni?.phase === 'standing') return;
   g.globalAlpha = Math.min(1, (2.4 - player.time) / 0.5);
   const name = TEXT.stages[level.stage - 1];
   g.font = `700 34px ${FONT}`; const w = g.measureText(name).width + 48;
   paper(x - w / 2, 66, w, 50, THEME.torn);
   g.textAlign = 'center'; g.fillStyle = THEME.ink; g.fillText(name, x, 102); g.globalAlpha = 1;
+}
+
+/// What is left of the Oni, in its three parts.
+function drawOniBar() {
+  const o = player.oni, part = CONFIG.oni.part, w = Math.min(330, view.w - 240) / 3;
+  if (o?.phase !== 'standing') return;
+  for (let i = 0; i < 3; i++) {
+    const x = view.w / 2 + (i - 1.5) * w;
+    const left = Math.max(0, Math.min(1, (o.hits - part * i) / part));
+    g.fillStyle = THEME.torn; g.fillRect(x + 1, 56, w - 4, 15);
+    g.fillStyle = THEME.ink; g.fillRect(x + 3, 58, w - 8, 11);
+    g.fillStyle = o.move === 'open' ? THEME.gold : THEME.red; g.fillRect(x + 3, 58, (w - 8) * left, 11);
+  }
 }
 
 function heart(x, y, color) {
@@ -1609,7 +1790,7 @@ function drawArrow({ x, y, way }) {
 
 function drawSigns() {
   const role = name => [TEXT[name][0], TEXT[name][1]];
-  const signs = level === CHAIN || level.stage > 2 ? [] : level === STAGE2 ? [[450, 0, ...role('signSpear')], [1010, 0, ...role('signArcher')], [5010, 380, ...role('signShield')]] : level === COMBAT ? [[200, 0, TEXT.signDash, touchMode ? TEXT.attackTouch : TEXT.attackMouse]] : [
+  const signs = level === CHAIN || level === STAGE3 || level === STAGE4 ? [] : level === STAGE5 ? [[230, 0, ...role('signOni')]] : level === STAGE2 ? [[450, 0, ...role('signSpear')], [1010, 0, ...role('signArcher')], [5010, 380, ...role('signShield')]] : level === COMBAT ? [[200, 0, TEXT.signDash, touchMode ? TEXT.attackTouch : TEXT.attackMouse]] : [
     [390, 0, TEXT.signAttack, touchMode ? TEXT.attackTouch : TEXT.attackMouse],
     [930, 0, TEXT.signWalls, touchMode ? TEXT.jumpTouch : TEXT.jumpMouse],
     [1640, 400, TEXT.signSlam, touchMode ? TEXT.slamTouch : TEXT.slamMouse],
@@ -1642,6 +1823,11 @@ function drawGate() {
   if (x > view.w + 160) return;
   torii(g, x + 4, y + 4, 190, 170, 'rgba(25,15,30,.3)');
   torii(g, x, y, 190, 170, THEME.red);
+  if (player.gateOpen) return;
+  // Shut as long as the Oni stands: two crossed ropes and a paper seal.
+  for (const way of [-1, 1]) { line([[x - 66 * way, y - 104], [x + 66 * way, y - 14]], 8, THEME.torn); line([[x - 66 * way, y - 104], [x + 66 * way, y - 14]], 5, THEME.gold); }
+  fill([[x - 17, y - 86], [x + 17, y - 86], [x + 15, y - 30], [x - 15, y - 30]], THEME.torn);
+  g.fillStyle = THEME.red; g.beginPath(); g.arc(x, y - 58, 9, 0, 7); g.fill();
 }
 
 function drawCrease() {
@@ -1709,7 +1895,7 @@ const TEAR = { top: 122, bottom: 4 };
 /// Four phases: the tip of a blade, a slit cut from top to bottom, curling edges, and the enemy's step (drawn by drawEnemy).
 function drawTear(enemy, tear) {
   if (enemy.phase === 'hidden' || tear.closed >= 1) return;
-  const { x, y } = enemy, s = { ...entranceShares(enemy), close: tear.closed };
+  const { home: x, y } = enemy, s = { ...entranceShares(enemy), close: tear.closed };
   const cx = X(x), top = Y(y + TEAR.top), full = TEAR.top - TEAR.bottom, r = random(9), beat = 0.5 + 0.5 * Math.sin(tear.age * 14);
   const side = -enemy.facing, tall = 14 * s.blade + (full - 14) * s.slit;
   g.fillStyle = `rgba(209,64,47,${(0.14 + 0.14 * beat) * (1 - s.close)})`;
@@ -1814,7 +2000,7 @@ function guard(g, { role, hits }) {
 
 function drawEnemy(enemy) {
   if (!['step', 'standing', 'cut'].includes(enemy.phase)) return;
-  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = g => guard(g, enemy);
+  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = g => enemy.role === 'oni' ? (g.scale(1.12, 1.12), oni(g)) : guard(g, enemy);
   if (age > 0.7) return;
   const warned = enemy.move === 'windup' ? Math.min(1, enemy.moveTime / 0.15) : 0, struck = enemy.move === 'strike', isSpear = enemy.role === 'spear';
   // The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
@@ -1855,6 +2041,61 @@ function drawEnemy(enemy) {
     g.beginPath(); g.moveTo(-90, -24); g.lineTo(90, -66); g.lineTo(90, half * -160); g.lineTo(-90, half * -160); g.closePath(); g.clip();
     figure(g); g.restore();
   }
+}
+
+/// The Oni. Every warning also shows on the floor where the attack will hit, and a golden glow shows when it can be hurt.
+function drawOni(o) {
+  if (!['step', 'standing'].includes(o.phase)) { drawEnemy(o); return; }
+  const rules = CONFIG.oni, cx = X(o.x), floor = Y(o.y), foot = floor - player.heightOf(o), f = o.facing;
+  const step = entranceShares(o).step, size = (0.72 + 0.28 * step) * 1.12, t = o.moveTime;
+  const warned = o.move === 'windup' ? Math.min(1, t / 0.2) : 0, beat = 0.5 + 0.5 * Math.sin(t * 22), red = `rgba(209,64,47,${0.3 + 0.3 * beat})`;
+  if (o.attack === 'leap' && (warned || o.move === 'air')) {
+    g.fillStyle = red; g.beginPath(); g.ellipse(X(o.goal), floor + 2, rules.leap.reach, 9, 0, 0, 7); g.fill();
+    g.strokeStyle = THEME.red; g.lineWidth = 3; g.stroke();
+  }
+  if (warned && o.attack === 'sweep') {
+    const band = [[cx, floor - 5], [cx + f * rules.sweep.reach, floor - 5], [cx + f * rules.sweep.reach, floor + 8], [cx, floor + 8]];
+    fill(band, red); line([...band, band[0]], 2.5, THEME.red);
+  }
+  if (warned && o.attack === 'wave') for (const way of player.partOf(o) === 2 ? [-1, 1] : [f]) for (let i = 0; i < 4; i++) {
+    const x = cx + way * (56 + i * 34 + 12 * beat);
+    const mark = [[x - way * 8, floor - 24], [x + way * 5, floor - 13], [x - way * 8, floor - 2]];
+    line(mark, 9, THEME.torn); line(mark, 5, THEME.red);
+  }
+  shadow(cx, floor, 44 * step);
+  let turn = 0, push = 0, low = 1;
+  if (warned) { turn = { sweep: 0.16, wave: 0.24, leap: -0.05 }[o.attack] * warned; push = -9 * warned; if (o.attack === 'leap') low = 1 - 0.16 * warned; }
+  if (o.move === 'strike') { turn = o.attack === 'leap' ? 0 : -0.22; push = o.attack === 'leap' ? 0 : 20; low = o.attack === 'leap' ? 0.88 : 1; }
+  if (o.move === 'open') { turn = -0.12; low = 0.94 + 0.015 * Math.sin(t * 9); }
+  if (o.move === 'roar') { push = still.matches ? 0 : 3 * Math.sin(t * 70); low = 1.05; }
+  if (o.move === 'open' || o.move === 'roar') {
+    const left = o.move === 'open' ? Math.min(1, (rules.open[player.partOf(o)] - t) / 0.25) : 0;
+    g.fillStyle = o.move === 'open' ? `rgba(224,168,58,${0.5 * left})` : red;
+    g.beginPath(); g.ellipse(cx, floor - 56, 74, 76, 0, 0, 7); g.fill();
+    if (left > 0) { g.strokeStyle = THEME.gold; g.lineWidth = 4; g.stroke(); }
+  }
+  g.save(); g.translate(cx + f * push - f * 12 * (1 - step), foot - 9 * (1 - step)); g.scale(-f, 1); g.rotate(turn); g.scale(size, size * low);
+  g.globalAlpha = Math.min(1, step * 3); oni(g); g.restore();
+  if (warned) {
+    const top = foot - 146;
+    fill([[cx - 15, top - 18], [cx + 15, top - 18], [cx + 13, top + 18], [cx - 13, top + 18]], THEME.torn);
+    line([[cx, top - 11], [cx, top + 3]], 6, THEME.red); line([[cx, top + 11], [cx, top + 11.5]], 6.5, THEME.red);
+  }
+  if (o.move === 'strike' && o.attack === 'sweep') {
+    const arc = [], back = [], reach = rules.sweep.reach;
+    for (let i = 0; i <= 14; i++) {
+      const turn = Math.PI - 2.5 * i / 14, thick = 22 * Math.sin(i / 14 * Math.PI);
+      arc.push([cx + f * Math.sin(turn) * reach, foot - 30 - Math.cos(turn) * 34]);
+      back.push([cx + f * Math.sin(turn) * (reach - thick), foot - 30 - Math.cos(turn) * (34 - thick * 0.6)]);
+    }
+    fill([...arc, ...back.reverse()], THEME.red);
+  }
+}
+
+/// An ink wave on the floor. Its crest leans the way it runs.
+function drawWave({ x, y, way }) {
+  const at = (dx, dy) => [X(x + dx * way), Y(y + dy)], points = [at(-34, 0), at(-14, 12), at(-2, 30), at(13, 36), at(22, 28), at(12, 26), at(12, 14), at(24, 0)];
+  line([...points, points[0]], 5, THEME.torn); fill(points, THEME.ink);
 }
 
 function drawNinja() {

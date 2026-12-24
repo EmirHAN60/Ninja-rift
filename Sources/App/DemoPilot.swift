@@ -9,6 +9,8 @@ final class DemoPilot {
         case attack, slide, bounce, slam, blade, slit, curl, step, enemy, cut, ink, climb, pillars, edge, fall, last, finish
         /// Beside a guard of a later stage
         case look, torn, arrow, hit, pause
+        /// In the Oni's stage
+        case sweep, sweepHit, leap, wave, waves, open, roar
         /// In the combat test
         case second, third, fourth, warning, strike, dash, combo, chain
         /// In the chain test, before the first press
@@ -54,6 +56,7 @@ final class DemoPilot {
         var input = PlayerInput(steer: 1)
         let level = player.level
         if [.look, .torn, .arrow, .hit].contains(moment) { return guardInput(for: player, moment) }
+        if let oni = player.oni { return oniInput(for: player, oni) }
         if level.returnAfter != nil { return combatInput(for: player, moment) }
         guard let target = level.target else { return PlayerInput() }
         if player.x > target.x - 60, once("attack") { input.attack = true }
@@ -65,6 +68,29 @@ final class DemoPilot {
         if done.contains("hop"), player.y > 490, once("slam") { input.slam = true }
         let isClose = player.enemies.contains { $0.phase == .standing && $0.x > player.x && $0.x - player.x < 75 }
         if isClose, player.action == .none { input.attack = true }
+        return input
+    }
+
+    /// Leaves the marked places, jumps over waves and attacks while the Oni stands open.
+    private func oniInput(for player: PlayerController, _ oni: Enemy) -> PlayerInput {
+        if oni.phase == .cut { return PlayerInput(steer: 1) }
+        guard oni.phase == .standing else { return PlayerInput(steer: player.x < 440 ? 1 : 0) }
+        let way: Double = oni.x > player.x ? 1 : -1, far = abs(oni.x - player.x)
+        var input = PlayerInput()
+        input.jump = player.isGrounded && player.waves.contains { (player.x - $0.x) * $0.way > 0 && abs(player.x - $0.x) < 75 }
+        switch oni.move {
+        case .open:
+            input.steer = way
+            input.attack = far < 225 && frame % 12 == 0
+        case .windup, .air:
+            if oni.attack == .sweep, far < 150 { input.steer = -way }
+            let side = player.x - oni.leapTo
+            if oni.attack == .leap, abs(side) < 110 { input.steer = player.x < 130 ? 1 : player.x > 830 ? -1 : side < 0 ? -1 : 1 }
+        case .rest:
+            input.steer = far < 150 ? -way : far > 230 ? way : 0
+        case .strike, .roar:
+            break
+        }
         return input
     }
 
@@ -131,6 +157,13 @@ final class DemoPilot {
         case .arrow: since(.enemyStruck, 14)
         case .hit: since(.wasHit, 3)
         case .pause: true
+        case .sweep: player.oni.map { $0.move == .windup && $0.attack == .sweep && $0.moveTime > 0.4 } ?? false
+        case .sweepHit: player.oni.map { $0.move == .strike && $0.attack == .sweep && $0.moveTime > 0.05 } ?? false
+        case .leap: player.oni.map { $0.move == .air && $0.moveTime > 0.3 } ?? false
+        case .wave: player.oni.map { $0.move == .windup && $0.attack == .wave && $0.moveTime > 0.4 } ?? false
+        case .waves: player.waves.count == 2 && abs(player.waves[0].x - player.waves[1].x) > 200
+        case .open: player.oni.map { $0.move == .open && $0.taken == 1 } ?? false
+        case .roar: player.oni.map { $0.move == .roar && $0.moveTime > 0.2 } ?? false
         case .last: player.enemies.last?.phase == .standing && player.x > 10270
         case .finish: player.canRestart
         case .second: player.slash == 1 && player.attackTime > 0.1

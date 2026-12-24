@@ -81,6 +81,9 @@ jobs:
           shot stage2-shield-torn -level stage2 -from 5010,380 -demoUntil torn
           shot stage3-pause -level stage3 -demoUntil pause
           shot stage4-start -level stage4 -demoUntil ready
+          for moment in sweep sweepHit leap wave waves open roar finish; do
+            shot "stage5-$moment" -level stage5 -demoUntil "$moment"
+          done
           shot menu-after-finish
           shot menu-turkish -AppleLanguages "(tr)" -AppleLocale tr_TR
           shot finish-turkish -level stage1 -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR

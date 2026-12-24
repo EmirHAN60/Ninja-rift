@@ -4,7 +4,7 @@ import XCTest
 final class PlayerControllerTests: XCTestCase {
     private struct Run: Decodable {
         let name: String
-        /// `stage1` to `stage4`, `combat` or `chain`.
+        /// `stage1` to `stage5`, `combat` or `chain`.
         let level: String
         /// Whether a screen around the ninja limits what enemies and dashes can see.
         let screen: Bool
@@ -20,7 +20,7 @@ final class PlayerControllerTests: XCTestCase {
     func testRecordedBrowserRunsMatch() throws {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "recorded-runs", withExtension: "json"))
         let runs = try JSONDecoder().decode([Run].self, from: Data(contentsOf: file))
-        XCTAssertEqual(runs.count, 55)
+        XCTAssertEqual(runs.count, 59)
         var levels = ["combat": LevelLayout.combatTest, "chain": .chainTest]
         for level in LevelLayout.stages { levels["stage\(level.stage!.number)"] = level }
         for run in runs {

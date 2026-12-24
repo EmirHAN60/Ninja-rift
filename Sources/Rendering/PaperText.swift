@@ -99,7 +99,49 @@ final class StatusNode: SKNode {
         for (index, heart) in hearts.enumerated() { heart.alpha = index < player.hearts ? 1 : 0.2 }
         let text = String(player.points)
         if score.text != text { score.text = text }
-        banner.alpha = max(0, min(1, (2.4 - CGFloat(player.time)) / 0.5))
+        banner.alpha = player.oni?.phase == .standing ? 0 : max(0, min(1, (2.4 - CGFloat(player.time)) / 0.5))
+    }
+}
+
+/// What is left of the Oni, in its three parts. (0, 0) is the middle of its top edge.
+final class OniBarNode: SKNode {
+    private static let width: CGFloat = 104
+    private let bars: [SKSpriteNode]
+
+    override init() {
+        bars = (0..<3).map { _ in SKSpriteNode(color: Theme.red, size: CGSize(width: Self.width - 4, height: 11)) }
+        super.init()
+        for (index, bar) in bars.enumerated() {
+            let left = (CGFloat(index) - 1.5) * (Self.width + 6) + 3
+            let frame = SKSpriteNode(color: Theme.torn, size: CGSize(width: Self.width, height: 15))
+            let back = SKSpriteNode(color: Theme.ink, size: CGSize(width: Self.width - 4, height: 11))
+            frame.position = pt(left + Self.width / 2, -7.5)
+            back.position = frame.position
+            back.zPosition = 0.1
+            bar.anchorPoint = CGPoint(x: 0, y: 0.5)
+            bar.position = pt(left + 2, -7.5)
+            bar.zPosition = 0.2
+            [frame, back, bar].forEach(addChild)
+        }
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Created in code") }
+
+    func show(_ player: PlayerController) {
+        guard let oni = player.oni, oni.phase == .standing else {
+            isHidden = true
+            return
+        }
+        isHidden = false
+        let part = player.config.oni.part
+        for (index, bar) in bars.enumerated() {
+            let share = CGFloat(oni.hits - part * index) / CGFloat(part)
+            bar.isHidden = share <= 0
+            bar.xScale = max(0.001, min(1, share))
+            bar.color = oni.move == .open ? Theme.gold : Theme.red
+        }
     }
 }
 

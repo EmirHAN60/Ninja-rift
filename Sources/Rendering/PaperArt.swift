@@ -233,7 +233,7 @@ enum PaperArt {
         return node
     }
 
-    private static let enemySize = CGSize(width: 230, height: 124)
+    private static let enemySize = CGSize(width: 230, height: 140)
     private static var enemyTextures: [String: [SKTexture]] = [:]
 
     /// The two halves of an enemy, still without a picture. (0, 0) of each node is at the feet, and it looks left.
@@ -255,11 +255,61 @@ enum PaperArt {
                 let far: CGFloat = isUpper ? -160 : 160
                 context.addLines(between: [pt(-120, -17), pt(120, -73), pt(120, far), pt(-120, far)])
                 context.clip()
-                paperGuard(context, role, isTorn: isTorn)
+                if role == .oni {
+                    context.scaleBy(x: 1.12, y: 1.12)
+                    oni(context)
+                } else {
+                    paperGuard(context, role, isTorn: isTorn)
+                }
             }
         }
         enemyTextures[key] = halves
         return halves
+    }
+
+    /// Broad where the ninja is slim: spread shoulder plates, horns, a mane, and an ornate mask.
+    private static func oni(_ context: CGContext) {
+        fill(context, [
+            pt(-14, -58), pt(-20, -72), pt(-13, -86), pt(0, -92), pt(14, -87), pt(22, -72), pt(30, -50), pt(20, -54), pt(16, -46)
+        ], Theme.mane)
+        // Layered clothing
+        fill(context, [
+            pt(-28, 0), pt(-18, -34), pt(18, -34), pt(28, 0), pt(15, -5), pt(6, 0), pt(-5, -5), pt(-15, 0)
+        ], Theme.robe)
+        fill(context, [pt(-19, -30), pt(-23, -57), pt(23, -57), pt(19, -30)], Theme.robe)
+        fill(context, [pt(-13, -36), pt(13, -36), pt(17, -13), pt(0, -8), pt(-17, -13)], Theme.armor)
+        line(context, [pt(-14, -29), pt(14, -29)], Theme.gold, width: 1.8)
+        line(context, [pt(-15, -21), pt(15, -21)], Theme.gold, width: 1.8)
+        line(context, [pt(-19, -38), pt(19, -38)], Theme.gold, width: 4)
+        // The sword is held ready in front.
+        fill(context, [
+            pt(-25, -28), pt(-36, -52), pt(-48, -72), pt(-66, -88), pt(-53, -68), pt(-42, -49), pt(-30, -26)
+        ], Theme.ink)
+        fill(context, [
+            pt(-27, -31), pt(-37, -52), pt(-49, -71), pt(-62, -84), pt(-52, -68), pt(-41, -50), pt(-30, -30)
+        ], Theme.blade)
+        line(context, [pt(-29, -46), pt(-31, -31), pt(-21, -26)], Theme.robe, width: 8)
+        line(context, [pt(-33, -29), pt(-23, -33)], Theme.gold, width: 3)
+        // Shoulder plates
+        for way in [-1, 1] as [CGFloat] {
+            fill(context, [pt(way * 12, -62), pt(way * 42, -58), pt(way * 37, -38), pt(way * 17, -44)], Theme.armor)
+            line(context, [pt(way * 42, -58), pt(way * 37, -38), pt(way * 17, -44)], Theme.gold, width: 2)
+            line(context, [pt(way * 15, -53), pt(way * 38, -48)], Theme.gold, width: 1.4)
+        }
+        // Mask and horns
+        fill(context, [
+            pt(-15, -62), pt(-17, -77), pt(-10, -86), pt(7, -86), pt(12, -75), pt(9, -60), pt(-3, -54)
+        ], Theme.red)
+        fill(context, [pt(-11, -83), pt(-19, -98), pt(-15, -110), pt(-10, -97), pt(-4, -85)], Theme.gold)
+        fill(context, [pt(2, -85), pt(8, -97), pt(17, -110), pt(16, -96), pt(9, -82)], Theme.gold)
+        fill(context, [pt(-16, -78), pt(-5, -73), pt(-5, -70), pt(-15, -74)], Theme.ink)
+        fill(context, [pt(10, -78), pt(1, -73), pt(1, -70), pt(10, -74)], Theme.ink)
+        line(context, [pt(-12, -72), pt(-7, -70.5)], Theme.torn, width: 2.6)
+        line(context, [pt(3, -70.5), pt(7, -72)], Theme.torn, width: 2.6)
+        fill(context, [pt(-12, -65), pt(7, -65), pt(4, -59), pt(-3, -57), pt(-9, -59)], Theme.ink)
+        for fang in [-10, 3] as [CGFloat] {
+            fill(context, [pt(fang, -66), pt(fang + 3.5, -66), pt(fang + 1.5, -58)], Theme.torn)
+        }
     }
 
     /// All guards share the robe and the half mask. The hat and the weapon tell the role.
@@ -301,6 +351,8 @@ enum PaperArt {
             line(context, bow, Theme.ink, width: 4)
             line(context, [pt(-22, -76), pt(-20, -46), pt(-22, -16)], Theme.ink, width: 1.4)
             line(context, [pt(-10, -52), pt(-26, -47), pt(-40, -46)], Theme.robe, width: 6.5)
+        case .oni:
+            break
         }
     }
 
@@ -344,6 +396,32 @@ enum PaperArt {
             line(context, [pt(-18, 4), pt(-13, 0), pt(-18, -4)], Theme.red, width: 2.5)
         }
         node.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        return node
+    }
+
+    /// Two crossed ropes and a paper seal, in front of a gate that is still shut. (0, 0) of the node is at the floor.
+    static func gateSeal() -> SKSpriteNode {
+        let node = sprite(size: CGSize(width: 150, height: 120), scale: 3) { context in
+            context.translateBy(x: 75, y: 120)
+            for (color, width) in [(Theme.torn, 8), (Theme.gold, 5)] as [(UIColor, CGFloat)] {
+                for way in [-1, 1] as [CGFloat] { line(context, [pt(way * -66, -104), pt(way * 66, -14)], color, width: width) }
+            }
+            fill(context, [pt(-17, -86), pt(17, -86), pt(15, -30), pt(-15, -30)], Theme.torn)
+            fillCircle(context, pt(0, -58), 9, Theme.red)
+        }
+        node.anchorPoint = CGPoint(x: 0.5, y: 0)
+        return node
+    }
+
+    /// An ink wave that runs to the right. (0, 0) of the node is at the floor.
+    static func wave() -> SKSpriteNode {
+        let node = sprite(size: CGSize(width: 70, height: 46), scale: 3) { context in
+            context.translateBy(x: 40, y: 42)
+            let outline = [pt(-34, 0), pt(-14, -12), pt(-2, -30), pt(13, -36), pt(22, -28), pt(12, -26), pt(12, -14), pt(24, 0)]
+            line(context, outline + [outline[0]], Theme.torn, width: 5)
+            fill(context, outline, Theme.ink)
+        }
+        node.anchorPoint = CGPoint(x: 40.0 / 70, y: 4.0 / 46)
         return node
     }
 

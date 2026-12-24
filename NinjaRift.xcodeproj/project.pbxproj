@@ -34,6 +34,7 @@
 		3891482D5A2514016C61AC6C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */; };
 		BEF3F98F9DB3B406EC37A0B8 /* CombatFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */; };
 		802DD4CAD97DB868511EB650 /* InputRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22FA17F8305716A593825CDC /* InputRouterTests.swift */; };
+		69F2E2A06BB1DD5B528B6CC2 /* OniTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32D4CB808BCC512D39366F5F /* OniTests.swift */; };
 		9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */; };
 		1AE79458B6589FCB1E62DC74 /* StageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F3B0B4AC8324F9777716540 /* StageTests.swift */; };
 		FACEC85EE35812EC5CCAC9B3 /* recorded-runs.json in Resources */ = {isa = PBXBuildFile; fileRef = 1D041962697610FB747FFC69 /* recorded-runs.json */; };
@@ -78,6 +79,7 @@
 		A45E1B46A16405E5A6F41439 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CombatFlowTests.swift; sourceTree = "<group>"; };
 		22FA17F8305716A593825CDC /* InputRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouterTests.swift; sourceTree = "<group>"; };
+		32D4CB808BCC512D39366F5F /* OniTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OniTests.swift; sourceTree = "<group>"; };
 		BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControllerTests.swift; sourceTree = "<group>"; };
 		5F3B0B4AC8324F9777716540 /* StageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTests.swift; sourceTree = "<group>"; };
 		1D041962697610FB747FFC69 /* recorded-runs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recorded-runs.json"; sourceTree = "<group>"; };
@@ -204,6 +206,7 @@
 			children = (
 				8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */,
 				22FA17F8305716A593825CDC /* InputRouterTests.swift */,
+				32D4CB808BCC512D39366F5F /* OniTests.swift */,
 				BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */,
 				5F3B0B4AC8324F9777716540 /* StageTests.swift */,
 				1D041962697610FB747FFC69 /* recorded-runs.json */,
@@ -366,6 +369,7 @@
 			files = (
 				BEF3F98F9DB3B406EC37A0B8 /* CombatFlowTests.swift in Sources */,
 				802DD4CAD97DB868511EB650 /* InputRouterTests.swift in Sources */,
+				69F2E2A06BB1DD5B528B6CC2 /* OniTests.swift in Sources */,
 				9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */,
 				1AE79458B6589FCB1E62DC74 /* StageTests.swift in Sources */,
 			);

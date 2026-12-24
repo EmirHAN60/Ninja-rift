@@ -32,6 +32,9 @@ enum L10n {
     static var practice: String { text("practice") }
     static var practiceChain: String { text("practice.chain") }
     static var practiceCombat: String { text("practice.combat") }
+    static var practiceOni: String { text("practice.oni") }
+    static var signOni: String { text("sign.oni") }
+    static var signOniHow: String { text("sign.oni.how") }
     static var allDone: String { text("all.done") }
     static var newBest: String { text("new.best") }
     static var rowPoints: String { text("row.points") }

@@ -2,7 +2,7 @@
 
 A side-on ninja game for iPhone (iOS 17+, landscape), written in Swift and SpriteKit. The world is a layered Japanese paper diorama, drawn entirely in code.
 
-**Cut your way through the paper world to the red gate.** The main menu leads to the stages. Each one opens when the one before it is done, and the best score, time and stars are saved on the device. Two practice levels are always open: the **chain test** (four guards close together, all ready at once) and the **combat run**.
+**Cut your way through the paper world to the red gate.** The main menu leads to the stages. Each one opens when the one before it is done, and the best score, time and stars are saved on the device. Practice is always open: the **chain test** (four guards close together, all ready at once), the **combat run** and the **Oni fight** (the same as stage 5).
 
 | Stage | What it brings |
 | --- | --- |
@@ -10,6 +10,7 @@ A side-on ninja game for iPhone (iOS 17+, landscape), written in Swift and Sprit
 | 2 Crane Bridges | Spears, archers and shields, one after the other |
 | 3 Ink Steps | Narrow steps over ink between longer chains |
 | 4 Lantern Tower | Three climbs with a fight on every floor |
+| 5 The Oni's Gate | The boss, alone in one arena. The gate opens once it is cut |
 
 | Guard | How it fights | How to beat it |
 | --- | --- | --- |
@@ -21,6 +22,16 @@ A side-on ninja game for iPhone (iOS 17+, landscape), written in Swift and Sprit
 Whatever their number, only one guard attacks at a time, with 0.35 s between two attacks, and only one arrow is in the air.
 
 **Hearts and score, in the stages only.** Three hits lead back to the last lantern, and every lantern fills the hearts again. Each cut gives points, and each further hit of a combo is worth 25 % more, up to three times. At the gate, every second under the stage's time gives 20 points, a run without being hit gives 500, and each fall costs 150.
+
+**The Oni.** It walks closer, warns, attacks and then stands open with a golden glow. Only then a hit counts, at most three per opening. At any other time it blocks, but the dash still goes through.
+
+| Attack | Warning | Way out |
+| --- | --- | --- |
+| Sweep | 0.75 s, red band on the floor in front of it | Step back, jump, or dash through |
+| Leap | 0.6 s and 0.65 s in the air, red circle where it lands | Leave the circle |
+| Ink waves (from the second part) | 0.8 s, red arrows along the floor | Jump or dash. In the last part they run both ways |
+
+The fight has three parts of nine hits, with openings of 1.4, 1.25 and 1.1 s. Each finished part gives a heart back, and losing all hearts repeats only the current part. All of it is in `GameConfig.Oni`.
 
 ## Open and run it
 
@@ -54,7 +65,7 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | --- | --- |
 | `Sources/Config/GameConfig.swift` | Every movement, wall, slam, slash, dash, combo, enemy, camera and touch value |
 | `Sources/Config/LevelLayout.swift` | Positions in the first stage, the combat run and the chain test |
-| `Sources/Config/Stages.swift` | Positions in stages 2 to 4 |
+| `Sources/Config/Stages.swift` | Positions in stages 2 to 5 |
 | `Sources/Core/PlayerStates.swift` | `MovementState`, `ActionState`, `EnemyState`, input and events |
 | `Sources/Core/PlayerController.swift` | The rules, with no drawing code |
 | `Sources/Input/InputRouter.swift` | Touches, keys and mouse become one input |
@@ -65,10 +76,10 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Sources/App/DemoPilot.swift` | Debug builds only: plays to a chosen moment for screenshots |
 | `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
-| `Tests/` | Rules, input, the combat flow, stages, scoring, saving, and 55 runs recorded from the browser version |
+| `Tests/` | Rules, input, the combat flow, stages, scoring, saving, the Oni, and 59 runs recorded from the browser version |
 | `Web/index.html` | The same game for the browser |
 
-`GameConfig.swift`, `LevelLayout.swift` and `Stages.swift` hold the same numbers as `CONFIG`, `LEVEL` to `STAGE4`, `COMBAT` and `CHAIN` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
+`GameConfig.swift`, `LevelLayout.swift` and `Stages.swift` hold the same numbers as `CONFIG`, `LEVEL` to `STAGE5`, `COMBAT` and `CHAIN` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
 
 ## Rules
 
@@ -90,7 +101,7 @@ From below the enemy's floor, the dash rises beside the edge first and then goes
 
 **Dash collisions.** Any solid stops the dash in the same step, and the ninja can be steered again at once. A jump pressed during the dash waits; at a wall it becomes a wall jump in that same step. A slam interrupts a dash in the air.
 
-**Combo and enemy attacks.** The gate counts every guard once per run, also when a new round has brought it back, and names the ones never cut as skipped. Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing enemy attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time, with 0.35 s between two attacks. A hit pushes and slows the ninja, and costs a heart in the stages.
+**Combo and enemy attacks.** The gate counts every guard once per run, also when a new round has brought it back, and names the ones never cut as skipped. Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing sword guard attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time, with 0.35 s between two attacks. A hit pushes and slows the ninja, and costs a heart in the stages.
 
 **Camera.** It follows climbs and dashes, looks 60 points up during a climb and 80 points down during a long fall. There are always at least 80 points below the feet and 50 above the head.
 
@@ -98,7 +109,7 @@ From below the enemy's floor, the dash rises beside the edge first and then goes
 
 **Ink and lanterns.** Falling into the ink leads back to the last lantern passed, or to the start. Beaten enemies stay beaten, the clock goes on, and the fall is counted. Restart begins the whole stage again.
 
-**Enemy entrance.** Guards and the Oni follow the same rules; only the Oni wears the ornate mask. Each enemy has one fixed place and moves through `hidden`, `blade`, `slit`, `curl`, `step`, `standing` and `cut`, never backwards, so it can appear only once per run.
+**Enemy entrance.** Guards and the Oni step out by the same rules. Each enemy has one fixed place and moves through `hidden`, `blade`, `slit`, `curl`, `step`, `standing` and `cut`, never backwards, so it can appear only once per run.
 
 - Trigger distance = speed × (entrance 1.0 s + reaction 0.65 s) + 70. That is 499 points at full speed and 268 when standing or slow.
 - The place must be in front of the ninja and on the same floor (at most 160 points below).
@@ -125,15 +136,18 @@ In the chain test first: hold D and click three times, then jump back and click 
 
 ## What was checked, and what was not
 
-**Checked:**
+**Checked in the browser version only:**
 
-- V2 (commit `34b57b8`), on GitHub's Mac with Xcode 26: the unsigned release build for iPhone, all 23 tests (26 browser runs replayed exactly), and simulator screenshots of the start, slide, wall jump, slam, slit, step, waiting Oni and finish.
-- The full stage, in the browser rules: 360 simulated runs from beginner to expert, all of which reached the gate, and 3,000 random runs. No enemy stepped out behind the ninja, closer than 70 points or twice.
-- Several inputs at once with keyboard, mouse and touch in Chromium.
-- The Swift version of the full stage: see the latest run under **Actions** on GitHub.
+- The approved combat is unchanged: 46 runs recorded before the new stages play out identically.
+- Simulated players: every run through stages 1 to 4 at five skill levels reached the gate. Against the Oni, all four skill levels that answer its warnings won (32 to 57 s in the middle), while standing still or attacking without a pause never did.
+- 300 random fights never left the Oni's arena.
+- Menus, pause, results, saved and broken progress, and several inputs at once with keyboard, mouse and emulated touch in Chromium.
+
+**Checked on GitHub's Macs:** see the latest run under **Actions**. It builds the unsigned release version, runs all tests and takes simulator screenshots.
 
 **Not checked:**
 
-- Touch comfort, several fingers on real glass and steady frame pacing. These need Xcode on a Mac and a real iPhone.
+- Touch comfort, several fingers on real glass and steady frame pacing. These need Xcode on a Mac and a real iPhone. The browser says nothing about them.
+- The difficulty of stages 2 to 5 for a person.
 - A keyboard or mouse connected to an iPhone.
 - Whether the numbers feel right to a person. They are starting values.

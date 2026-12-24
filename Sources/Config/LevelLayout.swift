@@ -1,6 +1,6 @@
 import Foundation
 
-/// The places of everything in a level. `LEVEL` to `STAGE4`, `COMBAT` and `CHAIN` in Web/index.html hold the same positions.
+/// The places of everything in a level. `LEVEL` to `STAGE5`, `COMBAT` and `CHAIN` in Web/index.html hold the same positions.
 struct LevelLayout {
     struct Solid {
         let left, bottom, right, top: Double
@@ -46,6 +46,8 @@ struct LevelLayout {
     /// The view holds still around this place. Without a value it follows the ninja.
     var viewCenter: Double?
     var stage: Stage?
+    /// The view never leaves this part, and stays in its middle where the screen is wide enough.
+    var viewRange: ClosedRange<Double>?
 
     /// The first stage: climbs, jumps over ink, pillars, guards and a gate.
     static let firstStage = LevelLayout(

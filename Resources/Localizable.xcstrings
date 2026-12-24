@@ -24,13 +24,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You have crossed every stage."
+            "value" : "You beat the Oni and crossed every stage."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bütün bölümleri geçtin."
+            "value" : "Oni’yi yendin ve bütün bölümleri geçtin."
           }
         }
       }
@@ -290,6 +290,23 @@
         }
       }
     },
+    "practice.oni" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oni fight"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oni dövüşü"
+          }
+        }
+      }
+    },
     "restart" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -511,6 +528,40 @@
         }
       }
     },
+    "sign.oni" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Oni blocks well"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oni sıkı savunur"
+          }
+        }
+      }
+    },
+    "sign.oni.how" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strike when it glows gold"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altın gibi parlayınca vur"
+          }
+        }
+      }
+    },
     "sign.shield" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -728,6 +779,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fener Kulesi"
+          }
+        }
+      }
+    },
+    "stage.5" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Oni’s Gate"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oni’nin Kapısı"
           }
         }
       }
