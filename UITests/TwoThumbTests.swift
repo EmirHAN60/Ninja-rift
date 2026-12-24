@@ -24,6 +24,7 @@ final class TwoThumbTests: XCTestCase {
         let tick: Int
         let buttons: [Button]
         let lines: [Line]
+        let touches: [String]
 
         func all(_ event: String) -> [Line] { lines.filter { $0.event == event } }
         func place(_ press: String) throws -> CGPoint {
@@ -191,7 +192,16 @@ final class TwoThumbTests: XCTestCase {
         let middle = CGPoint(x: report.safe[1] + 110, y: report.height - 90)
         let left = Finger(at: upright(middle, report), time: 0)
         var x = middle.x
+        // The tool slides evenly from one place to the next, so a thumb that rests needs a place for every moment.
+        func rest(from start: Double, to stop: Double) {
+            for time in stride(from: start, to: stop - 0.02, by: 0.05) {
+                left.move(to: upright(CGPoint(x: x, y: middle.y), report), time: time)
+            }
+        }
+        var free = 0.02
         for hold in thumb {
+            rest(from: free, to: hold.time * slow)
+            free = hold.time * slow + 0.08
             // Far enough to turn round from the other end, in small moves like a real thumb.
             let goal = middle.x + hold.way * 60
             for part in 1...4 {
@@ -199,6 +209,7 @@ final class TwoThumbTests: XCTestCase {
             }
             x = goal
         }
+        rest(from: free, to: end * slow)
         left.lift(at: end * slow)
         var fingers = [left]
         for press in presses { fingers.append(tap(try report.place(press.name), report, at: press.time * slow, for: 0.09 * slow)) }
@@ -217,13 +228,15 @@ final class TwoThumbTests: XCTestCase {
         try letPass(ticks: 30)
         let result = try read()
         let events = result.lines.filter { !$0.event.isEmpty }
-        print("PROBE \(name) \(events.map { "\($0.event)@\(Int($0.x)),\(Int($0.y)) steer \($0.steer) fingers \($0.fingers)" })")
+        print("PROBE \(name) \(events.map { "\($0.tick) \($0.event)@\(Int($0.x)),\(Int($0.y)) steer \($0.steer) fingers \($0.fingers)" })")
+        print("PROBE \(name) touches \(result.touches)")
         try shoot(name.filter(\.isLetter))
         return result
     }
 
     private func tap(_ place: CGPoint, _ report: Report, at time: Double, for length: Double = 0.09) -> Finger {
         let finger = Finger(at: upright(place, report), time: time)
+        finger.move(to: upright(place, report), time: time + length / 2)
         finger.lift(at: time + length)
         return finger
     }

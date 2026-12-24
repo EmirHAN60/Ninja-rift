@@ -1444,7 +1444,7 @@ const TEXT = {
     gemNote: 'Gems and items bought with gems are kept only on this device. They are lost if you delete the app.', testNote: 'Test version: nothing here costs money.',
     earned: n => `+${n} gems`, double: 'Double the gems (video)', doubled: 'Doubled', noVideo: 'No video right now',
     down: 'Out of hearts', reviveHow: 'Stand up right here, once per run.', revive: 'Stand up (video)', toLantern: 'Back to the lantern',
-    adTitle: 'Test ad', adLeft: n => `${n} s`, adEarned: 'Reward earned', adOver: 'You can close it now', closeAd: 'Close', testOffline: 'Test: no connection', testReset: 'Test: empty the shop',
+    adTitle: 'Test ad', adLeft: n => `${n} s`, adEarned: 'Reward earned', adOver: 'You can close it now', closeAd: 'Close', testOffline: 'Test: no connection', testGems: 'Test: +5000 gems', testReset: 'Test: empty the shop',
     turn: 'Turn your phone sideways'
   },
   tr: {
@@ -1475,7 +1475,7 @@ const TEXT = {
     gemNote: 'Mücevherler ve mücevherle alınanlar yalnızca bu cihazda saklanır. Uygulamayı silersen kaybolur.', testNote: 'Test sürümü: burada hiçbir şey para tutmaz.',
     earned: n => `+${n} mücevher`, double: 'Mücevherleri ikiye katla (video)', doubled: 'İkiye katlandı', noVideo: 'Şu an video yok',
     down: 'Can kalmadı', reviveHow: 'Tam burada ayağa kalk, koşu başına bir kez.', revive: 'Ayağa kalk (video)', toLantern: 'Fenere dön',
-    adTitle: 'Test reklamı', adLeft: n => `${n} sn`, adEarned: 'Ödül kazanıldı', adOver: 'Artık kapatabilirsin', closeAd: 'Kapat', testOffline: 'Test: bağlantı yok', testReset: 'Test: dükkânı sıfırla',
+    adTitle: 'Test reklamı', adLeft: n => `${n} sn`, adEarned: 'Ödül kazanıldı', adOver: 'Artık kapatabilirsin', closeAd: 'Kapat', testOffline: 'Test: bağlantı yok', testGems: 'Test: +5000 mücevher', testReset: 'Test: dükkânı sıfırla',
     turn: 'Telefonunu yan çevir'
   }
 }[(navigator.language || 'en').toLowerCase().startsWith('tr') ? 'tr' : 'en'];
@@ -2823,6 +2823,8 @@ function help() {
     b.textContent = name; span.append(b, ' ' + what); return span;
   }));
   footer.append(option('offline', TEXT.testOffline, test.offline, on => { test.offline = on; if (screen === 'shop') show('shop'); }));
+  // For trying everything on. Only this page has it, not the iPhone app.
+  footer.append(button(TEXT.testGems, () => { wallet.gems += 5000; wallet.save(); if (screen === 'shop' || screen === 'menu') show(screen); }));
   footer.append(button(TEXT.testReset, () => { for (const key of [wallet.key, store.key]) try { localStorage.removeItem(key); } catch { /* Nothing was kept. */ } Object.assign(wallet, { gems: 0, bought: [], owned: [], outfit: 'ink', blade: 'crimson', paid: {} }); if (screen === 'shop' || screen === 'menu') show(screen); }));
   if (touchMode) return;
   footer.append(option('mouse-arrows', TEXT.mouseOnly, INPUT.mouseArrows, on => { INPUT.mouseArrows = on; router.pointed = 0; }));

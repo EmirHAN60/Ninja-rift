@@ -8,6 +8,8 @@ final class TouchProbe {
     static let isCoarse = UserDefaults.standard.bool(forKey: "coarse")
     private var lines: [[String: Any]] = []
     private var tick = 0
+    /// What iOS delivered, one line for every touch that began, turned or ended.
+    private(set) var touches: [String] = []
 
     /// Writes down how long the app took from its start to the first picture, so screenshots can wait for it.
     @MainActor
@@ -25,7 +27,15 @@ final class TouchProbe {
     @MainActor private static var hasShown = false
 
     /// A new run starts a new page.
-    func clear() { lines = [] }
+    func clear() {
+        lines = []
+        touches = []
+    }
+
+    func note(_ what: String, finger: Int, x: Double, y: Double, time: Double) {
+        guard Self.isOn, touches.count < 400 else { return }
+        touches.append("\(what)\(finger % 1000) \(Int(x)),\(Int(y)) \(String(format: "%.3f", time.truncatingRemainder(dividingBy: 100)))")
+    }
 
     /// One line for every event, and one every tenth of a second in between.
     func note(_ player: PlayerController, steer: Double, fingers: Int) {
@@ -54,7 +64,7 @@ final class TouchProbe {
             "width": Double(view.bounds.width), "height": Double(view.bounds.height),
             "safe": [safe.top, safe.left, safe.bottom, safe.right].map { Double($0) },
             "orientation": view.window?.windowScene?.interfaceOrientation.rawValue ?? 0,
-            "tick": tick, "buttons": buttons, "lines": lines
+            "tick": tick, "buttons": buttons, "lines": lines, "touches": touches
         ]
         let data = try? JSONSerialization.data(withJSONObject: report)
         return data.map { String(decoding: $0, as: UTF8.self) } ?? ""

@@ -98,6 +98,9 @@ final class GameSKView: SKView {
             } else {
                 let place = position(of: touch.location(in: self))
                 levelScene.router.touchBegan(id(touch), x: place.x, y: place.y, time: touch.timestamp)
+                #if DEBUG
+                levelScene.probe.note("began", finger: id(touch), x: place.x, y: place.y, time: touch.timestamp)
+                #endif
             }
         }
     }
@@ -109,6 +112,9 @@ final class GameSKView: SKView {
             } else {
                 let place = position(of: touch.location(in: self))
                 levelScene?.router.touchMoved(id(touch), x: place.x, y: place.y, time: touch.timestamp)
+                #if DEBUG
+                levelScene?.probe.note("moved", finger: id(touch), x: place.x, y: place.y, time: touch.timestamp)
+                #endif
             }
         }
     }
@@ -122,6 +128,10 @@ final class GameSKView: SKView {
                 levelScene?.router.mouseChanged(primary: false, secondary: false)
             } else {
                 levelScene?.router.touchEnded(id(touch))
+                #if DEBUG
+                let place = position(of: touch.location(in: self))
+                levelScene?.probe.note("ended", finger: id(touch), x: place.x, y: place.y, time: touch.timestamp)
+                #endif
             }
         }
     }
