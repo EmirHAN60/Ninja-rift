@@ -14,7 +14,7 @@ final class ArcLayer: SKNode {
     /// A dark edge, the light and a streak of color.
     private let strokes = (0..<3).map { _ in (0..<3).map { _ in SKShapeNode.area(Theme.ink) } }
     private var arcs: [Arc?] = [nil, nil, nil]
-    private var next = 0
+    private var nextArc = 0
     var blade = Blade.all[0]
 
     override init() {
@@ -37,13 +37,13 @@ final class ArcLayer: SKNode {
     }
 
     func start(_ player: PlayerController) {
-        arcs[next] = Arc(
+        arcs[nextArc] = Arc(
             place: pt(player.x, player.y + 36), way: CGFloat(player.facing), long: CGFloat(player.arcReach),
             up: player.slash % 2 == 0 ? 1 : -1, isLast: player.slash == 3
         )
         let colors = [blade.edge, blade.light, player.slash == 3 ? blade.last : blade.streak]
-        for (part, color) in zip(strokes[next], colors) { part.fillColor = color }
-        next = (next + 1) % arcs.count
+        for (part, color) in zip(strokes[nextArc], colors) { part.fillColor = color }
+        nextArc = (nextArc + 1) % arcs.count
     }
 
     func update(_ elapsed: CGFloat) {
