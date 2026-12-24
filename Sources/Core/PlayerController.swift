@@ -74,7 +74,7 @@ final class PlayerController {
 
     /// Every enemy counts once per run, also after a new round has brought it back.
     var cuts: Int { (isTargetCounted ? 1 : 0) + enemies.filter(\.isCounted).count }
-    var skipped: Int { enemies.count + 1 - cuts }
+    var skipped: Int { enemies.count + (level.target == nil ? 0 : 1) - cuts }
     var isGrounded: Bool { movement == .run || (movement == .cleared && vy == 0) }
     var canRestart: Bool { movement == .cleared && clearedTime >= config.finish.restartDelay }
 
@@ -88,7 +88,7 @@ final class PlayerController {
         action = .none
         attackTime = 0
         targetCut = false
-        enemies = level.enemies.map { Enemy(x: $0.x, y: $0.y) }
+        enemies = level.enemies.map { Enemy(x: $0.x, y: $0.y, phase: level.isReady ? .standing : .hidden) }
         lantern = -1
         falls = 0
         wallJumps = 0
@@ -186,7 +186,7 @@ final class PlayerController {
             returnToLantern()
             return
         }
-        if x >= level.finish.x, y >= level.finish.y - 1 {
+        if let finish = level.finish, x >= finish.x, y >= finish.y - 1 {
             movement = .cleared
             emit(.cleared)
         }
@@ -647,10 +647,11 @@ final class PlayerController {
     private func updateTargets(_ dt: Double) {
         let isStriking = action == .slashing && (movement != .dash || isPassing)
             && attackTime >= config.attack.slashes[slash].hitFrom
-        let target = config.target, size = config.enemy
+        let size = config.enemy
         // One press, one enemy: a dash cuts only the enemy it was aimed at.
-        if isStriking, dashEnemy == nil, !targetCut, bladeReaches(x: level.target.x, y: level.target.y, target.width, target.height) {
-            cutTarget()
+        if isStriking, dashEnemy == nil, !targetCut, let spot = level.target,
+           bladeReaches(x: spot.x, y: spot.y, config.target.width, config.target.height) {
+            cutTarget(at: spot)
         }
         attackGap = max(0, attackGap - dt)
         for index in enemies.indices {
@@ -753,17 +754,17 @@ final class PlayerController {
         func isInReach(_ spotX: Double, _ spotY: Double) -> Bool {
             abs(spotX - x) <= config.slam.reach && abs(spotY - y) < 1
         }
-        if !targetCut, isInReach(level.target.x, level.target.y) { cutTarget() }
+        if !targetCut, let spot = level.target, isInReach(spot.x, spot.y) { cutTarget(at: spot) }
         for index in enemies.indices where enemies[index].phase == .standing {
             if isInReach(enemies[index].x, enemies[index].y) { cutEnemy(index) }
         }
     }
 
-    private func cutTarget() {
+    private func cutTarget(at spot: LevelLayout.Spot) {
         targetCut = true
         isTargetCounted = true
         countHit()
-        emit(.targetCut, x: level.target.x, y: level.target.y)
+        emit(.targetCut, x: spot.x, y: spot.y)
     }
 
     private func cutEnemy(_ index: Int) {

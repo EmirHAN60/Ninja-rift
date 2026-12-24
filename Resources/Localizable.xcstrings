@@ -52,19 +52,36 @@
         }
       }
     },
+    "goal.chain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chain test: four guards, all ready. The round button sets them up again at once."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zincir testi: dört muhafız da hazır. Yuvarlak düğme hepsini anında geri getirir."
+          }
+        }
+      }
+    },
     "goal.combat": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Combat test: cut all four guards before the combo runs out."
+            "value": "Combat run: cut all four guards before the combo runs out."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dövüş testi: kombo bitmeden dört muhafızı da kes."
+            "value": "Dövüş koşusu: kombo bitmeden dört muhafızı da kes."
           }
         }
       }

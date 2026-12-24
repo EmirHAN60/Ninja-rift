@@ -4,7 +4,9 @@ The first full stage of a side-on ninja game for iPhone (iOS 17+, landscape), wr
 
 **Cross the paper valley, beat the Oni and reach the red gate.** One stage with three wall climbs, nine ink gaps, narrow pillars, eight guards and the Oni. A clean run takes about 50 seconds.
 
-The game now opens with the **combat test**: four guards at different heights, one climb and a gate, to judge the feel of the fighting. The guards come back 1.5 s after all four are cut. To play the full stage, set `GameConfig.Test.combatSetup` to `false`, or untick **Combat test** below the game in the browser.
+The game now opens with the **chain test**, a small area only for trying attack chains by hand: three guards in a row and a fourth on a platform above them, 140 points apart, all ready from the start and in view at once. The view holds still, there is no gate, and a restart (R) sets everything up again at once.
+
+Two more levels are unchanged: the **combat run** (four guards at different heights, one climb and a gate; the guards come back 1.5 s after all four are cut) and the **full stage**. Choose one in the list below the game in the browser, or with `GameConfig.Test.opening` in Swift (`.chain`, `.combat`, `.stage`).
 
 There are no shops, ads, cosmetics, further stages, alternate routes or pursuers.
 
@@ -38,7 +40,7 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | Path | What it holds |
 | --- | --- |
 | `Sources/Config/GameConfig.swift` | Every movement, wall, slam, slash, dash, combo, enemy, camera and touch value |
-| `Sources/Config/LevelLayout.swift` | Positions in the full stage and the combat test |
+| `Sources/Config/LevelLayout.swift` | Positions in the full stage, the combat run and the chain test |
 | `Sources/Core/PlayerStates.swift` | `MovementState`, `ActionState`, `EnemyState`, input and events |
 | `Sources/Core/PlayerController.swift` | The rules, with no drawing code |
 | `Sources/Input/InputRouter.swift` | Touches, keys and mouse become one input |
@@ -47,10 +49,10 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Sources/App/DemoPilot.swift` | Debug builds only: plays to a chosen moment for screenshots |
 | `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
-| `Tests/` | Rules, input, the combat flow, and 40 runs recorded from the browser version |
+| `Tests/` | Rules, input, the combat flow, and 46 runs recorded from the browser version |
 | `Web/index.html` | The same stage for the browser |
 
-`GameConfig.swift` and `LevelLayout.swift` hold the same numbers as `CONFIG`, `LEVEL` and `COMBAT` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
+`GameConfig.swift` and `LevelLayout.swift` hold the same numbers as `CONFIG`, `LEVEL`, `COMBAT` and `CHAIN` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
 
 ## Rules
 
@@ -87,7 +89,9 @@ From below the enemy's floor, the dash rises beside the edge first and then goes
 - If the ninja turns away, passes the place or comes closer than 70 points, the enemy waits inside the open tear. It steps out only when it is in front of the ninja again.
 - It cannot hurt or be hurt before `standing`. Touching it then slows the ninja for 0.5 s.
 
-## Playtest checklist (1 to 2 minutes, combat test)
+## Playtest checklist (1 to 2 minutes, combat run)
+
+In the chain test first: hold D and click three times, then jump back and click towards the guard above. R starts again.
 
 - [ ] Click four times quickly: four different slashes, no waiting between them.
 - [ ] Move and jump while slashing: nothing sticks.

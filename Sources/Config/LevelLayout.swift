@@ -1,6 +1,6 @@
 import Foundation
 
-/// The places of everything in a level. `LEVEL` and `COMBAT` in Web/index.html hold the same positions.
+/// The places of everything in a level. `LEVEL`, `COMBAT` and `CHAIN` in Web/index.html hold the same positions.
 struct LevelLayout {
     struct Solid {
         let left, bottom, right, top: Double
@@ -25,25 +25,30 @@ struct LevelLayout {
     let ink: [Ink]
     /// Passing a lantern lights it. A fall into the ink leads back to the last one.
     let lanterns: [Spot]
-    let target: Spot
+    let target: Spot?
     let enemies: [EnemySpot]
-    let finish: Spot
+    let finish: Spot?
     /// How far below an enemy's floor its entrance can start.
     var below = 1.0
     /// The pause before all enemies come back once every one is cut. Without a value they never do.
     var returnAfter: Double?
+    /// All enemies stand there from the start, without an entrance.
+    var isReady = false
+    /// The view holds still around this place. Without a value it follows the ninja.
+    var viewCenter: Double?
 
     /// The level the game opens with.
     static var opening: LevelLayout {
+        var level = GameConfig.standard.test.opening
         #if DEBUG
-        // For screenshots: `-level stage` or `-level combat`.
-        switch UserDefaults.standard.string(forKey: "level") {
-        case "stage": return firstStage
-        case "combat": return combatTest
-        default: break
-        }
+        // For screenshots: `-level stage`, `-level combat` or `-level chain`.
+        if let name = UserDefaults.standard.string(forKey: "level") { level = GameConfig.Test.Level(rawValue: name) ?? level }
         #endif
-        return GameConfig.standard.test.combatSetup ? combatTest : firstStage
+        switch level {
+        case .chain: return chainTest
+        case .combat: return combatTest
+        case .stage: return firstStage
+        }
     }
 
     /// The first stage: climbs, jumps over ink, pillars, guards and the Oni in front of the gate.
@@ -135,5 +140,29 @@ struct LevelLayout {
         finish: Spot(x: 2250, y: 380),
         below: 400,
         returnAfter: 1.5
+    )
+
+    /// The chain test: four enemies close together, all ready from the start and in view at once.
+    /// It has no gate; a restart sets it up again.
+    static let chainTest = LevelLayout(
+        start: Spot(x: 70, y: 0),
+        solids: [
+            Solid(left: -400, bottom: -400, right: 0, top: 900),
+            Solid(left: 0, bottom: -400, right: 680, top: 0),
+            Solid(left: 680, bottom: -400, right: 1080, top: 900),
+            Solid(left: 315, bottom: 95, right: 445, top: 108)
+        ],
+        ink: [],
+        lanterns: [],
+        target: nil,
+        enemies: [
+            EnemySpot(x: 240, y: 0),
+            EnemySpot(x: 380, y: 0),
+            EnemySpot(x: 520, y: 0),
+            EnemySpot(x: 380, y: 108)
+        ],
+        finish: nil,
+        isReady: true,
+        viewCenter: 340
     )
 }

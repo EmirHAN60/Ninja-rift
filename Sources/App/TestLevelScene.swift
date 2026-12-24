@@ -11,7 +11,7 @@ final class TestLevelScene: SKScene {
     private let world = SKNode()
     private let ninja: NinjaNode
     private let effects: EffectsLayer
-    private let target: TargetNode
+    private let target: TargetNode?
     private let enemies: [EnemyNode]
     private let tears: [TearNode]
     private let lanterns: [LanternNode]
@@ -52,7 +52,7 @@ final class TestLevelScene: SKScene {
         player = PlayerController(config: config, level: level)
         ninja = NinjaNode(ghosts: config.dash.trailMost)
         effects = EffectsLayer(level: level)
-        target = TargetNode(at: level.target)
+        target = level.target.map(TargetNode.init)
         enemies = level.enemies.map(EnemyNode.init)
         tears = level.enemies.map(TearNode.init)
         lanterns = level.lanterns.map(LanternNode.init)
@@ -86,18 +86,18 @@ final class TestLevelScene: SKScene {
             let bordersInk = level.ink.contains { $0.left <= solid.right && solid.right < $0.right }
             place(PaperArt.solid(solid, bordersInk: bordersInk, seed: UInt64(20 + index)), at: .zero, Layer.solid)
         }
-        place(PaperArt.gate(), at: pt(level.finish.x + 40, level.finish.y), Layer.gate)
+        if let finish = level.finish { place(PaperArt.gate(), at: pt(finish.x + 40, finish.y), Layer.gate) }
         if level.returnAfter != nil {
             place(SignNode(title: L10n.signDash, how: L10n.signAttackHow), at: pt(200, 0), Layer.sign)
-        } else {
+        } else if !level.isReady {
             place(SignNode(title: L10n.signAttack, how: L10n.signAttackHow), at: pt(390, 0), Layer.sign)
             place(SignNode(title: L10n.signWalls, how: L10n.signWallsHow), at: pt(930, 0), Layer.sign)
             place(SignNode(title: L10n.signSlam, how: L10n.signSlamHow), at: pt(1640, 400), Layer.sign)
             place(SignNode(title: L10n.signInk, how: L10n.signWallsHow), at: pt(2370, 400), Layer.sign)
         }
-        place(target, at: target.position, Layer.target)
+        if let target { place(target, at: target.position, Layer.target) }
         enemies.forEach { place($0, at: $0.position, Layer.target) }
-        tears.forEach { place($0, at: $0.position, Layer.tear) }
+        if !level.isReady { tears.forEach { place($0, at: $0.position, Layer.tear) } }
         lanterns.forEach { place($0, at: $0.position, Layer.lantern) }
         inks.forEach { place($0, at: $0.position, Layer.ink) }
         place(ninja, at: .zero, Layer.ninja)
@@ -195,7 +195,7 @@ final class TestLevelScene: SKScene {
 
     private func resetView() {
         previous = pt(player.x, player.y)
-        target.reset()
+        target?.reset()
         enemies.forEach { $0.reset() }
         tears.forEach { $0.reset() }
         lanterns.forEach { $0.setLit(false) }
@@ -204,6 +204,11 @@ final class TestLevelScene: SKScene {
         ninja.reset(at: previous)
         shake = (0, 0)
         placeCamera()
+    }
+
+    private var goal: String {
+        if player.level.isReady { return L10n.goalChain }
+        return player.level.returnAfter == nil ? L10n.goal : L10n.goalCombat
     }
 
     private func showCard() {
@@ -225,7 +230,7 @@ final class TestLevelScene: SKScene {
                 ),
                 action: L10n.again, width: width
             )
-            : CardNode(title: L10n.title, text: player.level.returnAfter == nil ? L10n.goal : L10n.goalCombat, action: L10n.start, width: width)
+            : CardNode(title: L10n.title, text: goal, action: L10n.start, width: width)
         node.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 148)
         node.zPosition = Layer.card
         stage.addChild(node)
@@ -276,7 +281,7 @@ final class TestLevelScene: SKScene {
         )
         let step = CGFloat(elapsed)
         ninja.show(player, at: shown, elapsed: step, clock: clock)
-        target.update(step)
+        target?.update(step)
         for (index, enemy) in player.enemies.enumerated() {
             enemies[index].update(enemy, times: config.entrance, elapsed: step)
             tears[index].update(enemy, times: config.entrance, elapsed: step)
@@ -319,7 +324,7 @@ final class TestLevelScene: SKScene {
             effects.blot(at: pt(x + 8, y + 3), count: 9, speed: 230, color: Theme.ink, spread: 0.7, aim: 0.4)
             startShake(config.camera.slamShake)
         case .targetCut:
-            target.cut()
+            target?.cut()
             effects.blot(at: pt(x, y + 34), count: 14, speed: 200, color: Theme.straw)
         case .bladeShown, .slitOpened:
             effects.blot(at: pt(x, y + 104), count: 5, speed: 80, color: Theme.torn)
@@ -347,7 +352,7 @@ final class TestLevelScene: SKScene {
         case .roundStarted:
             enemies.forEach { $0.reset() }
             tears.forEach { $0.reset() }
-            target.reset()
+            target?.reset()
         case .stumbled:
             effects.blot(at: pt(x, y + 30), count: 10, speed: 170, color: Theme.red)
             startShake(config.camera.wallShake * 2)
@@ -383,6 +388,9 @@ final class TestLevelScene: SKScene {
         let y = CGFloat(player.y)
         if player.isGrounded || [.wallSlide, .wallBounce, .dash].contains(player.movement) { floorY = y }
         floorY = min(max(floorY, y - CGFloat(config.camera.headroom)), y + CGFloat(config.camera.footroom))
+        if let center = player.level.viewCenter {
+            return pt(CGFloat(center) - viewWidth / 2, CGFloat(player.level.start.y - config.camera.lift))
+        }
         return pt(
             CGFloat(player.x) - viewWidth / 2 + look,
             floorY - CGFloat(config.camera.lift) + lead

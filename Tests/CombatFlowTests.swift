@@ -116,7 +116,7 @@ final class CombatFlowTests: XCTestCase {
 
     func testAHitKeepsTheSpeed() {
         let player = fight(enemies: [Spot(x: 300, y: 0)])
-        run(player, 20) { _ in PlayerInput(steer: 1) }
+        run(player, 50) { _ in PlayerInput(steer: 1) }
         var slowest = Double.infinity
         for tick in 0..<60 {
             player.step(PlayerInput(steer: 1, attack: tick == 0))
@@ -222,6 +222,19 @@ final class CombatFlowTests: XCTestCase {
             return
         }
         XCTFail("The dash never reached the wall")
+    }
+
+    // MARK: Chain test
+
+    func testChainTestIsReadyAtOnceAndAfterEveryRestart() {
+        let player = PlayerController(level: .chainTest)
+        XCTAssertEqual(player.enemies.map(\.phase), Array(repeating: .standing, count: 4))
+        run(player, 40, attackOnce)
+        XCTAssertEqual(player.enemies.map(\.phase), [.cut, .standing, .standing, .standing], "The first is in reach from the start")
+        player.restart()
+        XCTAssertEqual(player.enemies.map(\.phase), Array(repeating: .standing, count: 4))
+        XCTAssertEqual(player.x, player.level.start.x)
+        XCTAssertEqual(player.combo, 0)
     }
 
     // MARK: Slam

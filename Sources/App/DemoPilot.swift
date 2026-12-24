@@ -8,6 +8,8 @@ final class DemoPilot {
         case attack, slide, bounce, slam, blade, slit, curl, step, enemy, cut, ink, climb, pillars, edge, fall, oni, finish
         /// In the combat test
         case second, third, fourth, warning, strike, dash, combo, chain
+        /// In the chain test, before the first press
+        case ready
     }
 
     private let moment = UserDefaults.standard.string(forKey: "demoUntil").flatMap(Moment.init)
@@ -38,7 +40,8 @@ final class DemoPilot {
         var input = PlayerInput(steer: 1)
         let level = player.level
         if level.returnAfter != nil { return combatInput(for: player, moment) }
-        if player.x > level.target.x - 60, once("attack") { input.attack = true }
+        guard let target = level.target else { return PlayerInput() }
+        if player.x > target.x - 60, once("attack") { input.attack = true }
         if player.isGrounded, isAtEdge(player) { input.jump = true }
         // For a picture of a fall, one jump is left out.
         if moment == .fall, player.falls == 0, player.x > 7440, player.x < 7640 { input.jump = false }
@@ -110,6 +113,7 @@ final class DemoPilot {
         case .strike: since(.enemyStruck, 1)
         case .dash: since(.dashed, 5)
         case .combo: player.combo >= 3
+        case .ready: frame > 10
         case .chain: player.enemies.filter { $0.phase == .cut }.count >= 3 && player.movement == .dash
         }
     }

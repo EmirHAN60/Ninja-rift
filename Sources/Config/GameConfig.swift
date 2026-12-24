@@ -232,8 +232,14 @@ struct GameConfig {
         /// Test switch: arrows that move the ninja while the mouse points at them, so both mouse buttons stay free.
         var mouseArrows = false
     }
+
     struct Test {
-        /// Opens the combat test instead of the full stage.
-        var combatSetup = true
+        enum Level: String {
+            /// Four guards close together, the run through the combat test with its gate, or the full stage.
+            case chain, combat, stage
+        }
+
+        /// The level the game opens with.
+        var opening = Level.chain
     }
 }

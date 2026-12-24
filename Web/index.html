@@ -14,7 +14,7 @@ body{background:#1d2438;color:#f4e9d2;font:600 17px/1.35 'Barlow Condensed','Ave
 main{flex:1;min-height:0;display:grid;place-items:center}
 canvas{display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 footer{display:flex;flex-wrap:wrap;gap:4px 22px;justify-content:center;padding:8px 16px 10px}
-label{cursor:pointer}input{width:17px;height:17px;accent-color:#d1402f;vertical-align:-2px}
+label{cursor:pointer}select{font:inherit;color:inherit;background:#2f3c5c;border:1px solid #8f7f8f;border-radius:6px;padding:2px 8px}option{color:#fff8e8;background:#2f3c5c}input{width:17px;height:17px;accent-color:#d1402f;vertical-align:-2px}
 footer b{color:#ffb39f;font-weight:700}
 </style>
 </head>
@@ -140,6 +140,25 @@ const COMBAT = {
   returnAfter: 1.5
 };
 
+// The chain test: four guards close together, all ready from the start and in view at once. No gate; a restart sets it up again.
+const CHAIN = {
+  start: { x: 70, y: 0 },
+  solids: [
+    [-400, -400, 0, 900],
+    [0, -400, 680, 0],
+    [680, -400, 1080, 900],
+    [315, 95, 445, 108]
+  ],
+  ink: [],
+  lanterns: [],
+  target: null,
+  enemies: [{ x: 240, y: 0 }, { x: 380, y: 0 }, { x: 520, y: 0 }, { x: 380, y: 108 }],
+  finish: null,
+  ready: true,
+  // The view holds still around this place.
+  viewCenter: 340
+};
+
 const approach = (value, goal, step) =>
   value < goal ? Math.min(value + step, goal) : Math.max(value - step, goal);
 
@@ -192,7 +211,7 @@ class PlayerController {
     this.steerFacing = 1;
     this.targetCut = false;
     this.targetCounted = false;
-    this.enemies = this.level.enemies.map(e => ({ counted: false, x: e.x, y: e.y, elite: !!e.elite, phase: 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0 }));
+    this.enemies = this.level.enemies.map(e => ({ counted: false, x: e.x, y: e.y, elite: !!e.elite, phase: this.level.ready ? 'standing' : 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0 }));
     this.contactPause = 0;
     this.wallJumps = 0;
     this.falls = 0;
@@ -204,7 +223,7 @@ class PlayerController {
 
   /// Every guard counts once per run, also after a new round has brought it back.
   get cuts() { return (this.targetCounted ? 1 : 0) + this.enemies.filter(e => e.counted).length; }
-  get skipped() { return this.enemies.length + 1 - this.cuts; }
+  get skipped() { return this.enemies.length + (this.level.target ? 1 : 0) - this.cuts; }
   get grounded() { return this.movement === 'run' || (this.movement === 'cleared' && this.vy === 0); }
   get canRestart() { return this.movement === 'cleared' && this.clearedTime >= this.config.finish.restartDelay; }
 
@@ -254,7 +273,7 @@ class PlayerController {
 
     this.updateLanterns();
     if (this.touchesInk()) { this.returnToLantern(); return; }
-    if (this.x >= this.level.finish.x && this.y >= this.level.finish.y - 1) {
+    if (this.level.finish && this.x >= this.level.finish.x && this.y >= this.level.finish.y - 1) {
       this.movement = 'cleared';
       this.events.push({ kind: 'cleared', x: this.x, y: this.y });
     }
@@ -618,7 +637,7 @@ class PlayerController {
     const c = this.config, now = c.attack.slashes[this.slash];
     const striking = this.action === 'slashing' && (this.movement !== 'dash' || this.passing) && this.attackTime >= now.hitFrom;
     // One press, one guard: a dash cuts only the guard it was aimed at.
-    if (striking && !this.dashEnemy && !this.targetCut && this.bladeReaches(this.level.target, c.target)) this.cutTarget();
+    if (striking && !this.dashEnemy && this.level.target && !this.targetCut && this.bladeReaches(this.level.target, c.target)) this.cutTarget();
     this.attackGap = Math.max(0, this.attackGap - dt);
     for (const enemy of this.enemies) {
       this.updateEntrance(enemy, dt);
@@ -734,7 +753,7 @@ class PlayerController {
   slamTargets() {
     const inReach = spot =>
       Math.abs(spot.x - this.x) <= this.config.slam.reach && Math.abs(spot.y - this.y) < 1;
-    if (!this.targetCut && inReach(this.level.target)) this.cutTarget();
+    if (this.level.target && !this.targetCut && inReach(this.level.target)) this.cutTarget();
     for (const enemy of this.enemies) if (enemy.phase === 'standing' && inReach(enemy)) this.cutEnemy(enemy);
   }
 
@@ -758,7 +777,8 @@ const TEXT = {
     goal: 'Cross the paper valley, beat the Oni and reach the red gate.',
     start: 'Click or press Space to start', startTouch: 'Tap to start',
     signAttack: 'Cut the target', signWalls: 'Jump from wall to wall', signSlam: 'Dive down from the air', signInk: 'Jump over the ink', signDash: 'Attack towards a guard to dash',
-    goalCombat: 'Combat test: cut all four guards before the combo runs out.', combat: 'Combat test', hits: 'hits',
+    goalChain: 'Chain test: four guards, all ready. R sets them up again at once.',
+    goalCombat: 'Combat run: cut all four guards before the combo runs out.', levels: ['Chain test', 'Combat run', 'Full stage'], hits: 'hits',
     attackMouse: 'Left click', attackTouch: 'Blade button',
     jumpMouse: 'Space or right click', jumpTouch: 'Arrow button',
     slamMouse: 'S', slamTouch: 'Swipe down',
@@ -774,7 +794,8 @@ const TEXT = {
     goal: 'Kâğıt vadiyi geç, Oni’yi yen ve kırmızı kapıya ulaş.',
     start: 'Başlamak için tıkla veya Boşluk tuşuna bas', startTouch: 'Başlamak için dokun',
     signAttack: 'Hedefi kes', signWalls: 'Duvardan duvara zıpla', signSlam: 'Havadan aşağı dal', signInk: 'Mürekkebin üstünden zıpla', signDash: 'Muhafıza doğru saldır ve atıl',
-    goalCombat: 'Dövüş testi: kombo bitmeden dört muhafızı da kes.', combat: 'Dövüş testi', hits: 'vuruş',
+    goalChain: 'Zincir testi: dört muhafız da hazır. R hepsini anında geri getirir.',
+    goalCombat: 'Dövüş koşusu: kombo bitmeden dört muhafızı da kes.', levels: ['Zincir testi', 'Dövüş koşusu', 'Tam bölüm'], hits: 'vuruş',
     attackMouse: 'Sol tık', attackTouch: 'Kılıç düğmesi',
     jumpMouse: 'Boşluk veya sağ tık', jumpTouch: 'Ok düğmesi',
     slamMouse: 'S', slamTouch: 'Aşağı kaydır',
@@ -1010,8 +1031,9 @@ function joints(a, facing) {
 
 // ---- Game --------------------------------------------------------------
 const canvas = document.getElementById('game'), g = canvas.getContext('2d');
-// The combat test opens first in this checkpoint. The switch below the game leads to the full stage.
-let level = COMBAT;
+// The chain test opens first in this checkpoint. The switch below the game leads to the other two.
+const LEVELS = [CHAIN, COMBAT, LEVEL];
+let level = CHAIN;
 let player = new PlayerController(CONFIG, level);
 const router = new InputRouter();
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1028,7 +1050,7 @@ function resetEffects() {
   flex = crease = null; cutTime = 0; resetTears(); phase = wipe = 0; ghosts = [];
   cloak = Array.from({ length: 5 }, () => [player.x, player.y + 42]);
 }
-function resetTears() { tears = player.enemies.map(() => ({ age: 0, closed: 0 })); }
+function resetTears() { tears = player.enemies.map(() => ({ age: 0, closed: level.ready ? 1 : 0 })); }
 function placeCamera() { floorY = player.y; look = CONFIG.camera.ahead; lead = 0; camera = goalCamera(player); }
 /// The view stays on the last floor during a jump, so ledges stay in sight. It climbs along with wall jumps and dashes,
 /// looks up during a climb and looks down during a long fall.
@@ -1036,6 +1058,7 @@ function goalCamera(p) {
   const c = CONFIG.camera;
   if (p.grounded || ['wallSlide', 'wallBounce', 'dash'].includes(p.movement)) floorY = p.y;
   floorY = Math.min(Math.max(floorY, p.y - c.headroom), p.y + c.footroom);
+  if (level.viewCenter !== undefined) return { x: level.viewCenter - view.w / 2, y: level.start.y - c.lift };
   return { x: p.x - view.w / 2 + look, y: floorY - c.lift + lead };
 }
 function goalLead(p) {
@@ -1180,7 +1203,7 @@ function draw() {
   if (wipe > 0) { g.fillStyle = THEME.ink; g.globalAlpha = wipe; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1; }
   if (started && player.combo > 1) drawCombo();
   if (started && player.movement !== 'cleared') { if (touchMode) drawButtons(); else if (INPUT.mouseArrows) drawArrows(); }
-  if (!started) card('Ninja Rift', level === COMBAT ? TEXT.goalCombat : TEXT.goal, touchMode ? TEXT.startTouch : TEXT.start);
+  if (!started) card('Ninja Rift', level === CHAIN ? TEXT.goalChain : level === COMBAT ? TEXT.goalCombat : TEXT.goal, touchMode ? TEXT.startTouch : TEXT.start);
   else if (player.canRestart) card(TEXT.done, TEXT.result(player.cuts, player.enemies.length + 1, player.falls, (player.time - player.clearedTime).toFixed(1)), touchMode ? TEXT.againTouch : TEXT.again);
 }
 
@@ -1237,7 +1260,7 @@ function drawCombo() {
 }
 
 function drawSigns() {
-  const signs = level === COMBAT ? [[200, 0, TEXT.signDash, touchMode ? TEXT.attackTouch : TEXT.attackMouse]] : [
+  const signs = level === CHAIN ? [] : level === COMBAT ? [[200, 0, TEXT.signDash, touchMode ? TEXT.attackTouch : TEXT.attackMouse]] : [
     [390, 0, TEXT.signAttack, touchMode ? TEXT.attackTouch : TEXT.attackMouse],
     [930, 0, TEXT.signWalls, touchMode ? TEXT.jumpTouch : TEXT.jumpMouse],
     [1640, 400, TEXT.signSlam, touchMode ? TEXT.slamTouch : TEXT.slamMouse],
@@ -1265,6 +1288,7 @@ function paper(x, y, w, h, color) {
 }
 
 function drawGate() {
+  if (!level.finish) return;
   const x = X(level.finish.x + 40), y = Y(level.finish.y);
   if (x > view.w + 160) return;
   torii(g, x + 4, y + 4, 190, 170, 'rgba(25,15,30,.3)');
@@ -1307,6 +1331,7 @@ function drawFlex() {
 }
 
 function drawTarget() {
+  if (!level.target) return;
   const { x, y } = level.target, cx = X(x), age = player.targetCut ? clock - cutTime : 0;
   if (cx < -120 || cx > view.w + 80) return;
   shadow(cx, Y(y), 20);
@@ -1603,13 +1628,22 @@ function help() {
     const span = document.createElement('span'), b = document.createElement('b');
     b.textContent = name; span.append(b, ' ' + what); return span;
   }));
-  footer.append(option('combat-test', TEXT.combat, level === COMBAT, on => {
-    level = on ? COMBAT : LEVEL;
+  footer.append(levelSwitch(chosen => {
+    level = chosen;
     player = new PlayerController(CONFIG, level);
     started = false; router.clear(); resetEffects(); previous = { x: player.x, y: player.y }; layout();
   }));
   if (touchMode) return;
   footer.append(option('mouse-arrows', TEXT.mouseOnly, INPUT.mouseArrows, on => { INPUT.mouseArrows = on; router.pointed = 0; }));
+}
+
+/// The three test levels. The focus goes back to the game, so the keys keep working.
+function levelSwitch(change) {
+  const list = document.createElement('select');
+  list.id = 'level'; list.setAttribute('aria-label', TEXT.levels.join(', '));
+  TEXT.levels.forEach((name, i) => list.append(new Option(name, i, false, LEVELS[i] === level)));
+  list.addEventListener('change', () => { change(LEVELS[list.value]); document.getElementById('level')?.blur(); });
+  return list;
 }
 
 function option(id, text, checked, change) {

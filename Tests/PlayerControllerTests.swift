@@ -18,9 +18,10 @@ final class PlayerControllerTests: XCTestCase {
     func testRecordedBrowserRunsMatch() throws {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "recorded-runs", withExtension: "json"))
         let runs = try JSONDecoder().decode([Run].self, from: Data(contentsOf: file))
-        XCTAssertEqual(runs.count, 37)
+        XCTAssertEqual(runs.count, 46)
+        let levels = ["stage": LevelLayout.firstStage, "combat": .combatTest, "chain": .chainTest]
         for run in runs {
-            let player = PlayerController(level: run.combat ? .combatTest : .firstStage)
+            let player = PlayerController(level: levels[run.level]!)
             var events: [String] = []
             var steer = 0.0
             var next = 0

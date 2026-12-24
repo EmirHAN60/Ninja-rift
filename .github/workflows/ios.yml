@@ -73,6 +73,7 @@ jobs:
           for moment in second third fourth warning strike dash combo chain; do
             shot "combat-$moment" -level combat -demoUntil "$moment"
           done
+          shot chain-test -level chain -demoUntil ready
           shot finish-turkish -level stage -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR
 
       # Lets tools that can read logs, but not download artifacts, see the pictures.

@@ -5,6 +5,7 @@ enum L10n {
     static var title: String { text("title") }
     static var goal: String { text("goal") }
     static var goalCombat: String { text("goal.combat") }
+    static var goalChain: String { text("goal.chain") }
     static var hits: String { text("hits") }
     static var signDash: String { text("sign.dash") }
     static var start: String { text("start") }
