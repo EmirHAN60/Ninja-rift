@@ -29,7 +29,8 @@ footer b{color:#ffb39f;font-weight:700}
 const CONFIG = {
   tick: 1 / 120,
   body: { width: 26, height: 52 },
-  run: { speed: 260, acceleration: 1800, braking: 2200, turning: 3000 },
+  // easing: how slowly speed above the running speed fades while the direction is held.
+  run: { speed: 260, acceleration: 1800, braking: 2200, turning: 3000, easing: 500 },
   air: { gravity: 1700, fallLimit: 760, acceleration: 900, drag: 500 },
   jump: { velocity: 620, buffer: 0.13, coyote: 0.10 },
   wall: {
@@ -45,20 +46,25 @@ const CONFIG = {
       { cut: 0.15, hitFrom: 0.03, recovery: 0.12, reach: 68 },
       { cut: 0.22, hitFrom: 0.05, recovery: 0.18, reach: 76 }
     ],
-    chainWindow: 0.45, buffer: 0.12, below: 8, above: 14
+    // afterHit: once a slash has hit, the next press may interrupt the rest of the cut this much later.
+    chainWindow: 0.45, buffer: 0.12, afterHit: 0.05, below: 8, above: 14
   },
   dash: {
-    range: 230, height: 150, speed: 900, longest: 0.28, stop: 46, nearest: 58, exitSpeed: 200, exitRise: 170
+    range: 230, height: 150, speed: 900, longest: 0.28, stop: 46, nearest: 58, exitSpeed: 360, exitRise: 170,
+    // How far past the guard the cut carries the ninja, the free room it needs beyond that, how far it stays from the next guard, and the time after a cut without stumbling.
+    through: 50, margin: 10, spacing: 60, grace: 0.25,
+    // Afterimages: one every so many points of the path, how long each lasts, and how many at most.
+    trailSpacing: 24, trailLife: 0.3, trailMost: 14
   },
   combo: { timeout: 5 },
   target: { width: 30, height: 54 },
   enemy: { width: 40, height: 84, stumble: 0.5, stumbleSpeed: 0.35, contactPause: 1,
     range: 80, windup: 0.55, strike: 0.14, rest: 1.1, strikeReach: 72, push: 220, attackers: 1, attackGap: 0.35 },
-  entrance: { blade: 0.25, slit: 0.25, curl: 0.2, step: 0.3, reaction: 0.4, clearance: 70, slowest: 120, above: 160 },
+  entrance: { blade: 0.25, slit: 0.25, curl: 0.2, step: 0.3, reaction: 0.65, clearance: 70, slowest: 120, above: 160 },
   ink: { depth: 24 },
   finish: { restartDelay: 0.5, braking: 420 },
   camera: {
-    viewHeight: 420, ahead: 110, followLook: 2, lift: 105, headroom: 170, footroom: 20, followX: 5, followY: 7,
+    viewHeight: 420, ahead: 110, followLook: 2, lift: 105, headroom: 170, footroom: 20, roomBelow: 80, roomAbove: 50, followX: 5, followY: 7,
     climbLead: 60, fallLead: 80, leadFollow: 5,
     slamShake: 5, wallShake: 1.5, shakeTime: 0.18
   }
@@ -127,7 +133,7 @@ const COMBAT = {
   ink: [],
   lanterns: [],
   target: { x: 330, y: 0 },
-  enemies: [{ x: 620, y: 0 }, { x: 830, y: 95 }, { x: 1200, y: 190 }, { x: 1840, y: 380 }],
+  enemies: [{ x: 500, y: 0 }, { x: 830, y: 95 }, { x: 1200, y: 190 }, { x: 1840, y: 380 }],
   finish: { x: 2250, y: 380 },
   // How far below an enemy's floor its entrance can start, and the pause before a new round.
   below: 400,
@@ -160,6 +166,11 @@ class PlayerController {
     this.nextSlash = false;
     this.dashTime = 0;
     this.dashX = this.dashY = 0;
+    this.dashEnemy = null;
+    this.dashExit = this.dashFrom = 0;
+    this.passing = false;
+    this.attackWay = 1;
+    this.hitTime = -1;
     this.combo = 0;
     this.comboTime = 0;
     this.attackGap = 0;
@@ -179,7 +190,8 @@ class PlayerController {
     this.steering = 0;
     this.steerFacing = 1;
     this.targetCut = false;
-    this.enemies = this.level.enemies.map(e => ({ x: e.x, y: e.y, elite: !!e.elite, phase: 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0 }));
+    this.targetCounted = false;
+    this.enemies = this.level.enemies.map(e => ({ counted: false, x: e.x, y: e.y, elite: !!e.elite, phase: 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0 }));
     this.contactPause = 0;
     this.wallJumps = 0;
     this.falls = 0;
@@ -189,7 +201,9 @@ class PlayerController {
     this.events = [];
   }
 
-  get cuts() { return (this.targetCut ? 1 : 0) + this.enemies.filter(e => e.phase === 'cut').length; }
+  /// Every guard counts once per run, also after a new round has brought it back.
+  get cuts() { return (this.targetCounted ? 1 : 0) + this.enemies.filter(e => e.counted).length; }
+  get skipped() { return this.enemies.length + 1 - this.cuts; }
   get grounded() { return this.movement === 'run' || (this.movement === 'cleared' && this.vy === 0); }
   get canRestart() { return this.movement === 'cleared' && this.clearedTime >= this.config.finish.restartDelay; }
 
@@ -221,6 +235,13 @@ class PlayerController {
     this.steering = Math.abs(input.steer) < 0.1 ? 0 : Math.max(-1, Math.min(1, input.steer));
 
     this.steerFacing = this.steering === 0 ? this.facing : Math.sign(this.steering);
+    // The direction belongs to the press, also when the slash has to wait.
+    if (input.attack) this.attackWay = this.steerFacing;
+    // Once the guard is cut, a jump or a turn ends the pass at once.
+    if (this.passing && (!this.dashEnemy || this.dashEnemy.phase === 'cut')) {
+      if (this.steering * this.facing < 0) { this.endDash(false); this.vx = 0; }
+      else if (this.jumpBuffer > 0 && this.onFloor()) this.endDash(false);
+    }
     this.updateAttack(dt);
     if (input.slam) this.startSlam();
     this.tryJump();
@@ -263,6 +284,8 @@ class PlayerController {
     this.action = 'none';
     this.jumpBuffer = this.attackBuffer = this.groundCoyote = this.wallCoyote = 0;
     this.wallSide = this.slideTime = this.stumbleTime = this.dashTime = this.chainTime = 0;
+    this.passing = false;
+    this.dashEnemy = null;
     this.combo = this.comboTime = 0;
     this.nextSlash = false;
     this.events.push({ kind: 'returned', x: this.x, y: this.y });
@@ -273,10 +296,11 @@ class PlayerController {
     const a = this.config.attack, now = a.slashes[this.slash];
     this.chainTime = Math.max(0, this.chainTime - dt);
     if (this.action !== 'none') {
-      // During a dash the blade is held back, so the cut lands on arrival.
-      this.attackTime = this.movement === 'dash' ? Math.min(this.attackTime + dt, now.hitFrom) : this.attackTime + dt;
+      // On the way to a guard the blade is held back, so the cut lands on arrival.
+      this.attackTime = this.movement === 'dash' && !this.passing ? Math.min(this.attackTime + dt, now.hitFrom) : this.attackTime + dt;
       if (this.action === 'slashing' && this.attackBuffer > 0) { this.nextSlash = true; this.attackBuffer = 0; }
-      if (this.action === 'slashing' && this.attackTime >= now.cut) this.action = 'recovering';
+      const free = this.nextSlash && this.hitTime >= 0 && this.attackTime >= this.hitTime + a.afterHit;
+      if (this.action === 'slashing' && (free || this.attackTime >= now.cut)) this.action = 'recovering';
       if (this.action === 'recovering' && this.attackTime >= now.cut + now.recovery) {
         this.action = 'none';
         this.chainTime = a.chainWindow;
@@ -289,13 +313,17 @@ class PlayerController {
     this.attackBuffer = 0;
     this.nextSlash = false;
     this.chainTime = 0;
+    this.hitTime = -1;
+    this.dashEnemy = null;
+    if (this.passing && this.attackWay !== this.facing) { this.endDash(false); this.vx = 0; }
+    if (this.movement === 'run' || this.movement === 'jump') this.facing = this.attackWay;
     this.events.push({ kind: 'attacked', x: this.x, y: this.y });
     this.startDash();
   }
 
   /// One press, one target: the nearest standing enemy in the pressed direction that is on screen, in range and not behind paper.
   dashTarget() {
-    const d = this.config.dash, body = this.config.body, size = this.config.enemy, v = this.view, way = this.steerFacing;
+    const d = this.config.dash, body = this.config.body, size = this.config.enemy, v = this.view, way = this.attackWay;
     let best = null, nearest = Infinity;
     for (const enemy of this.enemies) {
       const ahead = (enemy.x - this.x) * way, height = enemy.y - this.y, distance = Math.sqrt(ahead * ahead + height * height);
@@ -322,6 +350,21 @@ class PlayerController {
     });
   }
 
+  /// Where a dash through this guard may end: past it, on the same floor, clear of paper and short of the next guard.
+  /// Without room it ends in front of the guard.
+  exitBehind(enemy, way) {
+    const d = this.config.dash, half = this.config.body.width / 2, tall = this.config.body.height, from = enemy.x - way * d.stop;
+    for (let past = d.through; past > -d.stop; past -= 8) {
+      const x = enemy.x + way * past, far = x + way * d.margin, left = Math.min(from, far) - half, right = Math.max(from, far) + half;
+      const floor = this.level.solids.some(s => Math.abs(enemy.y - s[3]) < 0.001 && far - half >= s[0] && far + half <= s[2]);
+      const paper = this.level.solids.some(s => right > s[0] && left < s[2] && enemy.y + tall > s[1] && enemy.y < s[3]);
+      const crowded = this.enemies.some(o => o !== enemy && (o.phase === 'standing' || o.phase === 'step') &&
+        Math.abs(o.y - enemy.y) < tall && (o.x - enemy.x) * way > 0 && (o.x - x) * way < d.spacing);
+      if (floor && !paper && !crowded) return x;
+    }
+    return from;
+  }
+
   startDash() {
     if (this.movement === 'groundSlam' || this.movement === 'cleared') return;
     const d = this.config.dash, enemy = this.dashTarget();
@@ -330,9 +373,13 @@ class PlayerController {
     const way = Math.sign(enemy.x - this.x);
     if (Math.abs(enemy.x - this.x) <= d.nearest && Math.abs(enemy.y - this.y) < this.config.body.height) { this.facing = way; return; }
     const goalX = Math.abs(enemy.x - this.x) <= d.stop ? this.x : enemy.x - way * d.stop;
-    const far = Math.sqrt((goalX - this.x) ** 2 + (enemy.y - this.y) ** 2);
+    const far = Math.max(0.001, Math.sqrt((goalX - this.x) ** 2 + (enemy.y - this.y) ** 2));
     this.facing = way;
     this.movement = 'dash';
+    this.dashEnemy = enemy;
+    this.dashExit = this.exitBehind(enemy, way);
+    this.passing = false;
+    this.dashFrom = Math.max(0, this.vx * way);
     this.dashTime = Math.min(d.longest, far / d.speed);
     this.dashX = (goalX - this.x) / far * d.speed;
     this.dashY = (enemy.y - this.y) / far * d.speed;
@@ -343,12 +390,25 @@ class PlayerController {
     this.events.push({ kind: 'dashed', x: this.x, y: this.y });
   }
 
+  /// The second part of a dash: level, straight through the guard it was aimed at.
+  startPass() {
+    const left = (this.dashExit - this.x) * this.facing;
+    if (this.passing || left <= 0.001 || Math.abs(this.y - this.dashEnemy.y) > 1) return false;
+    this.passing = true;
+    this.dashTime = left / this.config.dash.speed;
+    this.dashX = this.facing * this.config.dash.speed;
+    this.dashY = 0;
+    return true;
+  }
+
   /// Hands control back at once. The dash never goes on after a collision.
   endDash(hitWall) {
     const d = this.config.dash;
     this.dashTime = 0;
     this.movement = this.onFloor() ? 'run' : 'jump';
-    this.vx = hitWall ? 0 : this.facing * d.exitSpeed;
+    this.passing = false;
+    // The speed carries on: never slower than before the dash.
+    this.vx = hitWall ? 0 : this.facing * Math.max(d.exitSpeed, this.dashFrom);
     // A small lift in the air leaves time for the next slash.
     this.vy = this.movement === 'run' || hitWall ? 0 : d.exitRise;
     this.events.push({ kind: hitWall ? 'dashStopped' : 'dashEnded', x: this.x, y: this.y });
@@ -362,6 +422,7 @@ class PlayerController {
   startSlam() {
     if (this.movement === 'run' || this.movement === 'groundSlam' || (this.movement === 'dash' && this.onFloor())) return;
     this.movement = 'groundSlam';
+    this.passing = false;
     this.dashTime = 0;
     this.hangTime = this.config.slam.hang;
     this.wallCoyote = 0;
@@ -414,6 +475,8 @@ class PlayerController {
         rate = c.air.acceleration;
       }
       if (steer !== 0) this.facing = Math.sign(steer);
+      // Speed from a dash fades instead of stopping short.
+      if (steer * this.vx > 0 && Math.abs(this.vx) > c.run.speed) rate = c.run.easing;
     }
     if (this.stumbleTime > 0) goal *= c.enemy.stumbleSpeed;
     this.vx = approach(this.vx, goal, rate * dt);
@@ -467,7 +530,7 @@ class PlayerController {
         this.endDash(true);
         // The wall can be gripped in the same step, so a waiting jump becomes a wall jump.
         if (this.movement !== 'run') this.updateWall(dt);
-      } else if (landed || this.dashTime <= 1e-9) this.endDash(false);
+      } else if ((landed || this.dashTime <= 1e-9) && !this.startPass()) this.endDash(false);
       return;
     }
 
@@ -525,14 +588,15 @@ class PlayerController {
 
   updateTargets(dt) {
     const c = this.config, now = c.attack.slashes[this.slash];
-    const striking = this.action === 'slashing' && this.movement !== 'dash' && this.attackTime >= now.hitFrom;
-    if (striking && !this.targetCut && this.bladeReaches(this.level.target, c.target)) this.cutTarget();
+    const striking = this.action === 'slashing' && (this.movement !== 'dash' || this.passing) && this.attackTime >= now.hitFrom;
+    // One press, one guard: a dash cuts only the guard it was aimed at.
+    if (striking && !this.dashEnemy && !this.targetCut && this.bladeReaches(this.level.target, c.target)) this.cutTarget();
     this.attackGap = Math.max(0, this.attackGap - dt);
     for (const enemy of this.enemies) {
       this.updateEntrance(enemy, dt);
       // Only a complete entrance makes an enemy dangerous.
       if (enemy.phase !== 'standing') continue;
-      if (striking && this.bladeReaches(enemy, c.enemy)) { this.cutEnemy(enemy); continue; }
+      if (striking && (!this.dashEnemy || this.dashEnemy === enemy) && this.bladeReaches(enemy, c.enemy)) { this.cutEnemy(enemy); continue; }
       this.updateEnemyAttack(enemy, dt);
       if (this.contactPause === 0 && this.movement !== 'dash' && this.action !== 'slashing' &&
           Math.abs(this.x - enemy.x) < (c.body.width + c.enemy.width) / 2 &&
@@ -587,6 +651,10 @@ class PlayerController {
   }
 
   countHit() {
+    // A cut never costs speed or control.
+    this.hitTime = this.attackTime;
+    this.stumbleTime = 0;
+    this.contactPause = Math.max(this.contactPause, this.config.dash.grace);
     this.combo += 1;
     this.comboTime = this.config.combo.timeout;
   }
@@ -643,7 +711,7 @@ class PlayerController {
   }
 
   cutTarget() {
-    this.targetCut = true;
+    this.targetCut = this.targetCounted = true;
     this.countHit();
     this.events.push({ kind: 'targetCut', x: this.level.target.x, y: this.level.target.y });
   }
@@ -651,6 +719,7 @@ class PlayerController {
   cutEnemy(enemy) {
     this.countHit();
     enemy.phase = 'cut';
+    enemy.counted = true;
     enemy.time = 0;
     this.events.push({ kind: 'enemyCut', x: enemy.x, y: enemy.y });
   }
@@ -666,7 +735,7 @@ const TEXT = {
     jumpMouse: 'Space or right click', jumpTouch: 'Arrow button',
     slamMouse: 'S', slamTouch: 'Swipe down',
     done: 'You reached the gate',
-    result: (cuts, all, falls, time) => `Cuts ${cuts} of ${all}   ·   Falls ${falls}   ·   ${time} s`,
+    result: (cuts, all, falls, time) => `Cuts ${cuts} of ${all}   ·   Skipped ${all - cuts}   ·   Falls ${falls}   ·   ${time} s`,
     again: 'Click or press Space to run again', againTouch: 'Tap to run again',
     help: [['A / D', 'move'], ['Space', 'jump'], ['Left click', 'attack'], ['S', 'dive in the air'], ['R', 'restart']],
     mouseOnly: 'Mouse only: arrows to move, right click jumps',
@@ -682,7 +751,7 @@ const TEXT = {
     jumpMouse: 'Boşluk veya sağ tık', jumpTouch: 'Ok düğmesi',
     slamMouse: 'S', slamTouch: 'Aşağı kaydır',
     done: 'Kapıya ulaştın',
-    result: (cuts, all, falls, time) => `Kesilen ${cuts} / ${all}   ·   Düşme ${falls}   ·   ${time} sn`,
+    result: (cuts, all, falls, time) => `Kesilen ${cuts} / ${all}   ·   Atlanan ${all - cuts}   ·   Düşme ${falls}   ·   ${time} sn`,
     again: 'Tekrar koşmak için tıkla veya Boşluk tuşuna bas', againTouch: 'Tekrar koşmak için dokun',
     help: [['A / D', 'hareket'], ['Boşluk', 'zıpla'], ['Sol tık', 'saldır'], ['S', 'havada dal'], ['R', 'yeniden başla']],
     mouseOnly: 'Sadece fare: hareket için oklar, sağ tık zıplatır',
@@ -923,7 +992,7 @@ let started = false, view = { w: 800, h: CONFIG.camera.viewHeight, scale: 1 }, a
 let camera = { x: 0, y: 0 }, floorY = 0, shake = { time: 0, size: 0 }, spare = 0, last = 0, clock = 0;
 let previous = { x: player.x, y: player.y };
 let phase = 0, pose = POSES.stand(), cloak = [], blots = [], flex = null, crease = null;
-let cutTime = 0, look = 0, lead = 0, wipe = 0, ghosts = [], ghostWait = 0;
+let cutTime = 0, look = 0, lead = 0, wipe = 0, ghosts = [], trail = 0;
 // For each enemy: how long its tear is visible, and how far it has closed again.
 let tears = [];
 
@@ -969,7 +1038,7 @@ function react(e) {
       crease = { x: e.x, y: e.y, age: 0 };
       blot(e.x - 8, e.y + 3, 9, 230, THEME.ink, 0.7, 2.75); blot(e.x + 8, e.y + 3, 9, 230, THEME.ink, 0.7, 0.4);
       shake = { time: c.shakeTime, size: c.slamShake }; break;
-    case 'dashed': blot(e.x, e.y + 20, 7, 130, THEME.ink, 1.4, player.facing > 0 ? 3.14 : 0); ghostWait = 0; break;
+    case 'dashed': blot(e.x, e.y + 20, 7, 130, THEME.ink, 1.4, player.facing > 0 ? 3.14 : 0); break;
     case 'dashStopped': blot(e.x + player.facing * 13, e.y + 26, 8, 120, THEME.torn); shake = { time: c.shakeTime, size: c.wallShake }; break;
     case 'wasHit': blot(e.x, e.y + 30, 14, 200, THEME.red); shake = { time: c.shakeTime, size: c.wallShake * 2 }; break;
     case 'roundStarted': resetTears(); break;
@@ -985,6 +1054,20 @@ function react(e) {
     case 'stumbled': blot(e.x, e.y + 30, 10, 170, THEME.red); shake = { time: c.shakeTime, size: c.wallShake * 2 }; break;
     case 'cleared': for (let i = 0; i < 5; i++) blot(e.x + 20 + i * 14, e.y + 130, 6, 150, i % 2 ? THEME.red : THEME.torn, 3, 1.57); break;
   }
+}
+
+/// Ink afterimages lie on the path the dash really took: one every few points between the last place and this one.
+function leaveTrail(wasDashing) {
+  const d = CONFIG.dash, dashing = player.movement === 'dash', dx = player.x - previous.x, dy = player.y - previous.y, moved = Math.hypot(dx, dy);
+  if (dashing && !wasDashing) trail = d.trailSpacing;
+  // A fall puts the ninja back at a lantern. That is not a path.
+  if (!(dashing || wasDashing) || moved === 0 || player.events.some(e => e.kind === 'returned')) return;
+  let at = d.trailSpacing - trail;
+  for (; at <= moved; at += d.trailSpacing) {
+    ghosts.push({ x: previous.x + dx * at / moved, y: previous.y + dy * at / moved, facing: player.facing, joints: joints(pose, player.facing), age: 0 });
+  }
+  trail = moved - (at - d.trailSpacing);
+  while (ghosts.length > d.trailMost) ghosts.shift();
 }
 
 function restart() { player.restart(); started = true; router.clear(); resetEffects(); placeCamera(); previous = { x: player.x, y: player.y }; }
@@ -1005,7 +1088,9 @@ function update(dt) {
       previous = { x: player.x, y: player.y };
       if (router.restart) { restart(); break; }
       player.view = { left: camera.x, right: camera.x + view.w, bottom: camera.y, top: camera.y + view.h };
+      const dashing = player.movement === 'dash';
       player.step(router.take());
+      leaveTrail(dashing);
       player.events.forEach(react);
     }
   }
@@ -1014,21 +1099,17 @@ function update(dt) {
   lead += (goalLead(player) - lead) * (1 - Math.exp(-dt * CONFIG.camera.leadFollow));
   const k = 1 - Math.exp(-dt * CONFIG.camera.followX), ky = 1 - Math.exp(-dt * CONFIG.camera.followY), goal = goalCamera(player);
   camera.x += (goal.x - camera.x) * k; camera.y += (goal.y - camera.y) * ky;
+  // There is always room below the feet and above the head.
+  camera.y = Math.min(camera.y, player.y - CONFIG.camera.roomBelow);
+  camera.y = Math.max(camera.y, player.y + CONFIG.body.height + CONFIG.camera.roomAbove - view.h);
   shake.time = Math.max(0, shake.time - dt);
   if (player.movement === 'run' || player.movement === 'cleared') phase += Math.abs(player.vx) * dt * 0.062;
   const want = poseFor(player, phase), blend = 1 - Math.exp(-dt * 26);
   for (const key in want) pose[key] += (want[key] - pose[key]) * blend;
   for (const b of blots) { b.age += dt; b.vy -= 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
   blots = blots.filter(b => b.age < b.life);
-  // Ink afterimages: a few fading copies of the outline while dashing.
   for (const ghost of ghosts) ghost.age += dt;
-  ghosts = ghosts.filter(ghost => ghost.age < 0.24);
-  ghostWait -= dt;
-  if (player.movement === 'dash' && ghostWait <= 0) {
-    ghostWait = 0.035;
-    ghosts.push({ x: player.x, y: player.y, facing: player.facing, joints: joints(pose, player.facing), age: 0 });
-    if (ghosts.length > 6) ghosts.shift();
-  }
+  ghosts = ghosts.filter(ghost => ghost.age < CONFIG.dash.trailLife);
   wipe = Math.max(0, wipe - dt / 0.4);
   player.enemies.forEach((enemy, i) => {
     if (enemy.phase !== 'hidden') tears[i].age += dt;
@@ -1106,7 +1187,7 @@ function drawLantern({ x, y }, lit) {
 function drawGhosts() {
   for (const { x, y, facing, joints: j, age } of ghosts) {
     const at = ([a, b]) => [X(x + a), Y(y + b)];
-    g.globalAlpha = 0.42 * (1 - age / 0.24);
+    g.globalAlpha = 0.42 * (1 - age / CONFIG.dash.trailLife);
     // One path in one color, so the parts do not darken each other.
     const parts = [...j.legs, ...j.arms, [j.hip, j.chest]].map(part => part.map(at)), head = at(j.head);
     g.strokeStyle = THEME.ink; g.lineWidth = 8; g.beginPath();
@@ -1400,7 +1481,7 @@ function drawNinja() {
   fill(near(j.head, [[3, -1.5], [8.5, -1], [7.5, -6], [3.5, -8]]), THEME.torn);
   line(j.arms[0].map(at), 5, THEME.ink);
   if (striking) {
-    if (swung > 0.15 && t < 0.9 && player.movement !== 'dash') {
+    if (swung > 0.15 && t < 0.9 && (player.movement !== 'dash' || player.passing)) {
       const outer = [], inner = [], centre = [X(px), Y(py + 34)], fade = Math.min(1, Math.max(0, (0.9 - t) / 0.4));
       for (let i = 0; i <= 16; i++) {
         const k = i / 16 * swung, turn = look.from + (look.to - look.from) * k, thick = look.thick * Math.sin(i / 16 * Math.PI) * fade;

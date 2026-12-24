@@ -22,6 +22,8 @@ final class PlayerController {
     private(set) var comboTime = 0.0
     private(set) var rounds = 0
     private(set) var targetCut = false
+    /// The second part of a dash: straight through the enemy it was aimed at.
+    private(set) var isPassing = false
     private(set) var enemies: [Enemy] = []
     /// The last lantern that was passed, as an index. -1 means none yet.
     private(set) var lantern = -1
@@ -49,6 +51,15 @@ final class PlayerController {
     private var hasNextSlash = false
     private var dashTime = 0.0
     private var dashVelocity = (x: 0.0, y: 0.0)
+    /// The one enemy that the current dash may cut, as an index.
+    private var dashEnemy: Int?
+    private var dashExit = 0.0
+    private var dashFrom = 0.0
+    /// The direction that belongs to the last attack press.
+    private var attackWay = 1.0
+    /// When the current slash hit something, or nil.
+    private var hitTime: Double?
+    private var isTargetCounted = false
     private var attackGap = 0.0
     private var returnTime = 0.0
 
@@ -58,7 +69,9 @@ final class PlayerController {
         restart()
     }
 
-    var cuts: Int { (targetCut ? 1 : 0) + enemies.filter { $0.phase == .cut }.count }
+    /// Every enemy counts once per run, also after a new round has brought it back.
+    var cuts: Int { (isTargetCounted ? 1 : 0) + enemies.filter(\.isCounted).count }
+    var skipped: Int { enemies.count + 1 - cuts }
     var isGrounded: Bool { movement == .run || (movement == .cleared && vy == 0) }
     var canRestart: Bool { movement == .cleared && clearedTime >= config.finish.restartDelay }
 
@@ -100,6 +113,14 @@ final class PlayerController {
         chainTime = 0
         hasNextSlash = false
         dashTime = 0
+        dashVelocity = (0, 0)
+        dashEnemy = nil
+        dashExit = 0
+        dashFrom = 0
+        isPassing = false
+        attackWay = 1
+        hitTime = nil
+        isTargetCounted = false
         attackGap = 0
         returnTime = 0
     }
@@ -134,6 +155,17 @@ final class PlayerController {
         // A thumb that rests almost in the middle counts as no steering.
         steering = abs(input.steer) < 0.1 ? 0 : max(-1, min(1, input.steer))
         steerFacing = steering == 0 ? facing : steering > 0 ? 1 : -1
+        // The direction belongs to the press, also when the slash has to wait.
+        if input.attack { attackWay = steerFacing }
+        // Once the enemy is cut, a jump or a turn ends the pass at once.
+        if isPassing, dashEnemy.map({ enemies[$0].phase == .cut }) ?? true {
+            if steering * facing < 0 {
+                endDash(hitWall: false)
+                vx = 0
+            } else if jumpBuffer > 0, isOnFloor {
+                endDash(hitWall: false)
+            }
+        }
 
         updateAttack(dt)
         if input.slam { startSlam() }
@@ -190,6 +222,8 @@ final class PlayerController {
         slideTime = 0
         stumbleTime = 0
         dashTime = 0
+        isPassing = false
+        dashEnemy = nil
         chainTime = 0
         combo = 0
         comboTime = 0
@@ -204,13 +238,14 @@ final class PlayerController {
         let slashes = config.attack.slashes, now = slashes[slash]
         chainTime = max(0, chainTime - dt)
         if action != .none {
-            // During a dash the blade is held back, so the cut lands on arrival.
-            attackTime = movement == .dash ? min(attackTime + dt, now.hitFrom) : attackTime + dt
+            // On the way to an enemy the blade is held back, so the cut lands on arrival.
+            attackTime = movement == .dash && !isPassing ? min(attackTime + dt, now.hitFrom) : attackTime + dt
             if action == .slashing, attackBuffer > 0 {
                 hasNextSlash = true
                 attackBuffer = 0
             }
-            if action == .slashing, attackTime >= now.cut { action = .recovering }
+            let mayFollow = hasNextSlash && hitTime.map { attackTime >= $0 + config.attack.afterHit } ?? false
+            if action == .slashing, mayFollow || attackTime >= now.cut { action = .recovering }
             if action == .recovering, attackTime >= now.cut + now.recovery {
                 action = .none
                 chainTime = config.attack.chainWindow
@@ -223,6 +258,13 @@ final class PlayerController {
         attackBuffer = 0
         hasNextSlash = false
         chainTime = 0
+        hitTime = nil
+        dashEnemy = nil
+        if isPassing, attackWay != facing {
+            endDash(hitWall: false)
+            vx = 0
+        }
+        if movement == .run || movement == .jump { facing = attackWay }
         emit(.attacked)
         startDash()
     }
@@ -231,18 +273,18 @@ final class PlayerController {
 
     /// One press, one target: the nearest standing enemy in the pressed direction that is on screen, in range
     /// and not behind paper.
-    private func dashTarget() -> Enemy? {
+    private func dashTarget() -> Int? {
         let dash = config.dash, size = config.enemy
-        var best: Enemy?
+        var best: Int?
         var nearest = Double.infinity
-        for enemy in enemies where enemy.phase == .standing {
-            let ahead = (enemy.x - x) * steerFacing, height = enemy.y - y
+        for (index, enemy) in enemies.enumerated() where enemy.phase == .standing {
+            let ahead = (enemy.x - x) * attackWay, height = enemy.y - y
             let distance = (ahead * ahead + height * height).squareRoot()
             guard ahead > 0, distance <= dash.range, abs(height) <= dash.height, distance < nearest else { continue }
             guard enemy.x - size.width / 2 >= visible.left, enemy.x + size.width / 2 <= visible.right,
                   enemy.y >= visible.bottom, enemy.y + size.height <= visible.top else { continue }
             guard !isBlocked(from: (x, y + config.body.height / 2), to: (enemy.x, enemy.y + size.height / 2)) else { continue }
-            best = enemy
+            best = index
             nearest = distance
         }
         return best
@@ -266,17 +308,45 @@ final class PlayerController {
         }
     }
 
+    /// Where a dash through this enemy may end: past it, on the same floor, clear of paper and short of the next enemy.
+    /// Without room it ends in front of the enemy.
+    private func exitBehind(_ index: Int, _ way: Double) -> Double {
+        let dash = config.dash, enemy = enemies[index], half = config.body.width / 2, tall = config.body.height
+        let from = enemy.x - way * dash.stop
+        for past in stride(from: dash.through, to: -dash.stop, by: -8) {
+            let exit = enemy.x + way * past, far = exit + way * dash.margin
+            let left = min(from, far) - half, right = max(from, far) + half
+            let hasFloor = level.solids.contains {
+                abs(enemy.y - $0.top) < 0.001 && far - half >= $0.left && far + half <= $0.right
+            }
+            let hasPaper = level.solids.contains {
+                right > $0.left && left < $0.right && enemy.y + tall > $0.bottom && enemy.y < $0.top
+            }
+            let isCrowded = enemies.indices.contains { other in
+                let next = enemies[other]
+                return other != index && (next.phase == .standing || next.phase == .step)
+                    && abs(next.y - enemy.y) < tall && (next.x - enemy.x) * way > 0 && (next.x - exit) * way < dash.spacing
+            }
+            if hasFloor, !hasPaper, !isCrowded { return exit }
+        }
+        return from
+    }
+
     private func startDash() {
         // Without a valid enemy this stays a normal slash.
-        guard movement != .groundSlam, let enemy = dashTarget() else { return }
-        let dash = config.dash
+        guard movement != .groundSlam, let index = dashTarget() else { return }
+        let dash = config.dash, enemy = enemies[index]
         let way: Double = enemy.x > x ? 1 : -1
         let distance = abs(enemy.x - x)
         facing = way
         if distance <= dash.nearest, abs(enemy.y - y) < config.body.height { return }
         let goalX = distance <= dash.stop ? x : enemy.x - way * dash.stop
-        let far = ((goalX - x) * (goalX - x) + (enemy.y - y) * (enemy.y - y)).squareRoot()
+        let far = max(0.001, ((goalX - x) * (goalX - x) + (enemy.y - y) * (enemy.y - y)).squareRoot())
         movement = .dash
+        dashEnemy = index
+        dashExit = exitBehind(index, way)
+        isPassing = false
+        dashFrom = max(0, vx * way)
         dashTime = min(dash.longest, far / dash.speed)
         dashVelocity = ((goalX - x) / far * dash.speed, (enemy.y - y) / far * dash.speed)
         groundCoyote = 0
@@ -287,11 +357,24 @@ final class PlayerController {
         emit(.dashed)
     }
 
+    /// Goes on level through the enemy. Returns false when there is no room for it.
+    private func startPass() -> Bool {
+        guard !isPassing, let index = dashEnemy else { return false }
+        let left = (dashExit - x) * facing
+        guard left > 0.001, abs(y - enemies[index].y) <= 1 else { return false }
+        isPassing = true
+        dashTime = left / config.dash.speed
+        dashVelocity = (facing * config.dash.speed, 0)
+        return true
+    }
+
     /// Hands control back at once. The dash never goes on after a collision.
     private func endDash(hitWall: Bool) {
         dashTime = 0
         movement = isOnFloor ? .run : .jump
-        vx = hitWall ? 0 : facing * config.dash.exitSpeed
+        isPassing = false
+        // The speed carries on: never slower than before the dash.
+        vx = hitWall ? 0 : facing * max(config.dash.exitSpeed, dashFrom)
         vy = movement == .run || hitWall ? 0 : config.dash.exitRise
         emit(hitWall ? .dashStopped : .dashEnded)
     }
@@ -306,6 +389,7 @@ final class PlayerController {
     private func startSlam() {
         guard movement != .run, movement != .groundSlam, !(movement == .dash && isOnFloor) else { return }
         movement = .groundSlam
+        isPassing = false
         dashTime = 0
         hangTime = config.slam.hang
         wallCoyote = 0
@@ -345,7 +429,7 @@ final class PlayerController {
         }
         guard movement != .groundSlam, movement != .wallSlide else { return }
         var goal: Double
-        let rate: Double
+        var rate: Double
         if movement == .wallBounce, bounceTime < config.wall.steerLock {
             // Steering bends a fresh wall jump but never turns it around, so holding a direction cannot break a climb.
             goal = facing * config.wall.jumpAway + steering * config.wall.steering
@@ -362,6 +446,8 @@ final class PlayerController {
                 rate = config.air.acceleration
             }
             if steering != 0 { facing = steering > 0 ? 1 : -1 }
+            // Speed from a dash fades instead of stopping short.
+            if steering * vx > 0, abs(vx) > config.run.speed { rate = config.run.easing }
         }
         if stumbleTime > 0 { goal *= config.enemy.stumbleSpeed }
         vx = Self.approach(vx, goal, rate * dt)
@@ -415,7 +501,7 @@ final class PlayerController {
                 endDash(hitWall: true)
                 // The wall can be gripped in the same step, so a waiting jump becomes a wall jump.
                 if movement != .run { updateWall(dt) }
-            } else if landed || dashTime <= 1e-9 {
+            } else if landed || dashTime <= 1e-9, !startPass() {
                 endDash(hitWall: false)
             }
             return
@@ -528,10 +614,11 @@ final class PlayerController {
     // MARK: Targets
 
     private func updateTargets(_ dt: Double) {
-        let isStriking = action == .slashing && movement != .dash
+        let isStriking = action == .slashing && (movement != .dash || isPassing)
             && attackTime >= config.attack.slashes[slash].hitFrom
         let target = config.target, size = config.enemy
-        if isStriking, !targetCut, bladeReaches(x: level.target.x, y: level.target.y, target.width, target.height) {
+        // One press, one enemy: a dash cuts only the enemy it was aimed at.
+        if isStriking, dashEnemy == nil, !targetCut, bladeReaches(x: level.target.x, y: level.target.y, target.width, target.height) {
             cutTarget()
         }
         attackGap = max(0, attackGap - dt)
@@ -540,7 +627,7 @@ final class PlayerController {
             let enemy = enemies[index]
             // Only a complete entrance makes an enemy dangerous.
             guard enemy.phase == .standing else { continue }
-            if isStriking, bladeReaches(x: enemy.x, y: enemy.y, size.width, size.height) {
+            if isStriking, dashEnemy == nil || dashEnemy == index, bladeReaches(x: enemy.x, y: enemy.y, size.width, size.height) {
                 cutEnemy(index)
                 continue
             }
@@ -609,11 +696,15 @@ final class PlayerController {
         returnTime = 0
         rounds += 1
         targetCut = false
-        enemies = level.enemies.map { Enemy(x: $0.x, y: $0.y) }
+        enemies = enemies.map { Enemy(x: $0.x, y: $0.y, isCounted: $0.isCounted) }
         emit(.roundStarted)
     }
 
     private func countHit() {
+        // A cut never costs speed or control.
+        hitTime = attackTime
+        stumbleTime = 0
+        contactPause = max(contactPause, config.dash.grace)
         combo += 1
         comboTime = config.combo.timeout
     }
@@ -639,12 +730,14 @@ final class PlayerController {
 
     private func cutTarget() {
         targetCut = true
+        isTargetCounted = true
         countHit()
         emit(.targetCut, x: level.target.x, y: level.target.y)
     }
 
     private func cutEnemy(_ index: Int) {
         countHit()
+        enemies[index].isCounted = true
         enter(index, .cut, .enemyCut)
     }
 

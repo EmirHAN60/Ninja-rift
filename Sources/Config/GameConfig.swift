@@ -37,6 +37,8 @@ struct GameConfig {
         /// How quickly the ninja stops without steering.
         var braking = 2200.0
         var turning = 3000.0
+        /// How slowly speed above the running speed, as after a dash, fades while the direction is held.
+        var easing = 500.0
     }
 
     struct Air {
@@ -99,6 +101,8 @@ struct GameConfig {
         /// A press this long after a slash still continues the chain.
         var chainWindow = 0.45
         var buffer = 0.12
+        /// Once a slash has hit, a waiting press starts the next one this much later, before the cut is over.
+        var afterHit = 0.05
         var below = 8.0
         var above = 14.0
     }
@@ -110,13 +114,25 @@ struct GameConfig {
         var height = 150.0
         var speed = 900.0
         var longest = 0.28
-        /// The dash ends this far in front of the enemy.
+        /// The dash meets the enemy this far in front of it.
         var stop = 46.0
         /// An enemy this close is cut without a dash.
         var nearest = 58.0
-        var exitSpeed = 200.0
+        /// The speed after a dash. It is never slower than the ninja was before.
+        var exitSpeed = 360.0
+        /// The cut carries the ninja this far past the enemy, if there is a floor and no paper in the way.
+        var through = 50.0
+        /// The free room it needs beyond that, and how far it stays from the next enemy.
+        var margin = 10.0
+        var spacing = 60.0
+        /// After a hit, touching an enemy or its strike does nothing for this long.
+        var grace = 0.25
         /// A small lift after a dash in the air leaves time for the next slash.
         var exitRise = 170.0
+        /// Ink afterimages: one every so many points of the path, how long each lasts, and how many at most.
+        var trailSpacing = 24.0
+        var trailLife = 0.3
+        var trailMost = 14
     }
 
     struct Combo {
@@ -156,7 +172,7 @@ struct GameConfig {
         var curl = 0.20
         var step = 0.30
         /// Time to react after the entrance is complete.
-        var reaction = 0.40
+        var reaction = 0.65
         /// The enemy never steps out closer to the ninja than this.
         var clearance = 70.0
         /// A slower or standing ninja counts as this fast for the trigger distance.
@@ -190,6 +206,9 @@ struct GameConfig {
         var headroom = 170.0
         /// The view starts to sink when the ninja is this far below the last floor.
         var footroom = 20.0
+        /// The view never leaves less room than this below the feet and above the head.
+        var roomBelow = 80.0
+        var roomAbove = 50.0
         var followX = 5.0
         var followY = 7.0
         /// The view looks up during a climb and down during a long fall.

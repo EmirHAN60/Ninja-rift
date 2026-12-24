@@ -112,6 +112,77 @@ final class CombatFlowTests: XCTestCase {
         XCTAssertEqual(player.combo, 4)
     }
 
+    // MARK: Continuity
+
+    func testAHitKeepsTheSpeed() {
+        let player = fight(enemies: [Spot(x: 300, y: 0)])
+        run(player, 20) { _ in PlayerInput(steer: 1) }
+        var slowest = Double.infinity
+        for tick in 0..<60 {
+            player.step(PlayerInput(steer: 1, attack: tick == 0))
+            slowest = min(slowest, player.vx)
+        }
+        XCTAssertEqual(player.enemies[0].phase, .cut)
+        XCTAssertGreaterThan(player.x, 340, "It went through")
+        XCTAssertGreaterThanOrEqual(slowest, player.config.run.speed)
+    }
+
+    func testJumpPressedOnTheWayStartsRightAfterTheCut() {
+        let player = fight(enemies: [Spot(x: 200, y: 0)])
+        var cutAt: Int?
+        for tick in 0..<60 {
+            player.step(PlayerInput(steer: 1, jump: tick == 6, attack: tick == 0))
+            if player.events.contains(where: { $0.kind == .enemyCut }) { cutAt = tick }
+            guard player.events.contains(where: { $0.kind == .jumped }) else { continue }
+            XCTAssertLessThanOrEqual(tick - (cutAt ?? -100), 2)
+            return
+        }
+        XCTFail("The jump was lost")
+    }
+
+    func testTurningEndsThePass() {
+        let player = fight(enemies: [Spot(x: 200, y: 0)])
+        for tick in 0..<60 {
+            player.step(PlayerInput(steer: player.enemies[0].phase == .cut ? -1 : 1, attack: tick == 0))
+        }
+        XCTAssertEqual(player.enemies[0].phase, .cut)
+        XCTAssertLessThan(player.x, 154)
+    }
+
+    func testAWaitingPressKeepsItsDirection() {
+        let player = fight(from: Spot(x: 70, y: 0), enemies: [Spot(x: 200, y: 0), Spot(x: 40, y: 0)])
+        run(player, 60) { PlayerInput(steer: $0 == 4 ? -1 : 0, attack: $0 == 0 || $0 == 4) }
+        XCTAssertEqual(player.enemies.map(\.phase), [.cut, .cut])
+    }
+
+    func testHoldingForwardNeverCutsTheNextEnemy() {
+        let player = fight(enemies: [200, 310, 420].map { Spot(x: $0, y: 0) })
+        run(player, 120) { PlayerInput(steer: 1, attack: $0 == 0) }
+        XCTAssertEqual(player.enemies.map(\.phase), [.cut, .standing, .standing])
+    }
+
+    func testThePassEndsBeforeAWall() {
+        let wall = Solid(left: 240, bottom: 0, right: 260, top: 300)
+        let player = fight(enemies: [Spot(x: 200, y: 0)], solids: [wall])
+        let kinds = run(player, 60, attackOnce)
+        XCTAssertTrue(kinds.contains(.enemyCut))
+        XCTAssertFalse(kinds.contains(.dashStopped))
+    }
+
+    /// The gate used to say "0 of 5" when the guards had come back before the ninja reached it.
+    func testANewRoundKeepsTheCount() {
+        let level = LevelLayout(
+            start: Spot(x: 0, y: 0), solids: [Solid(left: -2000, bottom: -400, right: 2000, top: 0)], ink: [], lanterns: [],
+            target: Spot(x: -1900, y: 0), enemies: [LevelLayout.EnemySpot(x: 400, y: 0)], finish: Spot(x: 1900, y: 0), returnAfter: 0.1
+        )
+        let player = PlayerController(level: level)
+        XCTAssertEqual(player.skipped, 2)
+        for _ in 0..<1200 where player.rounds == 0 { player.step(PlayerInput(steer: player.x < 230 ? 1 : 0, attack: player.enemies[0].phase == .standing)) }
+        XCTAssertEqual(player.rounds, 1)
+        XCTAssertEqual(player.cuts, 1)
+        XCTAssertEqual(player.skipped, 1)
+    }
+
     // MARK: Collisions
 
     private func dashIntoLedge() -> PlayerController {

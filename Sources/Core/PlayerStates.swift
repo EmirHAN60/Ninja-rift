@@ -26,6 +26,8 @@ enum EnemyMove {
 struct Enemy {
     let x: Double
     let y: Double
+    /// Cut at least once in this run, also when a new round has brought it back.
+    var isCounted = false
     var phase = EnemyState.hidden
     /// Time in the current phase.
     var time = 0.0

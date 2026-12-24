@@ -50,15 +50,18 @@ final class NinjaNode: SKNode {
     private var pose = NinjaPose.standing
     private var phase: CGFloat = 0
     private var cloak: [CGPoint] = []
-    private let ghosts = (0..<6).map { _ in GhostNode() }
+    private var ghosts: [GhostNode] = []
     private var nextGhost = 0
-    private var ghostWait: CGFloat = 0
+    /// How far the dash has gone since the last afterimage.
+    private var trail: CGFloat = 0
+    private var lastJoints: NinjaPose.Joints?
 
-    override init() {
+    init(ghosts count: Int) {
         let figure = SKNode()
         self.figure = figure
         bodies = [Body(isRim: true, z: 2, parent: figure), Body(isRim: false, z: 3, parent: figure)]
         super.init()
+        ghosts = (0..<count).map { _ in GhostNode() }
         ghosts.forEach(addChild)
         addChild(shade)
         addChild(figure)
@@ -125,8 +128,9 @@ final class NinjaNode: SKNode {
         diveLines.isHidden = player.movement != .groundSlam
 
         showSword(hand: joints.armA[2], angle: shown.blade, facing: facing)
-        showSlash(isStriking && player.movement != .dash, swing, swung, progress, facing: facing)
-        showGhosts(player, joints, at: place, elapsed: elapsed)
+        showSlash(isStriking && (player.movement != .dash || player.isPassing), swing, swung, progress, facing: facing)
+        lastJoints = joints
+        ghosts.forEach { $0.fade(elapsed, life: CGFloat(player.config.dash.trailLife)) }
         showCloak(
             from: pt(place.x + joints.chest.x - facing * 3, place.y + joints.chest.y + 2),
             player: player, elapsed: elapsed, clock: clock
@@ -164,18 +168,21 @@ final class NinjaNode: SKNode {
         slashEdge.alpha = fade
     }
 
-    /// Ink afterimages: a few fading copies of the outline while dashing.
-    private func showGhosts(_ player: PlayerController, _ joints: NinjaPose.Joints, at place: CGPoint, elapsed: CGFloat) {
-        ghosts.forEach { $0.fade(elapsed) }
-        ghostWait -= elapsed
-        guard player.movement == .dash else {
-            ghostWait = 0
-            return
+    /// Ink afterimages lie on the path the dash really took: one every few points between the last place and this one.
+    /// The scene calls this for every step of the rules, so the frame rate changes nothing.
+    func leaveTrail(_ player: PlayerController, from last: CGPoint, wasDashing: Bool) {
+        let isDashing = player.movement == .dash, spacing = CGFloat(player.config.dash.trailSpacing)
+        if isDashing, !wasDashing { trail = spacing }
+        let way = pt(CGFloat(player.x) - last.x, CGFloat(player.y) - last.y), moved = hypot(way.x, way.y)
+        // A fall puts the ninja back at a lantern. That is not a path.
+        guard isDashing || wasDashing, moved > 0, !player.events.contains(where: { $0.kind == .returned }), !ghosts.isEmpty, let joints = lastJoints else { return }
+        var at = spacing - trail
+        while at <= moved {
+            ghosts[nextGhost].show(joints, at: pt(last.x + way.x * at / moved, last.y + way.y * at / moved))
+            nextGhost = (nextGhost + 1) % ghosts.count
+            at += spacing
         }
-        guard ghostWait <= 0 else { return }
-        ghostWait = 0.035
-        ghosts[nextGhost].show(joints, at: place)
-        nextGhost = (nextGhost + 1) % ghosts.count
+        trail = moved - (at - spacing)
     }
 
     /// A short cloak over the back shoulder. It trails behind and swings with every turn.
@@ -228,11 +235,9 @@ final class NinjaNode: SKNode {
 
 /// One ink copy of the ninja's outline.
 private final class GhostNode: SKNode {
-    private static let life: CGFloat = 0.24
-
     private let limbs = SKShapeNode.stroke(Theme.ink, width: 8)
     private let head = SKShapeNode.area(Theme.ink)
-    private var age = GhostNode.life
+    private var age: CGFloat = 0
 
     override init() {
         super.init()
@@ -245,7 +250,6 @@ private final class GhostNode: SKNode {
     required init?(coder: NSCoder) { fatalError("Created in code") }
 
     func hide() {
-        age = Self.life
         isHidden = true
     }
 
@@ -256,14 +260,14 @@ private final class GhostNode: SKNode {
         head.path = CGPath(ellipseIn: CGRect(x: joints.head.x - 8.5, y: joints.head.y - 8.5, width: 17, height: 17), transform: nil)
         position = place
         age = 0
+        alpha = 0.42
         isHidden = false
-        fade(0)
     }
 
-    func fade(_ elapsed: CGFloat) {
+    func fade(_ elapsed: CGFloat, life: CGFloat) {
         guard !isHidden else { return }
         age += elapsed
-        alpha = 0.42 * max(0, 1 - age / Self.life)
-        if age >= Self.life { isHidden = true }
+        alpha = 0.42 * max(0, 1 - age / life)
+        if age >= life { isHidden = true }
     }
 }

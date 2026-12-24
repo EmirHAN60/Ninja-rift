@@ -127,7 +127,7 @@ struct LevelLayout {
         lanterns: [],
         target: Spot(x: 330, y: 0),
         enemies: [
-            EnemySpot(x: 620, y: 0),
+            EnemySpot(x: 500, y: 0),
             EnemySpot(x: 830, y: 95),
             EnemySpot(x: 1200, y: 190),
             EnemySpot(x: 1840, y: 380)

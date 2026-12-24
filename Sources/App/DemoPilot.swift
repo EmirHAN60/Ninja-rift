@@ -7,7 +7,7 @@ final class DemoPilot {
     private enum Moment: String {
         case attack, slide, bounce, slam, blade, slit, curl, step, enemy, cut, ink, climb, pillars, edge, fall, oni, finish
         /// In the combat test
-        case second, third, fourth, warning, strike, dash, combo
+        case second, third, fourth, warning, strike, dash, combo, chain
     }
 
     private let moment = UserDefaults.standard.string(forKey: "demoUntil").flatMap(Moment.init)
@@ -56,7 +56,7 @@ final class DemoPilot {
         case .second, .third, .fourth:
             return PlayerInput(attack: frame % 6 == 0)
         case .warning, .strike:
-            return PlayerInput(steer: player.x < 552 ? 1 : 0)
+            return PlayerInput(steer: player.x < 432 ? 1 : 0)
         default:
             break
         }
@@ -110,6 +110,7 @@ final class DemoPilot {
         case .strike: since(.enemyStruck, 1)
         case .dash: since(.dashed, 5)
         case .combo: player.combo >= 3
+        case .chain: player.enemies.filter { $0.phase == .cut }.count >= 3 && player.movement == .dash
         }
     }
 }

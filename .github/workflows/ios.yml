@@ -70,7 +70,7 @@ jobs:
             shot "$(printf %02d $number)-$moment" -level stage -demoUntil "$moment"
             number=$((number + 1))
           done
-          for moment in second third fourth warning strike dash combo; do
+          for moment in second third fourth warning strike dash combo chain; do
             shot "combat-$moment" -level combat -demoUntil "$moment"
           done
           shot finish-turkish -level stage -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR

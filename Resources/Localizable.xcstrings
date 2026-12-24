@@ -92,13 +92,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuts %1$d of %2$d   ·   Falls %3$d   ·   %4$@ s"
+            "value": "Cuts %1$d of %2$d   ·   Skipped %3$d   ·   Falls %4$d   ·   %5$@ s"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kesilen %1$d / %2$d   ·   Düşme %3$d   ·   %4$@ sn"
+            "value": "Kesilen %1$d / %2$d   ·   Atlanan %3$d   ·   Düşme %4$d   ·   %5$@ sn"
           }
         }
       }

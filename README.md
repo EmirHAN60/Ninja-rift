@@ -47,7 +47,7 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Sources/App/DemoPilot.swift` | Debug builds only: plays to a chosen moment for screenshots |
 | `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
-| `Tests/` | Rules, input, the combat flow, and 37 runs recorded from the browser version |
+| `Tests/` | Rules, input, the combat flow, and 40 runs recorded from the browser version |
 | `Web/index.html` | The same stage for the browser |
 
 `GameConfig.swift` and `LevelLayout.swift` hold the same numbers as `CONFIG`, `LEVEL` and `COMBAT` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
@@ -60,21 +60,27 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 
 **Wall jumps.** Only a jump press makes one. It counts from 0.13 s before the wall is reached, while the ninja holds on (0.9 s of sliding), and until 0.12 s after letting go. For the first 0.55 s, steering only bends a wall jump, so holding A or D cannot break a climb. A new push away from the wall lets go of it.
 
-**Slash chain.** Four slashes with their own animation and timing. `ActionState` goes from `slashing` to `recovering`. A press during a slash starts the next one as soon as the cut ends, and a press during the recovery (0.12 s, 0.18 s after the fourth) interrupts it at once. The chain continues for 0.45 s after a slash or slam, then starts again at the first.
+**Slash chain.** Four slashes with their own animation and timing. `ActionState` goes from `slashing` to `recovering`. A press during a slash waits: it starts the next one 0.05 s after a hit, or when the cut ends if nothing was hit. A press during the recovery (0.12 s, 0.18 s after the fourth) interrupts it at once. Each press keeps the direction that was held when it was made, also while it waits. The chain continues for 0.45 s after a slash or slam, then starts again at the first.
 
-**Attack dash.** Each press looks once for the nearest standing enemy in the pressed direction (or where the ninja faces). It must be on the screen, within 230 points and 150 points of height, with no solid on the straight line between them. Without one the press is a normal slash. The dash moves at 900 points per second, ends 46 points in front of the enemy, and the cut lands on arrival.
+**Attack dash.** Each press looks once for the nearest standing enemy in the pressed direction (or where the ninja faces). It must be on the screen, within 230 points and 150 points of height, with no solid on the straight line between them. Without one the press is a normal slash. The dash moves at 900 points per second, meets the enemy 46 points in front of it, and the cut lands there.
+
+**Pass-through.** The cut carries the ninja on, up to 50 points past the enemy. The place behind it needs a floor at the same height, 10 points of free room and 60 points to the next enemy. The pass gets shorter to fit, and without room the ninja stops in front as before. A dash can cut only the enemy it was aimed at, so every further enemy needs a new press.
+
+**After a hit.** Nothing resets the speed: the ninja leaves with 360 points per second, or its own speed if that was higher, and this fades to the running speed while the direction is held. From the cut on, a jump or a turn ends the pass in the same step, and a jump pressed on the way in is used right then. A hit ends any slowdown, and for 0.25 s touching another enemy does nothing.
 
 **Dash collisions.** Any solid stops the dash in the same step, and the ninja can be steered again at once. A jump pressed during the dash waits; at a wall it becomes a wall jump in that same step. A slam interrupts a dash in the air.
 
-**Combo and enemy attacks.** Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing enemy attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time, with 0.35 s between two attacks. A hit pushes and slows the ninja; there is no health.
+**Combo and enemy attacks.** The gate counts every guard once per run, also when a new round has brought it back, and names the ones never cut as skipped. Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing enemy attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time, with 0.35 s between two attacks. A hit pushes and slows the ninja; there is no health.
 
-**Camera.** It follows climbs and dashes, looks 60 points up during a climb and 80 points down during a long fall.
+**Camera.** It follows climbs and dashes, looks 60 points up during a climb and 80 points down during a long fall. There are always at least 80 points below the feet and 50 above the head.
+
+**Afterimages.** Ink copies lie on the real path of the dash, one every 24 points, placed by the rules' fixed steps and not by the frame rate.
 
 **Ink and lanterns.** Falling into the ink leads back to the last lantern passed, or to the start. Beaten enemies stay beaten, the clock goes on, and the fall is counted. Restart begins the whole stage again.
 
 **Enemy entrance.** Guards and the Oni follow the same rules; only the Oni wears the ornate mask. Each enemy has one fixed place and moves through `hidden`, `blade`, `slit`, `curl`, `step`, `standing` and `cut`, never backwards, so it can appear only once per run.
 
-- Trigger distance = speed × (entrance 1.0 s + reaction 0.4 s) + 70. That is 434 points at full speed and 238 when standing or slow.
+- Trigger distance = speed × (entrance 1.0 s + reaction 0.65 s) + 70. That is 499 points at full speed and 268 when standing or slow.
 - The place must be in front of the ninja and on the same floor (at most 160 points below).
 - If the ninja turns away, passes the place or comes closer than 70 points, the enemy waits inside the open tear. It steps out only when it is in front of the ninja again.
 - It cannot hurt or be hurt before `standing`. Touching it then slows the ninja for 0.5 s.
@@ -83,11 +89,15 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 
 - [ ] Click four times quickly: four different slashes, no waiting between them.
 - [ ] Move and jump while slashing: nothing sticks.
-- [ ] Attack towards a guard: you land right in front of it and cut it.
+- [ ] Hold right and attack towards a guard: you cut it, come out behind it and keep running.
+- [ ] Press jump, or turn around, right at the hit: the ninja obeys at once.
+- [ ] Chain the first three guards: attack, jump, attack, jump, attack, without letting go of right.
+- [ ] Hold right without pressing attack again: the next guard is not cut.
 - [ ] Attack with nobody near, or away from the guard: only a normal slash.
 - [ ] Dash against the side of a shelf with jump pressed: a wall jump follows at once.
 - [ ] Jump, dive onto a guard and slash on: the combo keeps counting.
 - [ ] Wait beside a guard: the red mark leaves enough time to answer.
+- [ ] Cut all four, wait for the new round, reach the gate: it says 5 of 5 if you cut the straw target too.
 - [ ] Climb to the fourth guard: the ledge above is in view before you need it.
 - [ ] Restart in the middle of a fight: everything is fresh at once.
 

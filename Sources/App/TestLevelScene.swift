@@ -9,7 +9,7 @@ final class TestLevelScene: SKScene {
     /// Holds everything at 420 units of height, whatever the size of the screen.
     private let stage = SKNode()
     private let world = SKNode()
-    private let ninja = NinjaNode()
+    private let ninja: NinjaNode
     private let effects: EffectsLayer
     private let target: TargetNode
     private let enemies: [EnemyNode]
@@ -50,6 +50,7 @@ final class TestLevelScene: SKScene {
         self.config = config
         router = InputRouter(config: config.input)
         player = PlayerController(config: config, level: level)
+        ninja = NinjaNode(ghosts: config.dash.trailMost)
         effects = EffectsLayer(level: level)
         target = TargetNode(at: level.target)
         enemies = level.enemies.map(EnemyNode.init)
@@ -219,7 +220,7 @@ final class TestLevelScene: SKScene {
             ? CardNode(
                 title: L10n.done,
                 text: L10n.result(
-                    cuts: player.cuts, all: player.enemies.count + 1, falls: player.falls,
+                    cuts: player.cuts, skipped: player.skipped, falls: player.falls,
                     seconds: player.time - player.clearedTime
                 ),
                 action: L10n.again, width: width
@@ -260,7 +261,9 @@ final class TestLevelScene: SKScene {
                     left: Double(camera2D.x), right: Double(camera2D.x + viewWidth),
                     bottom: Double(camera2D.y), top: Double(camera2D.y) + config.camera.viewHeight
                 )
+                let wasDashing = player.movement == .dash
                 player.step(given ?? router.take())
+                ninja.leaveTrail(player, from: previous, wasDashing: wasDashing)
                 given = given.map { PlayerInput(steer: $0.steer) }
                 player.events.forEach(react)
                 if player.canRestart != couldRestart || (player.movement == .cleared) != wasCleared { showCard() }
@@ -405,6 +408,10 @@ final class TestLevelScene: SKScene {
         let goal = cameraGoal()
         camera2D.x += (goal.x - camera2D.x) * (1 - exp(-elapsed * CGFloat(config.camera.followX)))
         camera2D.y += (goal.y - camera2D.y) * (1 - exp(-elapsed * CGFloat(config.camera.followY)))
+        // There is always room below the feet and above the head.
+        let feet = CGFloat(player.y), rules = config.camera
+        camera2D.y = min(camera2D.y, feet - CGFloat(rules.roomBelow))
+        camera2D.y = max(camera2D.y, feet + CGFloat(config.body.height + rules.roomAbove - rules.viewHeight))
         shake.time = max(0, shake.time - elapsed)
         let isCalm = shake.time == 0 || UIAccessibility.isReduceMotionEnabled
         applyCamera(jolt: isCalm ? 0 : sin(shake.time * 90) * shake.size * shake.time / CGFloat(config.camera.shakeTime))

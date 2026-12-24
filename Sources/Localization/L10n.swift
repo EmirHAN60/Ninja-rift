@@ -18,9 +18,9 @@ enum L10n {
     static var done: String { text("done") }
     static var again: String { text("again") }
 
-    static func result(cuts: Int, all: Int, falls: Int, seconds: Double) -> String {
+    static func result(cuts: Int, skipped: Int, falls: Int, seconds: Double) -> String {
         let time = seconds.formatted(.number.precision(.fractionLength(1)))
-        return String(format: text("result"), cuts, all, falls, time)
+        return String(format: text("result"), cuts, cuts + skipped, skipped, falls, time)
     }
 
     private static func text(_ key: String) -> String {
