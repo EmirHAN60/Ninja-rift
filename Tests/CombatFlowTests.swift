@@ -183,11 +183,23 @@ final class CombatFlowTests: XCTestCase {
         XCTAssertEqual(player.skipped, 1)
     }
 
+    /// An early press in a jump used to send the dash into the edge of the shelf.
+    func testDashRisesOverTheEdgeOfTheEnemysFloor() {
+        let player = fight(
+            from: Spot(x: 0, y: 40), enemies: [Spot(x: 200, y: 70)], solids: [Solid(left: 80, bottom: 44, right: 300, top: 70)]
+        )
+        let kinds = run(player, 60, attackOnce)
+        XCTAssertFalse(kinds.contains(.dashStopped))
+        XCTAssertEqual(player.enemies[0].phase, .cut)
+        XCTAssertEqual(player.y, 70)
+    }
+
     // MARK: Collisions
 
     private func dashIntoLedge() -> PlayerController {
         fight(
-            from: Spot(x: 0, y: 40), enemies: [Spot(x: 200, y: 70)], solids: [Solid(left: 80, bottom: -10, right: 300, top: 70)]
+            from: Spot(x: 0, y: 40), enemies: [Spot(x: 200, y: 70)],
+            solids: [Solid(left: 80, bottom: -10, right: 150, top: 72), Solid(left: 150, bottom: -10, right: 300, top: 70)]
         )
     }
 

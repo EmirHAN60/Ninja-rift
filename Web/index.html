@@ -167,7 +167,8 @@ class PlayerController {
     this.dashTime = 0;
     this.dashX = this.dashY = 0;
     this.dashEnemy = null;
-    this.dashExit = this.dashFrom = 0;
+    this.dashExit = this.dashFrom = this.dashGoal = 0;
+    this.rising = false;
     this.passing = false;
     this.attackWay = 1;
     this.hitTime = -1;
@@ -365,6 +366,17 @@ class PlayerController {
     return from;
   }
 
+  /// Where to rise beside the edge of the guard's own floor, or null when nothing of it is in the way.
+  bendBefore(enemy, way, goalX) {
+    const half = this.config.body.width / 2;
+    const floor = this.level.solids.find(s => Math.abs(enemy.y - s[3]) < 0.001 && enemy.x > s[0] && enemy.x < s[2]);
+    if (!floor || this.y >= enemy.y) return null;
+    const edge = (way > 0 ? floor[0] : floor[2]) - way * half;
+    if ((edge - this.x) * way < 0 || (goalX - edge) * way <= 0) return null;
+    const x = edge - way * this.config.dash.margin;
+    return (x - this.x) * way > 0 ? x : this.x;
+  }
+
   startDash() {
     if (this.movement === 'groundSlam' || this.movement === 'cleared') return;
     const d = this.config.dash, enemy = this.dashTarget();
@@ -373,7 +385,9 @@ class PlayerController {
     const way = Math.sign(enemy.x - this.x);
     if (Math.abs(enemy.x - this.x) <= d.nearest && Math.abs(enemy.y - this.y) < this.config.body.height) { this.facing = way; return; }
     const goalX = Math.abs(enemy.x - this.x) <= d.stop ? this.x : enemy.x - way * d.stop;
-    const far = Math.max(0.001, Math.sqrt((goalX - this.x) ** 2 + (enemy.y - this.y) ** 2));
+    // From below the guard's floor the way leads up beside its edge first, then level over it.
+    const bendX = this.bendBefore(enemy, way, goalX), firstX = bendX === null ? goalX : bendX;
+    const far = Math.max(0.001, Math.sqrt((firstX - this.x) ** 2 + (enemy.y - this.y) ** 2));
     this.facing = way;
     this.movement = 'dash';
     this.dashEnemy = enemy;
@@ -381,7 +395,9 @@ class PlayerController {
     this.passing = false;
     this.dashFrom = Math.max(0, this.vx * way);
     this.dashTime = Math.min(d.longest, far / d.speed);
-    this.dashX = (goalX - this.x) / far * d.speed;
+    this.dashGoal = goalX;
+    this.rising = bendX !== null;
+    this.dashX = (firstX - this.x) / far * d.speed;
     this.dashY = (enemy.y - this.y) / far * d.speed;
     this.groundCoyote = this.wallCoyote = 0;
     this.slideTime = 0;
@@ -390,7 +406,19 @@ class PlayerController {
     this.events.push({ kind: 'dashed', x: this.x, y: this.y });
   }
 
-  /// The second part of a dash: level, straight through the guard it was aimed at.
+  /// Beside the edge and as high as the guard's floor: on to the guard.
+  startLevel() {
+    const left = (this.dashGoal - this.x) * this.facing;
+    if (!this.rising || left <= 0 || Math.abs(this.y - this.dashEnemy.y) > this.config.dash.margin) return false;
+    this.rising = false;
+    this.y = this.dashEnemy.y;
+    this.dashTime = left / this.config.dash.speed;
+    this.dashX = this.facing * this.config.dash.speed;
+    this.dashY = 0;
+    return true;
+  }
+
+  /// The last part of a dash: level, straight through the guard it was aimed at.
   startPass() {
     const left = (this.dashExit - this.x) * this.facing;
     if (this.passing || left <= 0.001 || Math.abs(this.y - this.dashEnemy.y) > 1) return false;
@@ -530,7 +558,7 @@ class PlayerController {
         this.endDash(true);
         // The wall can be gripped in the same step, so a waiting jump becomes a wall jump.
         if (this.movement !== 'run') this.updateWall(dt);
-      } else if ((landed || this.dashTime <= 1e-9) && !this.startPass()) this.endDash(false);
+      } else if ((landed || this.dashTime <= 1e-9) && !this.startLevel() && !this.startPass()) this.endDash(false);
       return;
     }
 

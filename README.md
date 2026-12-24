@@ -64,6 +64,8 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 
 **Attack dash.** Each press looks once for the nearest standing enemy in the pressed direction (or where the ninja faces). It must be on the screen, within 230 points and 150 points of height, with no solid on the straight line between them. Without one the press is a normal slash. The dash moves at 900 points per second, meets the enemy 46 points in front of it, and the cut lands there.
 
+From below the enemy's floor, the dash rises beside the edge first and then goes level over it. Any other solid in the way still stops it.
+
 **Pass-through.** The cut carries the ninja on, up to 50 points past the enemy. The place behind it needs a floor at the same height, 10 points of free room and 60 points to the next enemy. The pass gets shorter to fit, and without room the ninja stops in front as before. A dash can cut only the enemy it was aimed at, so every further enemy needs a new press.
 
 **After a hit.** Nothing resets the speed: the ninja leaves with 360 points per second, or its own speed if that was higher, and this fades to the running speed while the direction is held. From the cut on, a jump or a turn ends the pass in the same step, and a jump pressed on the way in is used right then. A hit ends any slowdown, and for 0.25 s touching another enemy does nothing.

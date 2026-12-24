@@ -55,6 +55,9 @@ final class PlayerController {
     private var dashEnemy: Int?
     private var dashExit = 0.0
     private var dashFrom = 0.0
+    private var dashGoal = 0.0
+    /// On the way up beside the edge of the enemy's floor.
+    private var isRising = false
     /// The direction that belongs to the last attack press.
     private var attackWay = 1.0
     /// When the current slash hit something, or nil.
@@ -117,6 +120,8 @@ final class PlayerController {
         dashEnemy = nil
         dashExit = 0
         dashFrom = 0
+        dashGoal = 0
+        isRising = false
         isPassing = false
         attackWay = 1
         hitTime = nil
@@ -332,6 +337,16 @@ final class PlayerController {
         return from
     }
 
+    /// Where to rise beside the edge of the enemy's own floor, or nil when nothing of it is in the way.
+    private func bendBefore(_ enemy: Enemy, _ way: Double, _ goalX: Double) -> Double? {
+        let floor = level.solids.first { abs(enemy.y - $0.top) < 0.001 && enemy.x > $0.left && enemy.x < $0.right }
+        guard let floor, y < enemy.y else { return nil }
+        let edge = (way > 0 ? floor.left : floor.right) - way * config.body.width / 2
+        guard (edge - x) * way >= 0, (goalX - edge) * way > 0 else { return nil }
+        let place = edge - way * config.dash.margin
+        return (place - x) * way > 0 ? place : x
+    }
+
     private func startDash() {
         // Without a valid enemy this stays a normal slash.
         guard movement != .groundSlam, let index = dashTarget() else { return }
@@ -341,20 +356,36 @@ final class PlayerController {
         facing = way
         if distance <= dash.nearest, abs(enemy.y - y) < config.body.height { return }
         let goalX = distance <= dash.stop ? x : enemy.x - way * dash.stop
-        let far = max(0.001, ((goalX - x) * (goalX - x) + (enemy.y - y) * (enemy.y - y)).squareRoot())
+        // From below the enemy's floor the way leads up beside its edge first, then level over it.
+        let bendX = bendBefore(enemy, way, goalX), firstX = bendX ?? goalX
+        let far = max(0.001, ((firstX - x) * (firstX - x) + (enemy.y - y) * (enemy.y - y)).squareRoot())
         movement = .dash
         dashEnemy = index
         dashExit = exitBehind(index, way)
         isPassing = false
         dashFrom = max(0, vx * way)
         dashTime = min(dash.longest, far / dash.speed)
-        dashVelocity = ((goalX - x) / far * dash.speed, (enemy.y - y) / far * dash.speed)
+        dashGoal = goalX
+        isRising = bendX != nil
+        dashVelocity = ((firstX - x) / far * dash.speed, (enemy.y - y) / far * dash.speed)
         groundCoyote = 0
         wallCoyote = 0
         slideTime = 0
         wallSide = 0
         stumbleTime = 0
         emit(.dashed)
+    }
+
+    /// Beside the edge and as high as the enemy's floor: on to the enemy.
+    private func startLevel() -> Bool {
+        guard isRising, let index = dashEnemy else { return false }
+        let left = (dashGoal - x) * facing
+        guard left > 0, abs(y - enemies[index].y) <= config.dash.margin else { return false }
+        isRising = false
+        y = enemies[index].y
+        dashTime = left / config.dash.speed
+        dashVelocity = (facing * config.dash.speed, 0)
+        return true
     }
 
     /// Goes on level through the enemy. Returns false when there is no room for it.
@@ -501,7 +532,7 @@ final class PlayerController {
                 endDash(hitWall: true)
                 // The wall can be gripped in the same step, so a waiting jump becomes a wall jump.
                 if movement != .run { updateWall(dt) }
-            } else if landed || dashTime <= 1e-9, !startPass() {
+            } else if landed || dashTime <= 1e-9, !startLevel(), !startPass() {
                 endDash(hitWall: false)
             }
             return
