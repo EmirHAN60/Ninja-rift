@@ -1,0 +1,228 @@
+import XCTest
+
+/// Real fingers on a running game: iOS delivers the touches, the game reads them, and `TouchProbe` tells what came of them.
+/// They also run on a connected iPhone.
+@MainActor
+final class TwoThumbTests: XCTestCase {
+    private struct Report: Decodable {
+        struct Button: Decodable {
+            let press: String
+            let x, y, radius, reach: Double
+        }
+
+        struct Line: Decodable {
+            let event: String
+            let side, at, x, y, facing, steer: Double
+            let tick, fingers: Int
+        }
+
+        let width, height: Double
+        /// Top, left, bottom, right.
+        let safe: [Double]
+        let orientation: Int
+        let buttons: [Button]
+        let lines: [Line]
+
+        func all(_ event: String) -> [Line] { lines.filter { $0.event == event } }
+        func place(_ press: String) throws -> CGPoint {
+            let button = try XCTUnwrap(buttons.first { $0.press == press })
+            return CGPoint(x: button.x, y: button.y)
+        }
+    }
+
+    private let app = XCUIApplication()
+
+    // MARK: Two thumbs
+
+    func testDashGoesTheWayTheThumbHolds() throws {
+        // The guard on the right is nearer, but the thumb holds left.
+        let left = try play(level: "chain", from: "460,0", thumb: [(0.1, -1)], presses: [(0.25, "attack")], until: 1.2)
+        let dash = try XCTUnwrap(left.all("dashed").first)
+        XCTAssertEqual(dash.facing, -1)
+        XCTAssertEqual(dash.fingers, 2, "Both thumbs were down")
+        XCTAssertEqual(try XCTUnwrap(left.all("enemyCut").first).at, 380, accuracy: 1)
+
+        // And the other way round.
+        let right = try play(level: "chain", from: "300,0", thumb: [(0.1, 1)], presses: [(0.25, "attack")], until: 1.2)
+        XCTAssertEqual(try XCTUnwrap(right.all("dashed").first).facing, 1)
+        XCTAssertEqual(try XCTUnwrap(right.all("enemyCut").first).at, 380, accuracy: 1)
+    }
+
+    func testSteeringGoesOnWhileAttacking() throws {
+        let report = try play(
+            level: "chain", from: "70,0", thumb: [(0.1, 1)],
+            presses: [(0.3, "attack"), (0.8, "attack"), (1.3, "attack")], until: 2
+        )
+        XCTAssertEqual(report.all("attacked").count, 3)
+        XCTAssertGreaterThanOrEqual(report.all("enemyCut").count, 3)
+        let first = try XCTUnwrap(report.all("attacked").first).tick, last = try XCTUnwrap(report.all("attacked").last).tick
+        let between = report.lines.filter { $0.tick >= first && $0.tick <= last }
+        XCTAssertTrue(between.allSatisfy { $0.steer > 0.95 }, "Pressing never lets go of the direction")
+        XCTAssertTrue(between.contains { $0.fingers == 1 } && between.contains { $0.fingers == 2 })
+    }
+
+    func testThumbTurnsBetweenTwoAttacks() throws {
+        let report = try play(
+            level: "chain", from: "300,0", thumb: [(0.1, 1), (0.55, -1)],
+            presses: [(0.25, "attack"), (0.8, "attack")], until: 1.8
+        )
+        XCTAssertEqual(report.all("attacked").map(\.facing), [1, -1])
+    }
+
+    func testJumpAndAttackTogetherWhileSteering() throws {
+        let report = try play(
+            level: "chain", from: "70,0", thumb: [(0.1, 1)], presses: [(0.3, "jump"), (0.33, "attack")], until: 1.2
+        )
+        XCTAssertEqual(report.all("jumped").count, 1)
+        XCTAssertEqual(report.all("attacked").count, 1)
+        XCTAssertEqual(report.lines.map(\.fingers).max(), 3, "Three fingers were down at once")
+        XCTAssertEqual(try XCTUnwrap(report.all("attacked").first).steer, 1, accuracy: 0.05)
+    }
+
+    func testWallJumpsWhileTheThumbHoldsOneWay() throws {
+        let report = try play(
+            level: "stage1", from: "1250,0", thumb: [(0.1, 1)],
+            presses: (0..<10).map { (0.4 + 0.4 * Double($0), "jump") }, until: 4.6
+        )
+        let jumps = report.all("wallJumped")
+        XCTAssertGreaterThanOrEqual(jumps.count, 2)
+        XCTAssertTrue(jumps.contains { $0.side == 1 } && jumps.contains { $0.side == -1 }, "From wall to wall")
+        XCTAssertGreaterThan(try XCTUnwrap(report.lines.map(\.y).max()), 200, "It climbs")
+    }
+
+    func testSwipeDownSlams() throws {
+        // With the right thumb, while the left one steers.
+        let right = try play(level: "combat", from: "80,0", thumb: [(0.1, 1)], presses: [(0.3, "jump")], swipe: 0.5, until: 1.5)
+        XCTAssertEqual(right.all("slamStarted").count, 1)
+        XCTAssertEqual(right.all("slamLanded").count, 1)
+        XCTAssertEqual(try XCTUnwrap(right.all("slamStarted").first).fingers, 2)
+        XCTAssertGreaterThan(try XCTUnwrap(right.lines.last { $0.fingers == 1 }).steer, 0.95, "The direction is still held")
+    }
+
+    func testButtonsAtTheTop() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let report = try open(level: "chain", from: "70,0")
+        try send([tap(report.place("pause"), at: 0)], report)
+        XCTAssertTrue(app.buttons.element(boundBy: 0).waitForExistence(timeout: 10), "The pause menu is open")
+        try shoot("pause")
+    }
+
+    // MARK: Layout
+
+    func testEverythingFitsTurnedBothWays() throws {
+        for (turn, name) in [(UIDeviceOrientation.landscapeLeft, "left"), (.landscapeRight, "right")] {
+            XCUIDevice.shared.orientation = turn
+            let report = try open(level: "chain", from: "70,0")
+            print("PROBE \(name) \(report.width)x\(report.height) safe \(report.safe) orientation \(report.orientation)")
+            XCTAssertGreaterThan(report.width, report.height)
+            XCTAssertEqual(report.orientation, name == "left" ? 3 : 4, "The game turns with the iPhone")
+            for button in report.buttons {
+                print("PROBE \(name) \(button.press) x \(button.x) y \(button.y) radius \(button.radius) reach \(button.reach)")
+                XCTAssertGreaterThanOrEqual(button.x - button.radius, report.safe[1])
+                XCTAssertLessThanOrEqual(button.x + button.radius, report.width - report.safe[3], "Clear of the camera")
+                XCTAssertGreaterThanOrEqual(button.y - button.radius, report.safe[0])
+                XCTAssertLessThanOrEqual(button.y + button.radius, report.height - report.safe[2], "Clear of the home bar")
+                XCTAssertGreaterThanOrEqual(button.reach * 2, 44, "Large enough for a finger")
+                for other in report.buttons where other.press != button.press {
+                    XCTAssertGreaterThan(hypot(button.x - other.x, button.y - other.y), button.radius + other.radius)
+                }
+            }
+            try shoot("game-\(name)")
+        }
+    }
+
+    func testMenuFitsAndStartsAStage() throws {
+        for (turn, name) in [(UIDeviceOrientation.landscapeLeft, "left"), (.landscapeRight, "right")] {
+            XCUIDevice.shared.orientation = turn
+            app.launchArguments = ["-AppleLanguages", "(en)"]
+            app.launch()
+            let play = app.buttons.element(boundBy: 0)
+            XCTAssertTrue(play.waitForExistence(timeout: 30))
+            sleep(2)
+            let screen = app.frame
+            for button in app.buttons.allElementsBoundByIndex {
+                XCTAssertTrue(screen.contains(button.frame), "\(button.label) \(button.frame) in \(screen)")
+            }
+            try shoot("menu-\(name)")
+            if name == "right" {
+                play.tap()
+                XCTAssertTrue(play.waitForNonExistence(timeout: 10), "The menu makes room for the stage")
+            }
+        }
+    }
+
+    // MARK: Fingers
+
+    /// Starts a level and plays one gesture: `thumb` holds a direction from each time on, `presses` are taps of the other hand.
+    private func play(
+        level: String, from: String, thumb: [(time: Double, way: Double)], presses: [(time: Double, name: String)],
+        swipe: Double? = nil, until end: Double
+    ) throws -> Report {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let report = try open(level: level, from: from)
+        let middle = CGPoint(x: report.safe[1] + 110, y: report.height - 90)
+        let left = Finger(at: middle, time: 0)
+        var x = middle.x
+        for hold in thumb {
+            // Far enough to turn round from the other end, in small moves like a real thumb.
+            let goal = middle.x + hold.way * 60
+            for part in 1...4 {
+                left.move(to: CGPoint(x: x + (goal - x) * Double(part) / 4, y: middle.y), time: hold.time + Double(part) * 0.015)
+            }
+            x = goal
+        }
+        left.lift(at: end)
+        var fingers = [left]
+        for press in presses { fingers.append(tap(try report.place(press.name), at: press.time)) }
+        if let swipe {
+            let top = CGPoint(x: report.width * 0.7, y: report.height * 0.35)
+            let finger = Finger(at: top, time: swipe)
+            for part in 1...5 {
+                finger.move(to: CGPoint(x: top.x, y: top.y + Double(part) * 22), time: swipe + Double(part) * 0.016)
+            }
+            finger.lift(at: swipe + 0.12)
+            fingers.append(finger)
+        }
+        try send(fingers, report)
+        let result = try read()
+        let events = result.lines.filter { !$0.event.isEmpty }
+        print("PROBE \(name) \(events.map { "\($0.event)@\(Int($0.x)),\(Int($0.y)) steer \($0.steer) fingers \($0.fingers)" })")
+        try shoot(name.filter(\.isLetter))
+        return result
+    }
+
+    private func tap(_ place: CGPoint, at time: Double) -> Finger {
+        let finger = Finger(at: place, time: time)
+        finger.lift(at: time + 0.09)
+        return finger
+    }
+
+    private func send(_ fingers: [Finger], _ report: Report) throws {
+        let orientation = try XCTUnwrap(UIInterfaceOrientation(rawValue: report.orientation))
+        XCTAssertNil(PlayFingers(fingers, orientation))
+    }
+
+    private func open(level: String, from: String) throws -> Report {
+        app.launchArguments = ["-probe", "YES", "-level", level, "-from", from]
+        app.launch()
+        XCTAssertTrue(game.waitForExistence(timeout: 30))
+        // Until the view has turned and the first pictures are drawn.
+        sleep(2)
+        return try read()
+    }
+
+    private var game: XCUIElement { app.descendants(matching: .any)["game"].firstMatch }
+
+    private func read() throws -> Report {
+        let text = try XCTUnwrap(game.value as? String)
+        return try JSONDecoder().decode(Report.self, from: Data(text.utf8))
+    }
+
+    /// For the check on GitHub: a picture in the folder that `SHOTS` names.
+    private func shoot(_ name: String) throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let folder = environment["SHOTS"], let device = environment["DEVICE"] else { return }
+        let place = URL(fileURLWithPath: folder).appendingPathComponent("touch-\(device)-\(name).png")
+        try XCUIScreen.main.screenshot().pngRepresentation.write(to: place)
+    }
+}

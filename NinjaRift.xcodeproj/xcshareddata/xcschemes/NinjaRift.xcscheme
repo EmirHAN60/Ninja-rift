@@ -38,6 +38,16 @@
                ReferencedContainer = "container:NinjaRift.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "7E7D0DED8829F11B959A967A"
+               BuildableName = "NinjaRiftUITests.xctest"
+               BlueprintName = "NinjaRiftUITests"
+               ReferencedContainer = "container:NinjaRift.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

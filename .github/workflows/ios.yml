@@ -21,7 +21,7 @@ jobs:
       matrix:
         os: [macos-26, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -44,9 +44,31 @@ jobs:
           device=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcodebuild test -project NinjaRift.xcodeproj -scheme NinjaRift \
             -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/derived" -parallel-testing-enabled NO \
+            -only-testing:NinjaRiftTests \
             | grep --line-buffered -E 'error:|warning:|Test [Cc]ase|TEST|Executed|crash|Restarting'
 
+      # Fingers go through iOS itself here, on the smallest, a usual and the largest iPhone.
+      - name: Play with two thumbs on three sizes of iPhone
+        run: |
+          set -o pipefail
+          export TEST_RUNNER_SHOTS="$RUNNER_TEMP/shots"
+          mkdir -p "$TEST_RUNNER_SHOTS"
+          runtime=$(xcrun simctl list runtimes available | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26[0-9-]*' | tail -1)
+          failed=0
+          for kind in iPhone-SE-3rd-generation iPhone-17 iPhone-17-Pro-Max; do
+            device=$(xcrun simctl create "Touch $kind" "com.apple.CoreSimulator.SimDeviceType.$kind" "$runtime")
+            echo "TOUCH-DEVICE $kind $runtime $device"
+            xcrun simctl bootstatus "$device" -b > /dev/null
+            TEST_RUNNER_DEVICE="$kind" xcodebuild test -project NinjaRift.xcodeproj -scheme NinjaRift \
+              -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/derived" -parallel-testing-enabled NO \
+              -only-testing:NinjaRiftUITests \
+              | grep --line-buffered -E 'error:|warning:|Test [Cc]ase|TEST|Executed|crash|Restarting|PROBE' || failed=1
+            xcrun simctl shutdown "$device" || true
+          done
+          exit $failed
+
       - name: Take screenshots in the iPhone simulator
+        if: ${{ !cancelled() }}
         run: |
           id=com.example.ninjarift
           app="$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/NinjaRift.app"

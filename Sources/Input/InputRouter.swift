@@ -74,6 +74,9 @@ final class InputRouter {
         touches.values.first(where: \.steers).map { ($0.middleX, $0.y, $0.steer) }
     }
 
+    /// How many fingers are down.
+    var fingers: Int { touches.count }
+
     func clearPresses() {
         presses = []
     }

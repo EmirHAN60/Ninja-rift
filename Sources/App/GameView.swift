@@ -60,6 +60,27 @@ final class GameSKView: SKView {
         presentScene(new)
     }
 
+    #if DEBUG
+    // Lets the UI tests read what the game made of their fingers.
+    override var isAccessibilityElement: Bool {
+        get { TouchProbe.isOn || super.isAccessibilityElement }
+        set { super.isAccessibilityElement = newValue }
+    }
+
+    override var accessibilityIdentifier: String? {
+        get { TouchProbe.isOn ? "game" : super.accessibilityIdentifier }
+        set { super.accessibilityIdentifier = newValue }
+    }
+
+    override var accessibilityValue: String? {
+        get {
+            guard TouchProbe.isOn, let levelScene else { return super.accessibilityValue }
+            return levelScene.probe.report(router: levelScene.router, view: self)
+        }
+        set { super.accessibilityValue = newValue }
+    }
+    #endif
+
     // MARK: Touch and mouse
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

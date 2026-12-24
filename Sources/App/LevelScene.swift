@@ -12,6 +12,9 @@ final class LevelScene: SKScene {
     }
     var isPlaying: Bool { hasStarted && player.movement != .cleared }
     private let player: PlayerController
+    #if DEBUG
+    let probe = TouchProbe()
+    #endif
     private let config: GameConfig
 
     /// Holds everything at 420 units of height, whatever the size of the screen.
@@ -280,7 +283,11 @@ final class LevelScene: SKScene {
                     bottom: Double(camera2D.y), top: Double(camera2D.y) + config.camera.viewHeight
                 )
                 let wasDashing = player.movement == .dash
-                player.step(given ?? router.take())
+                let now = given ?? router.take()
+                player.step(now)
+                #if DEBUG
+                probe.note(player, steer: now.steer, fingers: router.fingers)
+                #endif
                 ninja.leaveTrail(player, from: previous, wasDashing: wasDashing)
                 given = given.map { PlayerInput(steer: $0.steer) }
                 player.events.forEach(react)
