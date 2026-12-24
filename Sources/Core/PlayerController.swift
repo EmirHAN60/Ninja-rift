@@ -41,6 +41,11 @@ final class PlayerController {
     private(set) var hurts = 0
     /// The points from cuts, before the bonuses at the gate.
     private(set) var points = 0
+    /// Set from outside while a second chance can be offered. Without it nothing here ever happens.
+    var offersRevive = false
+    /// Out of hearts, and waiting for `revive`.
+    private(set) var isDown = false
+    private var hasRevived = false
 
     private var jumpBuffer = 0.0
     private var attackBuffer = 0.0
@@ -174,12 +179,16 @@ final class PlayerController {
         swings = 0
         waves = []
         pointsBefore = 0
+        offersRevive = false
+        isDown = false
+        hasRevived = false
     }
 
     /// Moves the run forward by one tick.
     func step(_ input: PlayerInput) {
         let dt = config.tick
         events = []
+        if isDown { return }
         time += dt
         if movement == .cleared {
             clearedTime += dt
@@ -228,6 +237,10 @@ final class PlayerController {
         updateTargets(dt)
 
         updateLanterns()
+        if hearts <= 0, offersRevive, !hasRevived, !touchesInk {
+            isDown = true
+            return
+        }
         if touchesInk || hearts <= 0 {
             returnToLantern()
             return
@@ -236,6 +249,19 @@ final class PlayerController {
             movement = .cleared
             emit(.cleared)
         }
+    }
+
+    /// Once per run the ninja stands up where it fell, with all hearts. Without it, the next step leads back to the lantern.
+    func revive(isGranted: Bool) {
+        guard isDown else { return }
+        isDown = false
+        hasRevived = true
+        guard isGranted else { return }
+        hearts = config.hearts.most
+        contactPause = config.hearts.grace
+        stumbleTime = 0
+        arrows = []
+        waves = []
     }
 
     // MARK: Ink and lanterns

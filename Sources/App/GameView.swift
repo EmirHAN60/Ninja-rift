@@ -51,15 +51,18 @@ final class GameSKView: SKView {
     }
 
     /// Puts a level on the screen, ready to start.
-    func present(_ layout: LevelLayout) {
+    func present(_ layout: LevelLayout, isPreview: Bool = false) {
         // The old level goes first, so its pictures and the new ones are never in memory together.
         levelScene = nil
         presentScene(nil)
-        let new = LevelScene(level: layout, size: bounds.size)
+        let new = LevelScene(level: layout, size: bounds.size, isPreview: isPreview)
+        new.wear(model.wallet.wornOutfit, model.wallet.wornBlade)
         new.arrange(size: bounds.size, insets: window?.safeAreaInsets ?? safeAreaInsets)
         new.onFinish = { [weak model] in model?.finish($0) }
         new.onPause = { [weak model] in model?.pause() }
         new.onSound = { [weak model] in model?.play($0) }
+        new.onDown = { [weak model] in model?.offerRevive() }
+        new.canRevive = { [weak model] in model?.ads.isVideoReady ?? false }
         levelScene = new
         presentScene(new)
     }
@@ -165,10 +168,14 @@ final class GameSKView: SKView {
         var unused: Set<UIPress> = []
         for press in presses {
             let code = press.key?.keyCode
-            if code == .keyboardR, model.screen != .menu {
+            if code == .keyboardR, model.screen == nil || model.screen == .pause || model.screen == .result {
                 model.restart()
             } else if code == .keyboardEscape || code == .keyboardP {
-                if model.screen == .pause { model.resume() } else { model.pause() }
+                switch model.screen {
+                case .pause: model.resume()
+                case .shop: model.showMenu()
+                default: model.pause()
+                }
             } else if model.screen != nil {
                 if code == .keyboardSpacebar || code == .keyboardReturnOrEnter { model.pressMain() }
             } else if let key = Self.key(code) {

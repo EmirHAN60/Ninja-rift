@@ -31,9 +31,15 @@ button:hover{filter:brightness(1.06)}button:focus-visible{outline:4px solid #e0a
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:14px}
 dl{display:grid;grid-template-columns:1fr auto;gap:2px 20px;text-align:left;font-size:19px}dd{margin:0;text-align:right}dt.score,dd.score{font-size:26px;font-weight:700;border-top:2px solid #17151c}
 .note{color:#b02c1d}
+#screen[data-shows=shop]{background:none}#ad{position:fixed;inset:0;display:grid;place-items:center;background:rgba(23,21,28,.92);z-index:5}.ad{max-width:340px;display:grid;gap:12px}
+.revive{max-width:400px;display:grid;gap:10px}.gain{grid-column:1/-1;margin:0}.gem{font-size:21px;color:#1f7a6e}.first{margin:12px 0}.menu .first .main{margin:0}
+section.shop{max-width:none;width:62%;height:100%;justify-self:end;display:grid;grid-template-rows:auto auto auto 1fr;gap:8px;padding:14px 20px}.top{justify-content:space-between;margin:0;flex-wrap:nowrap}.tabs{margin:0;gap:6px;flex-wrap:nowrap}.tabs button{flex:1;padding:6px 4px}.tabs [aria-pressed=true]{background:#17151c;color:#fff8e8}
+.items{overflow:auto;display:grid;gap:7px;align-content:start;padding:3px}.item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;text-align:left;border-bottom:1px solid #cbb994;padding-bottom:7px}.item b,.item small{display:block}.item b{font-size:20px;line-height:1.15}.item button{min-width:112px}.price{background:#1f7a6e;color:#fff}
+.dots{display:flex}.dots i{width:22px;height:30px;border:2px solid #17151c;margin-right:-6px;border-radius:3px}.dots{padding-right:6px}.shop .note{min-height:0;font-size:17px}.shop .note:empty{display:none}
+footer button{min-height:0;padding:0 10px;background:none;color:inherit;border:1px solid currentColor}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}}@media(prefers-reduced-motion:no-preference){section{animation:rise .24s cubic-bezier(.2,.8,.3,1)}}
 @media(max-height:760px){.result{max-width:640px;grid-template-columns:repeat(3,1fr);padding:12px 26px 16px}.result h2,.result .note,.result p,.result .stars,.result dl{grid-column:1/-1}.result .stars{font-size:28px}}
-@media(max-height:480px){#screen{padding:6px 12px}section{padding:8px 20px 10px}h1{font-size:32px}section p{font-size:17px}.menu .main{margin:6px 0;padding:5px 16px}.stages button{padding:4px 6px}.row{margin-top:7px}.pause{gap:6px}.result{gap:4px 8px}.result h2{font-size:24px}.result button{padding:4px 8px}.result .stars{font-size:22px}dl{font-size:17px;gap:0 14px;grid-template-columns:1fr auto 1fr auto}dt.score{grid-column:1/4}dt:nth-of-type(even):not(.score){padding-left:14px}}
+@media(max-height:480px){#screen{padding:6px 12px}section{padding:8px 20px 10px}h1{font-size:32px}section p{font-size:17px}.first{margin:6px 0}.menu .main{padding:5px 16px}section.shop{padding:8px 14px;gap:5px}.tabs button{font-size:16px;padding:4px 2px}.shop h2{font-size:26px}.item b{font-size:18px}.menu .row{gap:7px}.menu .row:last-child button{padding:4px 9px;font-size:16px}footer{font-size:14px;padding:3px 10px;gap:2px 14px}footer input{width:14px;height:14px}.item button{min-width:92px;padding:4px 8px}.stages button{padding:4px 6px}.row{margin-top:7px}.pause{gap:6px}.result{gap:4px 8px}.result h2{font-size:24px}.result button{padding:4px 8px}.result .stars{font-size:22px}dl{font-size:17px;gap:0 14px;grid-template-columns:1fr auto 1fr auto}dt.score{grid-column:1/4}dt:nth-of-type(even):not(.score){padding-left:14px}}
 </style>
 </head>
 <body>
@@ -414,6 +420,10 @@ class PlayerController {
     this.lantern = -1;
     this.time = 0;
     this.clearedTime = 0;
+    // Set from outside while a second chance can be offered. Without it nothing here ever happens.
+    this.offersRevive = false;
+    this.isDown = false;
+    this.hasRevived = false;
     this.events = [];
   }
 
@@ -440,6 +450,7 @@ class PlayerController {
   step(input) {
     const c = this.config, dt = c.tick;
     this.events = [];
+    if (this.isDown) return;
     this.time += dt;
     if (this.movement === 'cleared') {
       this.clearedTime += dt;
@@ -481,11 +492,29 @@ class PlayerController {
     this.updateTargets(dt);
 
     this.updateLanterns();
+    if (this.hearts <= 0 && this.offersRevive && !this.hasRevived && !this.touchesInk()) {
+      this.isDown = true;
+      this.events.push({ kind: 'downed', x: this.x, y: this.y });
+      return;
+    }
     if (this.touchesInk() || this.hearts <= 0) { this.returnToLantern(); return; }
     if (this.level.finish && this.gateOpen && this.x >= this.level.finish.x && this.y >= this.level.finish.y - 1) {
       this.movement = 'cleared';
       this.events.push({ kind: 'cleared', x: this.x, y: this.y });
     }
+  }
+
+  /// Once per run the ninja stands up where it fell, with all hearts. Without it, the next step leads back to the lantern.
+  revive(isGranted) {
+    if (!this.isDown) return;
+    this.isDown = false;
+    this.hasRevived = true;
+    if (!isGranted) return;
+    this.hearts = this.config.hearts.most;
+    this.contactPause = this.config.hearts.grace;
+    this.stumbleTime = 0;
+    this.arrows = [];
+    this.waves = [];
   }
 
   /// Passing a lantern lights it. A fall leads back to the last one.
@@ -1261,6 +1290,131 @@ function bedSamples(index) {
   beats.forEach(([t, gain]) => addLayer(out, ['sine', t, 0.5, 0.004, 82, 44, gain * 1.6, 0], 1));
   return levelled(out, BED_LEVEL);
 }
+// ---- Shop ---------------------------------------------------------------
+// `Catalog.swift` holds the same items, prices and rewards.
+const OUTFITS = [
+  { id: 'ink', price: 0, body: '#17151c', tunic: '#454064', cloak: '#a62f2a', fold: '#6f1d22', mask: '#fff8e8', rim: '#fff8e8', crest: 'none' },
+  { id: 'crimson', price: 300, body: '#7a1a20', tunic: '#241c28', cloak: '#241c28', fold: '#5a5266', mask: '#fff8e8', rim: '#fff8e8', crest: 'topknot' },
+  { id: 'white', price: 450, body: '#f7f2e8', tunic: '#a9b8d0', cloak: '#dce5f2', fold: '#8fa3c2', mask: '#d1402f', rim: '#17151c', crest: 'ears' },
+  { id: 'gold', price: 700, body: '#2a2016', tunic: '#e0a83a', cloak: '#e0a83a', fold: '#a06c18', mask: '#ffe9b0', rim: '#fff8e8', crest: 'moon' }
+];
+// `streak` is the color of the slash and `last` the one of the fourth. Without a `ghost`, afterimages take the color of the stage.
+const BLADES = [
+  { id: 'crimson', price: 0, edge: '#17151c', light: '#fff8e8', streak: '#d1402f', last: '#e0a83a', steel: '#fffdf5', guard: '#e0a83a', ghost: null, spark: 'none' },
+  { id: 'sakura', price: 250, edge: '#6e2145', light: '#fff3f7', streak: '#ee7fa8', last: '#d63e78', steel: '#ffe3ee', guard: '#b03a68', ghost: '#a8436c', spark: 'petal' },
+  { id: 'azure', price: 400, edge: '#122a52', light: '#f2fbff', streak: '#3f9fe6', last: '#2a62d0', steel: '#d3efff', guard: '#2a62d0', ghost: '#1f5fae', spark: 'bolt' },
+  { id: 'gold', price: 600, edge: '#4d3206', light: '#fff8dc', streak: '#e0a83a', last: '#f7d25a', steel: '#ffe9a8', guard: '#8a5a12', ghost: '#8a5f12', spark: 'glint' }
+];
+// What is sold for real money. The prices here are only examples: the App Store sends the real ones.
+const PRODUCTS = [
+  { id: 'starter', kind: 'bundle', price: '$4.99', outfit: 'crimson', blade: 'sakura', gems: 500, noAds: true },
+  { id: 'golden', kind: 'bundle', price: '$7.99', outfit: 'gold', blade: 'gold', gems: 1000, noAds: false },
+  { id: 'noads', kind: 'once', price: '$2.99', gems: 0, noAds: true },
+  { id: 'gems500', kind: 'gems', price: '$1.99', gems: 500 },
+  { id: 'gems1200', kind: 'gems', price: '$3.99', gems: 1200 },
+  { id: 'gems3000', kind: 'gems', price: '$7.99', gems: 3000 }
+];
+// Gems for the first clear of each stage, for every star that is new, and for any later clear.
+const REWARD = { first: [60, 70, 80, 100, 150], star: 20, again: 10 };
+// Ads between stages: at least this many cleared stages and seconds after the last ad or the start.
+const AD_PACE = { clears: 2, seconds: 180 };
+
+/// Gems and items. They stay in this browser and need no connection.
+const wallet = {
+  key: 'ninja-rift-wallet', gems: 0, bought: [], owned: [], outfit: 'ink', blade: 'crimson', paid: {},
+  load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(this.key) || '{}'), texts = list => Array.isArray(list) ? list.filter(x => typeof x === 'string') : [];
+      this.gems = Number.isSafeInteger(d.gems) && d.gems > 0 ? d.gems : 0;
+      this.bought = texts(d.bought); this.owned = texts(d.owned);
+      this.paid = Object.fromEntries(Object.entries(d.paid || {}).filter(([, stars]) => Number.isInteger(stars) && stars >= 0 && stars <= 3));
+      if (this.has('outfit', d.outfit)) this.outfit = d.outfit;
+      if (this.has('blade', d.blade)) this.blade = d.blade;
+    } catch { /* A broken save starts a new wallet. */ }
+  },
+  save() {
+    const { gems, bought, owned, outfit, blade, paid } = this;
+    try { localStorage.setItem(this.key, JSON.stringify({ version: 1, gems, bought, owned, outfit, blade, paid })); } catch { /* Lasts until the page closes. */ }
+  },
+  /// `slot` is 'outfit' or 'blade'. An item is free, bought with gems, or part of a bundle that was bought.
+  has(slot, id) {
+    const item = (slot === 'outfit' ? OUTFITS : BLADES).find(i => i.id === id);
+    return !!item && (item.price === 0 || this.bought.includes(`${slot}.${id}`) || PRODUCTS.some(p => p[slot] === id && this.owned.includes(p.id)));
+  },
+  get noAds() { return PRODUCTS.some(p => p.noAds && this.owned.includes(p.id)); },
+  /// Buys with gems and puts the item on. Returns whether there were enough.
+  buy(slot, item) {
+    if (!this.has(slot, item.id)) {
+      if (this.gems < item.price) return false;
+      this.gems -= item.price; this.bought.push(`${slot}.${item.id}`);
+    }
+    this[slot] = item.id; this.save();
+    return true;
+  },
+  /// The gems for a cleared stage. A replay pays only for stars that are new.
+  reward(stage, stars) {
+    const before = this.paid[stage], amount = (before === undefined ? REWARD.first[stage - 1] : REWARD.again) + REWARD.star * Math.max(0, stars - (before ?? 0));
+    this.paid[stage] = Math.max(stars, before ?? 0);
+    this.add(amount);
+    return amount;
+  },
+  add(amount) { this.gems += amount; this.save(); }
+};
+wallet.load();
+const outfit = () => OUTFITS.find(o => o.id === wallet.outfit), blade = () => BLADES.find(b => b.id === wallet.blade);
+
+/// Test tools of this page: no connection, so ads and purchases are not available.
+const test = { offline: false };
+
+/// Stands in for the App Store. Nothing here costs money.
+const store = {
+  key: 'ninja-rift-pretend-store',
+  isReady() { return !test.offline; },
+  /// What the pretend App Store remembers, so a purchase can be restored after the wallet is gone.
+  get receipts() { try { const list = JSON.parse(localStorage.getItem(this.key) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; } },
+  buy(product) {
+    if (!this.isReady()) return false;
+    if (product.kind !== 'gems') {
+      if (wallet.owned.includes(product.id)) return false;
+      try { localStorage.setItem(this.key, JSON.stringify([...new Set([...this.receipts, product.id])])); } catch { /* Lasts until the page closes. */ }
+      wallet.owned.push(product.id);
+    }
+    if (product.outfit) wallet.outfit = product.outfit;
+    if (product.blade) wallet.blade = product.blade;
+    wallet.add(product.gems);
+    return true;
+  },
+  /// Brings back bundles and Remove Ads. Gems are used up, so they do not come back.
+  restore() {
+    if (!this.isReady()) return null;
+    const missing = this.receipts.filter(id => PRODUCTS.some(p => p.id === id) && !wallet.owned.includes(id));
+    wallet.owned.push(...missing); wallet.save();
+    return wallet.owned.length;
+  }
+};
+
+/// Pretend ads. Whatever goes wrong, `done` runs exactly once and the game goes on.
+const ads = {
+  clears: 0, last: 0, isOpen: false,
+  get isReady() { return !test.offline && !this.isOpen; },
+  stageCleared() { this.clears += 1; },
+  get isDue() { return !wallet.noAds && this.isReady && this.clears >= AD_PACE.clears && performance.now() / 1000 - this.last >= AD_PACE.seconds; },
+  /// Only on the way from a result to the next stage or the menu.
+  between(then) { if (this.isDue) this.show(false, then); else then(); },
+  /// `done` gets true only when the video was watched to the end.
+  show(isReward, done) {
+    if (!this.isReady) { done(false); return; }
+    this.isOpen = true;
+    const layer = make('div'), panel = make('section', 'ad'), left = make('p'); layer.id = 'ad';
+    let seconds = isReward ? 4 : 2;
+    const end = earned => { clearInterval(timer); layer.remove(); this.isOpen = false; this.clears = 0; this.last = performance.now() / 1000; done(earned); };
+    const close = button(TEXT.closeAd, () => end(isReward && seconds <= 0));
+    const tick = () => { left.textContent = seconds > 0 ? TEXT.adLeft(seconds) : isReward ? TEXT.adEarned : TEXT.adOver; close.disabled = !isReward && seconds > 0; };
+    const timer = setInterval(() => { seconds -= 1; tick(); }, 1000);
+    panel.append(make('h2', '', TEXT.adTitle), left, close); layer.append(panel); document.body.append(layer); tick(); close.focus();
+  }
+};
+
 const TEXT = {
   en: {
     goal: 'Cut your way through the paper world to the red gate.',
@@ -1281,6 +1435,16 @@ const TEXT = {
     mouseOnly: 'Mouse only: arrows to move, right click jumps',
     helpTouch: [['Left side', 'drag to move'], ['Arrow', 'jump'], ['Blade', 'attack'], ['Swipe down', 'dive']],
     soundOn: 'Sound: on', soundOff: 'Sound: off',
+    shop: 'Shop', back: 'Back', gems: n => `${n} gems`, tabs: ['Outfits', 'Blades', 'Bundles', 'Gems'],
+    outfits: { ink: 'Ink Classic', crimson: 'Crimson Ronin', white: 'Ghost White', gold: 'Gold Shadow' },
+    blades: { crimson: 'Crimson Ink', sakura: 'Sakura Petals', azure: 'Azure Lightning', gold: 'Gold Arc' },
+    products: { starter: 'Starter Ronin Bundle', golden: 'Golden Bundle', noads: 'Remove Ads', gems500: '500 gems', gems1200: '1200 gems', gems3000: '3000 gems' },
+    noAdsHow: 'No more ads between stages', equip: 'Wear', equipped: 'Worn', owned: 'Owned', needGems: n => `${n} gems missing`,
+    restore: 'Restore purchases', restored: n => n ? 'Your purchases are back.' : 'There is nothing to restore.', shopOffline: 'The store is not available right now. Everything you own still works.',
+    gemNote: 'Gems and items bought with gems are kept only on this device. They are lost if you delete the app.', testNote: 'Test version: nothing here costs money.',
+    earned: n => `+${n} gems`, double: 'Double the gems (video)', doubled: 'Doubled', noVideo: 'No video right now',
+    down: 'Out of hearts', reviveHow: 'Stand up right here, once per run.', revive: 'Stand up (video)', toLantern: 'Back to the lantern',
+    adTitle: 'Test ad', adLeft: n => `${n} s`, adEarned: 'Reward earned', adOver: 'You can close it now', closeAd: 'Close', testOffline: 'Test: no connection', testReset: 'Test: empty the shop',
     turn: 'Turn your phone sideways'
   },
   tr: {
@@ -1302,6 +1466,16 @@ const TEXT = {
     mouseOnly: 'Sadece fare: hareket için oklar, sağ tık zıplatır',
     helpTouch: [['Sol taraf', 'hareket için sürükle'], ['Ok', 'zıpla'], ['Kılıç', 'saldır'], ['Aşağı kaydır', 'dal']],
     soundOn: 'Ses: açık', soundOff: 'Ses: kapalı',
+    shop: 'Dükkân', back: 'Geri', gems: n => `${n} mücevher`, tabs: ['Kıyafetler', 'Kılıçlar', 'Paketler', 'Mücevher'],
+    outfits: { ink: 'Klasik Mürekkep', crimson: 'Kızıl Ronin', white: 'Hayalet Beyazı', gold: 'Altın Gölge' },
+    blades: { crimson: 'Kızıl Mürekkep', sakura: 'Sakura Yaprakları', azure: 'Mavi Şimşek', gold: 'Altın Yay' },
+    products: { starter: 'Başlangıç Ronin Paketi', golden: 'Altın Paket', noads: 'Reklamları Kaldır', gems500: '500 mücevher', gems1200: '1200 mücevher', gems3000: '3000 mücevher' },
+    noAdsHow: 'Bölümler arasında reklam yok', equip: 'Giy', equipped: 'Üzerinde', owned: 'Sende var', needGems: n => `${n} mücevher eksik`,
+    restore: 'Satın alımları geri yükle', restored: n => n ? 'Satın aldıkların geri geldi.' : 'Geri yüklenecek bir şey yok.', shopOffline: 'Mağaza şu an kullanılamıyor. Sahip oldukların çalışmaya devam eder.',
+    gemNote: 'Mücevherler ve mücevherle alınanlar yalnızca bu cihazda saklanır. Uygulamayı silersen kaybolur.', testNote: 'Test sürümü: burada hiçbir şey para tutmaz.',
+    earned: n => `+${n} mücevher`, double: 'Mücevherleri ikiye katla (video)', doubled: 'İkiye katlandı', noVideo: 'Şu an video yok',
+    down: 'Can kalmadı', reviveHow: 'Tam burada ayağa kalk, koşu başına bir kez.', revive: 'Ayağa kalk (video)', toLantern: 'Fenere dön',
+    adTitle: 'Test reklamı', adLeft: n => `${n} sn`, adEarned: 'Ödül kazanıldı', adOver: 'Artık kapatabilirsin', closeAd: 'Kapat', testOffline: 'Test: bağlantı yok', testReset: 'Test: dükkânı sıfırla',
     turn: 'Telefonunu yan çevir'
   }
 }[(navigator.language || 'en').toLowerCase().startsWith('tr') ? 'tr' : 'en'];
@@ -1651,6 +1825,8 @@ function findShaft(p) {
 /// looks up during a climb and looks down during a long fall.
 function goalCamera(p) {
   const c = CONFIG.camera;
+  // The shop covers the right side.
+  if (screen === 'shop') return { x: p.x - view.w * 0.2, y: p.y - c.lift };
   findShaft(p);
   // During a climb the view only goes up, so sliding down a little between two jumps does not rock it.
   if (shaft !== null) floorY = Math.min(Math.max(floorY, p.y), p.y + c.climbroom);
@@ -1680,10 +1856,21 @@ function blot(x, y, count, speed, color, spread = 6.28, aim = 0) {
   if (blots.length > 160) blots.splice(0, blots.length - 160);
 }
 
+/// Petals or glints of the blade that is worn. They float instead of falling fast.
+function sparks(x, y, count, speed) {
+  const { spark, streak, light, last } = blade();
+  if (spark === 'none') return;
+  const from = blots.length;
+  for (const color of [streak, light, last]) blot(x, y, Math.ceil(count / 3), speed, color);
+  for (const b of blots.slice(from)) { b.kind = spark; b.turn = Math.random() * 6.28; b.fall = spark === 'bolt' ? 0 : 130; b.size *= 1.3; }
+}
+
 function cutLine(x, y) { cuts.push({ x, y, way: player.facing, age: 0 }); }
 
 function react(e) {
-  hear(e);
+  if (screen !== 'shop') hear(e);
+  if (e.kind === 'attacked') sparks(e.x + player.facing * 30, e.y + 34, 6, 150);
+  if (e.kind === 'enemyCut' || e.kind === 'oniHit' || e.kind === 'targetCut') sparks(e.x, e.y + 40, 15, 210);
   const c = CONFIG.camera;
   switch (e.kind) {
     case 'jumped': blot(e.x, e.y + 2, 5, 70, THEME.torn, 2.4, 1.57); break;
@@ -1768,7 +1955,7 @@ function open(chosen) {
   restart();
 }
 
-function pause() { if (screen === null && player.movement !== 'cleared') { curtain = 0; hud = 1; show('pause'); } }
+function pause() { if (screen === null && player.movement !== 'cleared' && !player.isDown) { curtain = 0; hud = 1; show('pause'); } }
 function resume() { if (screen === 'pause') { router.clear(); show(null); } }
 function toMenu() { started = false; curtain = 1; setBed(); player.restart(); router.clear(); resetEffects(); placeCamera(); show('menu'); }
 
@@ -1786,7 +1973,7 @@ function soundButton() {
 function show(next) {
   screen = next; hushBed();
   const layer = document.getElementById('screen');
-  layer.hidden = next === null;
+  layer.hidden = next === null; layer.dataset.shows = next ?? '';
   layer.replaceChildren();
   if (next === null) { document.activeElement?.blur(); return; }
   const panel = make('section', next);
@@ -1794,7 +1981,9 @@ function show(next) {
   if (next === 'menu') {
     // The first stage that is not done yet.
     const current = STAGES.find(s => !progress.best[s.stage]) ?? STAGES.at(-1);
-    panel.append(make('h1', '', 'Ninja Rift'), make('p', '', TEXT.goal), button(`${progress.best[1] ? TEXT.continue : TEXT.play}: ${TEXT.stages[current.stage - 1]}`, () => open(current), 'main'));
+    const first = make('div', 'row first');
+    first.append(button(`${progress.best[1] ? TEXT.continue : TEXT.play}: ${TEXT.stages[current.stage - 1]}`, () => open(current), 'main'), button(`${TEXT.shop} · ${TEXT.gems(wallet.gems)}`, () => openShop()));
+    panel.append(make('h1', '', 'Ninja Rift'), make('p', '', TEXT.goal), first);
     const list = make('div', 'stages');
     STAGES.forEach((stage, i) => {
       const best = progress.best[stage.stage], isOpen = progress.isOpen(stage.stage), node = button('', () => open(stage));
@@ -1808,6 +1997,11 @@ function show(next) {
     if (!progress.saved) panel.append(make('p', 'note', TEXT.notSaved));
   } else if (next === 'pause') {
     panel.append(make('h2', '', TEXT.paused), button(TEXT.resume, resume, 'main'), button(TEXT.restart, restart), button(TEXT.menu, toMenu), soundButton());
+  } else if (next === 'shop') {
+    fillShop(panel);
+  } else if (next === 'revive') {
+    const stand = button(TEXT.revive, () => ads.show(true, earned => stoodUp(earned)), 'main');
+    panel.append(make('h2', '', TEXT.down), make('p', '', TEXT.reviveHow), stand, button(TEXT.toLantern, () => stoodUp(false)));
   } else {
     const p = player, time = (p.time - p.clearedTime).toFixed(1), after = STAGES[STAGES.indexOf(level) + 1];
     panel.append(make('h2', '', TEXT.done));
@@ -1816,19 +2010,99 @@ function show(next) {
       const rows = [['points', p.points], ['time', p.timeBonus], ['unhurt', p.unhurtBonus], ['falls', -p.fallCost], ['score', p.score]];
       for (const [name, value] of rows) table.append(make('dt', name, TEXT.rows[name]), make('dd', name, String(value).replace('-', '−')));
       panel.append(starRow(p.stars), make('p', '', TEXT.cut(p.cuts, p.cuts + p.skipped, time)), table);
-      if (isBest) panel.append(make('p', 'note', TEXT.newBest));
+      if (isBest) panel.children[2].append('   ·   ', make('span', 'note', TEXT.newBest));
       if (!after) panel.append(make('p', 'note', TEXT.allDone));
+      ads.stageCleared(); panel.append(gemRow(wallet.reward(level.stage, p.stars)));
     } else panel.append(make('p', '', TEXT.cut(p.cuts, p.cuts + p.skipped, time)));
-    if (level.stage && after) panel.append(button(TEXT.next, () => open(after), 'main'));
-    panel.append(button(TEXT.again, restart, level.stage && after ? '' : 'main'), button(TEXT.menu, toMenu));
+    if (level.stage && after) panel.append(button(TEXT.next, () => ads.between(() => open(after)), 'main'));
+    panel.append(button(TEXT.again, restart, level.stage && after ? '' : 'main'), button(TEXT.menu, () => level.stage ? ads.between(toMenu) : toMenu()));
   }
-  panel.querySelector('.main').focus({ preventScroll: true });
+  panel.querySelector('.main')?.focus({ preventScroll: true });
+}
+
+/// The gems of a result, and the video that doubles them once.
+function gemRow(amount) {
+  const row = make('div', 'row gain'), text = make('b', 'gem', TEXT.earned(amount));
+  row.append(text);
+  if (!ads.isReady) return row;
+  const double = button(TEXT.double, () => ads.show(true, earned => {
+    if (!earned) { double.focus(); return; }
+    wallet.add(amount); text.textContent = TEXT.earned(amount * 2); double.replaceWith(make('span', '', TEXT.doubled)); document.querySelector('#screen .main')?.focus();
+  }));
+  row.append(double);
+  return row;
+}
+
+function stoodUp(earned) {
+  if (screen !== 'revive') return;
+  player.revive(earned); router.clear(); router.touches.clear(); router.keys.clear();
+  if (earned) sparks(player.x, player.y + 30, 15, 200);
+  show(null);
+}
+
+let shopTab = 0;
+/// The shop lies beside the ninja, which wears and swings whatever is chosen.
+function openShop() {
+  if (level !== STAGES[0]) { level = STAGES[0]; player = new PlayerController(CONFIG, level); layout(); }
+  player.restart(); player.x = 230; started = true; curtain = 0; hud = 0; router.clear(); resetEffects(); previous = { x: player.x, y: player.y }; setBed();
+  show('shop'); placeCamera();
+}
+
+function fillShop(panel, message = '') {
+  const again = text => { panel.replaceChildren(); fillShop(panel, text); };
+  const top = make('div', 'row top'), tabs = make('div', 'row tabs'), list = make('div', 'items');
+  const back = button(TEXT.back, toMenu); back.id = 'back';
+  top.append(back, make('h2', '', TEXT.shop), make('b', 'gem', TEXT.gems(wallet.gems)));
+  TEXT.tabs.forEach((name, i) => { const tab = button(name, () => { shopTab = i; again(); document.querySelectorAll('.tabs button')[i].focus(); }); tab.setAttribute('aria-pressed', shopTab === i); tabs.append(tab); });
+  const item = (name, how, colors, action) => { const row = make('div', 'item'), dots = make('span', 'dots'); for (const color of colors) { const dot = make('i'); dot.style.background = color; dots.append(dot); } const text = make('div'); text.append(make('b', '', name)); if (how) text.append(make('small', '', how)); row.append(dots, text, action); list.append(row); };
+  if (shopTab < 2) {
+    const slot = shopTab ? 'blade' : 'outfit';
+    for (const it of shopTab ? BLADES : OUTFITS) {
+      const has = wallet.has(slot, it.id), worn = wallet[slot] === it.id, missing = it.price - wallet.gems;
+      const action = button(worn ? TEXT.equipped : has ? TEXT.equip : TEXT.gems(it.price), () => { again(wallet.buy(slot, it) ? '' : TEXT.needGems(missing)); if (wallet[slot] === it.id) sparks(player.x, player.y + 40, 12, 160); focusItem(it.id); }, has ? '' : 'price');
+      action.dataset.id = it.id; action.disabled = worn;
+      item(TEXT[slot + 's'][it.id], '', shopTab ? [it.streak, it.last, it.steel] : [it.body, it.tunic, it.cloak], action);
+    }
+  } else {
+    for (const it of PRODUCTS.filter(p => (p.kind === 'gems') === (shopTab === 3))) {
+      const has = wallet.owned.includes(it.id) || (it.id === 'noads' && wallet.noAds);
+      const parts = it.kind === 'bundle' ? [TEXT.outfits[it.outfit], TEXT.blades[it.blade], TEXT.gems(it.gems), ...(it.noAds ? [TEXT.products.noads] : [])].join(' + ') : it.id === 'noads' ? TEXT.noAdsHow : '';
+      const action = button(has ? TEXT.owned : it.price, () => { again(store.buy(it) ? '' : TEXT.shopOffline); focusItem(it.id); }, 'price');
+      action.dataset.id = it.id; action.disabled = has || !store.isReady();
+      item(TEXT.products[it.id], parts, it.kind === 'bundle' ? [OUTFITS.find(o => o.id === it.outfit).cloak, BLADES.find(b => b.id === it.blade).streak, THEME.gold] : [it.kind === 'gems' ? '#2f9e8f' : THEME.red], action);
+    }
+    if (!store.isReady()) message = TEXT.shopOffline;
+  }
+  panel.append(top, tabs, list);
+  const say = make('p', 'note', message); say.setAttribute('role', 'status');
+  if (shopTab === 2) list.append(button(TEXT.restore, () => { const count = store.restore(); again(count === null ? TEXT.shopOffline : TEXT.restored(count)); }));
+  if (shopTab === 3) list.append(make('small', '', TEXT.gemNote));
+  if (shopTab > 1) list.append(make('small', '', TEXT.testNote));
+  panel.insertBefore(say, list);
+}
+/// Keeps the keyboard where it was after the list was drawn again.
+function focusItem(id) { const row = document.querySelector(`#screen [data-id="${id}"]`); (row && !row.disabled ? row : document.getElementById('back')).focus(); }
+
+/// In the shop the ninja goes through its four slashes, with the afterimages of a dash behind the last one.
+let nextSwing = 0;
+function preview(dt) {
+  spare += dt; nextSwing -= dt;
+  let attack = nextSwing <= 0;
+  if (attack) nextSwing = player.slash === 2 ? 0.9 : 0.42;
+  while (spare >= CONFIG.tick) {
+    spare -= CONFIG.tick; previous = { x: player.x, y: player.y };
+    player.step({ steer: 0, jump: false, attack, slam: false });
+    player.events.forEach(react);
+    if (attack && player.slash === 3) { const image = ghostPicture(joints(pose, 1), 1); for (let i = 5; i > 0; i--) ghosts.push({ x: player.x - 24 * i, y: player.y, image, age: (i - 1) * 0.03 }); }
+    attack = false;
+  }
 }
 
 function update(dt) {
-  if (screen === 'pause') return;
+  if (screen === 'pause' || screen === 'revive') return;
   clock += dt;
-  if (started) {
+  if (screen === 'shop') preview(dt);
+  else if (started) {
     spare += dt;
     while (spare >= CONFIG.tick) {
       spare -= CONFIG.tick;
@@ -1836,10 +2110,12 @@ function update(dt) {
       if (router.restart) { restart(); break; }
       player.view = { left: camera.x, right: camera.x + view.w, bottom: camera.y, top: camera.y + view.h };
       const dashing = player.movement === 'dash';
+      player.offersRevive = ads.isReady && !!level.stage;
       player.step(router.take());
       leaveTrail(dashing);
       player.events.forEach(react);
     }
+    if (screen === null && player.isDown) show('revive');
     if (screen === null && player.canRestart) show('result');
   }
   // The view turns with the ninja, but slowly, and holds still during a climb.
@@ -1854,14 +2130,14 @@ function update(dt) {
   if (player.movement === 'run' || player.movement === 'cleared') phase += Math.abs(player.vx) * dt * 0.062;
   const want = poseFor(player, phase), blend = 1 - Math.exp(-dt * 26);
   for (const key in want) pose[key] += (want[key] - pose[key]) * blend;
-  for (const b of blots) { b.age += dt; b.vy -= 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
+  for (const b of blots) { b.age += dt; b.vy -= (b.fall ?? 620) * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
   blots = blots.filter(b => b.age < b.life);
   for (const ghost of ghosts) ghost.age += dt;
   ghosts = ghosts.filter(ghost => ghost.age < CONFIG.dash.trailLife);
   for (const cut of cuts) cut.age += dt;
   cuts = cuts.filter(cut => cut.age < CUT_TIME);
   curtain = Math.max(0, curtain - dt / CURTAIN_TIME);
-  hud = Math.max(0, Math.min(1, hud + (started && player.movement !== 'cleared' ? dt : -dt) / 0.25));
+  hud = Math.max(0, Math.min(1, hud + (started && screen !== 'shop' && player.movement !== 'cleared' ? dt : -dt) / 0.25));
   player.enemies.forEach((enemy, i) => {
     if (enemy.phase !== 'hidden') tears[i].age += dt;
     if (enemy.phase === 'standing' || enemy.phase === 'cut') tears[i].closed = Math.min(1, tears[i].closed + dt / 0.5);
@@ -1878,6 +2154,8 @@ const fill = (points, color) => { g.fillStyle = color; g.beginPath(); points.for
 function draw() {
   const s = view.scale;
   g.setTransform(s, 0, 0, s, 0, 0);
+  // The shop shows the ninja from close up, beside the list.
+  if (screen === 'shop') { const zoom = 1.9; g.translate(view.w * 0.17, view.h * 0.56); g.scale(zoom, zoom); g.translate(-X(player.x), -Y(player.y + 34)); }
   g.lineCap = g.lineJoin = 'round';
   g.drawImage(art.sky, 0, 0, view.w, view.h);
   let jolt = 0;
@@ -1898,7 +2176,7 @@ function draw() {
   drawGate();
   drawCrease(); drawFlex();
   drawTarget(); player.enemies.forEach(enemy => { if (enemy.role === 'oni') drawOni(enemy); else if (inView(enemy.x)) drawEnemy(enemy); }); player.waves.forEach(drawWave); player.arrows.forEach(drawArrow); drawGhosts(); drawNinja(); drawCuts();
-  for (const b of blots) { g.fillStyle = b.color; g.globalAlpha = 1 - b.age / b.life; g.beginPath(); g.arc(X(b.x), Y(b.y), b.size, 0, 7); g.fill(); }
+  for (const b of blots) { g.fillStyle = b.color; g.globalAlpha = 1 - b.age / b.life; drawBlot(b); }
   g.globalAlpha = 1;
   g.setTransform(s, 0, 0, s, 0, 0);
   // The display fades in at the start and out at the gate, and the curtain passes behind it.
@@ -1919,6 +2197,15 @@ function drawCurtain() {
   for (let y = -10; y <= view.h + 10; y += 14) edge.push([left + (view.h - y) * 0.06 + r() * 9, y]);
   const right = [[view.w + 60, view.h + 10], [view.w + 60, -10]];
   fill([...edge.map(([x, y]) => [x - 7, y]), ...right], THEME.torn); fill([...edge, ...right], THEME.ink);
+}
+
+function drawBlot(b) {
+  const x = X(b.x), y = Y(b.y), turn = (b.turn ?? 0) + b.age * 4;
+  if (!b.kind) { g.beginPath(); g.arc(x, y, b.size, 0, 7); g.fill(); return; }
+  if (b.kind === 'petal') { g.beginPath(); g.ellipse(x, y, b.size * 1.5, b.size * 0.8, turn, 0, 7); g.fill(); return; }
+  // A glint has four thin rays, a bolt two.
+  const rays = b.kind === 'glint' ? 4 : 2;
+  fill(Array.from({ length: rays * 2 }, (_, i) => { const far = b.size * (i % 2 ? 0.5 : 2.6), at = turn + i * Math.PI / rays; return [x + Math.cos(at) * far, y + Math.sin(at) * far]; }), b.color);
 }
 
 const inView = x => x > camera.x - 120 && x < camera.x + view.w + 120;
@@ -1956,7 +2243,7 @@ function ghostPicture(j, facing) {
   return sheet(GHOST.width, GHOST.height, 2, g => {
     const at = ([a, b]) => [GHOST.width / 2 + a, GHOST.height - GHOST.foot - b];
     const trace = points => { g.beginPath(); points.forEach(p => g.lineTo(...at(p))); };
-    g.lineCap = g.lineJoin = 'round'; g.fillStyle = g.strokeStyle = tone.ghost;
+    g.lineCap = g.lineJoin = 'round'; g.fillStyle = g.strokeStyle = blade().ghost ?? tone.ghost;
     for (const [width, part] of [[6.5, j.legs[0]], [6.5, j.legs[1]], [5, j.arms[0]], [5, j.arms[1]], [12, [j.hip, j.chest]]]) { g.lineWidth = width; trace(part); g.stroke(); }
     g.lineWidth = 1.5; trace(HOOD.map(([a, b]) => [j.head[0] + a * facing, j.head[1] + b])); g.closePath(); g.fill(); g.stroke();
   });
@@ -1975,9 +2262,9 @@ function drawCuts() {
   for (const { x, y, way, age } of cuts) {
     const t = age / CUT_TIME, long = 78 * (1 - (1 - Math.min(1, t * 3)) ** 2), thick = 5 * (1 - t), slope = 0.47;
     const at = (far, wide) => [X(x) + way * far * 0.905 + wide * slope, Y(y) - far * 0.425 + wide];
-    const blade = grow => [at(-long - grow, 0), at(0, -thick - grow * 0.5), at(long + grow, 0), at(0, thick + grow * 0.5)];
+    const shape = grow => [at(-long - grow, 0), at(0, -thick - grow * 0.5), at(long + grow, 0), at(0, thick + grow * 0.5)];
     g.globalAlpha = Math.min(1, 2 * (1 - t));
-    fill(blade(5), THEME.red); fill(blade(0), THEME.steel);
+    fill(shape(5), blade().streak); fill(shape(0), THEME.steel);
   }
   g.globalAlpha = 1;
 }
@@ -2032,6 +2319,7 @@ function drawArrow({ x, y, way }) {
 }
 
 function drawSigns() {
+  if (screen === 'shop') return;
   const role = name => [TEXT[name][0], TEXT[name][1]];
   const signs = level === CHAIN || level === STAGE3 || level === STAGE4 ? [] : level === STAGE5 ? [[230, 0, ...role('signOni')]] : level === STAGE2 ? [[450, 0, ...role('signSpear')], [1010, 0, ...role('signArcher')], [5010, 380, ...role('signShield')]] : level === COMBAT ? [[200, 0, TEXT.signDash, touchMode ? TEXT.attackTouch : TEXT.attackMouse]] : [
     [390, 0, TEXT.signAttack, touchMode ? TEXT.attackTouch : TEXT.attackMouse],
@@ -2357,10 +2645,24 @@ function drawWave({ x, y, way }) {
   line([...points, points[0]], 5, THEME.torn); fill(points, THEME.ink);
 }
 
+// What sits on the hood of an outfit, in points around the head.
+const CRESTS = {
+  none: [],
+  topknot: [{ isBody: true, points: [[-6, 9], [-11, 17], [-6, 20], [-1, 11]] }, { isBody: false, points: [[-9, 5], [-19, 9], [-22, 4], [-10, 2]] }],
+  ears: [{ isBody: true, points: [[-8, 8], [-9, 20], [-2, 11]] }, { isBody: true, points: [[0, 11], [4, 21], [7, 8]] }],
+  moon: [{ isBody: false, points: [[3, 9], [-5, 15], [-6, 24], [2, 17], [6, 16], [14, 20], [11, 12]] }]
+};
+/// A jagged line just outside the crescent.
+function lightning(centre, look, swung, f) {
+  return Array.from({ length: 9 }, (_, i) => {
+    const turn = look.from + (look.to - look.from) * i / 8 * swung, far = i % 2 ? 9 : -3;
+    return [centre[0] + Math.sin(turn) * (look.wide + far) * f, centre[1] + Math.cos(turn) * (look.tall + far)];
+  });
+}
 function drawNinja() {
   const mix = started ? spare / CONFIG.tick : 1;
   const px = previous.x + (player.x - previous.x) * mix, py = previous.y + (player.y - previous.y) * mix;
-  const f = player.facing, a = { ...pose };
+  const f = player.facing, a = { ...pose }, wear = outfit(), sword = blade();
   const striking = player.action !== 'none', now = CONFIG.attack.slashes[player.slash], look = SLASHES[player.slash];
   const t = player.attackTime / (now.cut + now.recovery), swung = Math.min(1, player.attackTime / (now.cut * 0.75));
   // The strike moves only the front arm, so any movement goes on below it.
@@ -2390,31 +2692,32 @@ function drawNinja() {
     return [...one, ...two.reverse()];
   };
   const shape = cloth(0, 1);
-  line([...shape, shape[0]], 3.2, THEME.torn); fill(shape, THEME.cloak); fill(cloth(1, 0.35), THEME.cloakFold);
+  line([...shape, shape[0]], 3.2, wear.rim); fill(shape, wear.cloak); fill(cloth(1, 0.35), wear.fold);
   const near = (origin, points) => points.map(([x, y]) => at([origin[0] + x * f, origin[1] + y]));
   // The sword is always in sight: a light blade with a dark edge and a gold guard.
   const swing = striking ? a.armA + 0.15 : a.blade, hand = j.arms[0][2];
   const along = (from, to) => [at([hand[0] + Math.sin(swing) * from * f, hand[1] - Math.cos(swing) * from]), at([hand[0] + Math.sin(swing) * to * f, hand[1] - Math.cos(swing) * to])];
   const steel = [[4, 1.7], [20, 0.6], [36, -3.2], [30, -3.6], [18, -2.2], [4, -1.7]].map(([far, wide]) =>
     at([hand[0] + (Math.sin(swing) * far + Math.cos(swing) * wide) * f, hand[1] - Math.cos(swing) * far + Math.sin(swing) * wide]));
-  line(along(-7, 3), 4.5, THEME.ink); line([...steel, steel[0]], 3.4, THEME.ink); fill(steel, THEME.steel); line(along(3.4, 4.2), 7, THEME.gold);
+  line(along(-7, 3), 4.5, THEME.ink); line([...steel, steel[0]], 3.4, sword.edge); fill(steel, sword.steel); line(along(3.4, 4.2), 7, sword.guard);
   const skirt = near(j.hip, [[-7, 5], [7, 5], [10, -8], [2, -5], [-4, -11], [-10, -8]]);
   const hood = near(j.head, HOOD);
   // A light paper rim keeps the silhouette readable on dark paper.
-  for (const [grow, color] of [[4, THEME.torn], [0, THEME.ink]]) {
+  for (const [grow, color] of [[4, wear.rim], [0, wear.body]]) {
     if (grow) line(j.arms[0].map(at), 5 + grow, color);
     line(j.arms[1].map(at), 5 + grow, color);
     line(j.legs[1].map(at), 6.5 + grow, color);
     line([at(j.hip), at(j.chest)], 12 + grow, color);
     line(j.legs[0].map(at), 6.5 + grow, color);
     if (grow) line([...skirt, skirt[0]], grow, color);
-    fill(skirt, grow ? color : THEME.tunic);
+    fill(skirt, grow ? color : wear.tunic);
     line([...hood, hood[0]], 1.5 + grow, color); fill(hood, color);
+    for (const part of CRESTS[wear.crest]) { const crest = near(j.head, part.points), paint = grow ? color : part.isBody ? color : wear.cloak; line([...crest, crest[0]], 1 + grow, paint); fill(crest, paint); }
   }
-  line(near(j.hip, [[-6, 4], [6, 5]]), 3, THEME.cloak);
-  line([at(j.chest), at([j.hip[0] + 5 * f, j.hip[1] + 6])], 2, THEME.tunic);
-  fill(near(j.head, [[3, -1.5], [8.5, -1], [7.5, -6], [3.5, -8]]), THEME.torn);
-  line(j.arms[0].map(at), 5, THEME.ink);
+  line(near(j.hip, [[-6, 4], [6, 5]]), 3, wear.cloak);
+  line([at(j.chest), at([j.hip[0] + 5 * f, j.hip[1] + 6])], 2, wear.tunic);
+  fill(near(j.head, [[3, -1.5], [8.5, -1], [7.5, -6], [3.5, -8]]), wear.mask);
+  line(j.arms[0].map(at), 5, wear.body);
   if (striking) {
     if (swung > 0.15 && t < 0.9 && (player.movement !== 'dash' || player.passing)) {
       const centre = [X(px), Y(py + 34)], fade = Math.min(1, Math.max(0, (0.9 - t) / 0.4)), steps = 28;
@@ -2429,7 +2732,8 @@ function drawNinja() {
         return [...outer, ...inner.reverse()];
       };
       g.globalAlpha = fade;
-      fill(crescent(0.16, 1.1), THEME.ink); fill(crescent(0, 1), THEME.torn); fill(crescent(-0.62, 0.86), player.slash === 3 ? THEME.gold : THEME.red);
+      fill(crescent(0.16, 1.1), sword.edge); fill(crescent(0, 1), sword.light); fill(crescent(-0.62, 0.86), player.slash === 3 ? sword.last : sword.streak);
+      if (sword.spark === 'bolt') { const bolt = lightning(centre, look, swung, f); line(bolt, 5, sword.edge); line(bolt, 2.2, sword.light); }
       g.globalAlpha = 1;
     }
   }
@@ -2518,6 +2822,8 @@ function help() {
     const span = document.createElement('span'), b = document.createElement('b');
     b.textContent = name; span.append(b, ' ' + what); return span;
   }));
+  footer.append(option('offline', TEXT.testOffline, test.offline, on => { test.offline = on; if (screen === 'shop') show('shop'); }));
+  footer.append(button(TEXT.testReset, () => { for (const key of [wallet.key, store.key]) try { localStorage.removeItem(key); } catch { /* Nothing was kept. */ } Object.assign(wallet, { gems: 0, bought: [], owned: [], outfit: 'ink', blade: 'crimson', paid: {} }); if (screen === 'shop' || screen === 'menu') show(screen); }));
   if (touchMode) return;
   footer.append(option('mouse-arrows', TEXT.mouseOnly, INPUT.mouseArrows, on => { INPUT.mouseArrows = on; router.pointed = 0; }));
 }
@@ -2594,8 +2900,8 @@ addEventListener('visibilitychange', () => { if (document.hidden) audio.context?
 
 const KEYS = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
 addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (e.repeat) return; if (screen === 'pause') resume(); else pause(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || ads.isOpen) return;
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (e.repeat) return; if (screen === 'pause') resume(); else if (screen === 'shop') toMenu(); else pause(); return; }
   if (screen !== null) { menuKey(e); return; }
   if (KEYS[e.code]) { router.keys.add(KEYS[e.code]); e.preventDefault(); return; }
   if (!['Space', 'KeyS', 'ArrowDown', 'KeyR'].includes(e.code)) return;
@@ -2609,7 +2915,7 @@ addEventListener('keydown', e => {
 function menuKey(e) {
   if (KEYS[e.code]) router.keys.add(KEYS[e.code]);
   const way = { ArrowRight: 1, ArrowDown: 1, KeyD: 1, KeyS: 1, ArrowLeft: -1, ArrowUp: -1, KeyA: -1, KeyW: -1 }[e.code];
-  if (e.code === 'KeyR' && screen !== 'menu') { if (!e.repeat) restart(); return; }
+  if (e.code === 'KeyR' && (screen === 'pause' || screen === 'result')) { if (!e.repeat) restart(); return; }
   if (!way) return;
   e.preventDefault();
   const all = [...document.querySelectorAll('#screen button:not(:disabled)')], at = all.indexOf(document.activeElement);

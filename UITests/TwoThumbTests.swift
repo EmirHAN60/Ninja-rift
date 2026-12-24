@@ -154,6 +154,28 @@ final class TwoThumbTests: XCTestCase {
         }
     }
 
+    func testShopFitsAndSells() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        continueAfterFailure = false
+        app.launchArguments = ["-AppleLanguages", "(en)", "-shop", "gems"]
+        app.launch()
+        let pack = app.buttons["500 gems, $1.99"]
+        XCTAssertTrue(pack.waitForExistence(timeout: 40), "The pretend store has prices")
+        let screen = app.frame
+        for name in ["Back", "Outfits", "Blades", "Bundles", "Gems"] {
+            let button = app.buttons[name]
+            XCTAssertTrue(button.exists && screen.contains(button.frame), "\(name) \(button.frame) in \(screen)")
+        }
+        pack.tap()
+        app.buttons["Outfits"].tap()
+        let outfit = app.buttons["Crimson Ronin, 300 gems"]
+        if outfit.waitForExistence(timeout: 10) { outfit.tap() }
+        XCTAssertTrue(app.buttons["Crimson Ronin, Worn"].waitForExistence(timeout: 10), "Bought and put on")
+        try shoot("shop")
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play'")).firstMatch.waitForExistence(timeout: 10))
+    }
+
     // MARK: Fingers
 
     /// Starts a level and plays one gesture: `thumb` holds a direction from each time on, `presses` are taps of the other hand.

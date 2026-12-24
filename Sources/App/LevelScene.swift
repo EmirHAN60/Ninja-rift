@@ -7,6 +7,9 @@ final class LevelScene: SKScene {
     var onFinish: (PlayerController) -> Void = { _ in }
     var onPause: () -> Void = {}
     var onSound: (Sound) -> Void = { _ in }
+    /// Out of hearts, while `canRevive` says that a second chance can be offered.
+    var onDown: () -> Void = {}
+    var canRevive: () -> Bool = { false }
     /// Pause: everything keeps still and nothing that was held goes on by itself.
     var isHeld = false {
         didSet {
@@ -16,7 +19,10 @@ final class LevelScene: SKScene {
             showCurtain()
         }
     }
-    var isPlaying: Bool { hasStarted && player.movement != .cleared }
+    var isPlaying: Bool { hasStarted && !isPreview && !player.isDown && player.movement != .cleared }
+    /// The shop: the ninja stands beside the list, large, and shows its slashes.
+    let isPreview: Bool
+    private var nextSwing = 0.6
     private let player: PlayerController
     #if DEBUG
     let probe = TouchProbe()
@@ -47,6 +53,7 @@ final class LevelScene: SKScene {
     private let thumbTrack = PaperArt.thumbTrack()
     private let thumbKnob = PaperArt.thumbKnob()
     private var buttons: [SKSpriteNode] = []
+    private var signs: [SKNode] = []
     private var arrows: [SKSpriteNode] = []
     private let flying: [SKSpriteNode]
 
@@ -77,8 +84,9 @@ final class LevelScene: SKScene {
     private let demo = DemoPilot()
     #endif
 
-    init(config: GameConfig = .standard, level: LevelLayout, size: CGSize) {
+    init(config: GameConfig = .standard, level: LevelLayout, size: CGSize, isPreview: Bool = false) {
         self.config = config
+        self.isPreview = isPreview
         router = InputRouter(config: config.input)
         player = PlayerController(config: config, level: level)
         tone = .of(level)
@@ -107,6 +115,7 @@ final class LevelScene: SKScene {
     private func build(_ level: LevelLayout) {
         addChild(stage)
         stage.addChild(world)
+        defer { if isPreview { signs.forEach { $0.isHidden = true } } }
         ridges = (0..<3).map { index in
             let texture = PaperArt.ridge(index, tone)
             return (0..<2).map { _ in
@@ -162,6 +171,7 @@ final class LevelScene: SKScene {
     private func place(_ node: SKNode, at position: CGPoint, _ layer: CGFloat) {
         node.position = position
         node.zPosition = layer
+        if layer == Layer.sign { signs.append(node) }
         world.addChild(node)
     }
 
@@ -235,6 +245,20 @@ final class LevelScene: SKScene {
         placeCamera()
     }
 
+    /// Puts clothes and a blade on. It changes only the picture.
+    func wear(_ outfit: Outfit, _ blade: Blade) {
+        ninja.wear(outfit, blade)
+        effects.blade = blade
+    }
+
+    /// The answer to `onDown`: the ninja stands up in place, or goes back to the lantern.
+    func answerRevive(_ isGranted: Bool) {
+        guard player.isDown else { return }
+        player.revive(isGranted: isGranted)
+        isHeld = false
+        if isGranted { effects.sparks(at: pt(CGFloat(player.x), CGFloat(player.y) + 30), count: 15, speed: 200) }
+    }
+
     // MARK: Start and restart
 
     func startRun() {
@@ -247,7 +271,7 @@ final class LevelScene: SKScene {
         router.clearPresses()
         spareTime = 0
         resetView()
-        curtainShare = 1
+        curtainShare = isPreview ? 0 : 1
         showCurtain()
         display.alpha = 0
     }
@@ -302,6 +326,11 @@ final class LevelScene: SKScene {
             return
         }
         #endif
+        if isPreview {
+            nextSwing -= elapsed
+            advance(elapsed, input: PlayerInput(attack: nextSwing <= 0))
+            return
+        }
         advance(elapsed, input: nil)
     }
 
@@ -320,6 +349,13 @@ final class LevelScene: SKScene {
                 )
                 let wasDashing = player.movement == .dash
                 let now = given ?? router.take()
+                // Scripted runs for screenshots never ask.
+                #if DEBUG
+                let isScripted = given != nil && !demo.wantsRevive
+                #else
+                let isScripted = given != nil
+                #endif
+                player.offersRevive = !isScripted && player.level.stage != nil && canRevive()
                 player.step(now)
                 #if DEBUG
                 probe.note(player, steer: now.steer, fingers: router.fingers)
@@ -328,6 +364,10 @@ final class LevelScene: SKScene {
                 given = given.map { PlayerInput(steer: $0.steer) }
                 player.events.forEach(react)
                 if player.canRestart, !couldRestart { onFinish(player) }
+                if player.isDown {
+                    onDown()
+                    break
+                }
             }
         }
         let share = hasStarted ? CGFloat(spareTime / config.tick) : 1
@@ -382,7 +422,7 @@ final class LevelScene: SKScene {
         #if DEBUG
         demo.note(event)
         #endif
-        hear(event)
+        if isPreview { swung(event) } else { hear(event) }
         let x = CGFloat(event.x), y = CGFloat(event.y), side = CGFloat(event.side), up = CGFloat.pi / 2
         switch event.kind {
         case .jumped:
@@ -399,8 +439,11 @@ final class LevelScene: SKScene {
             effects.blot(at: pt(x - 8, y + 3), count: 9, speed: 230, color: Theme.ink, spread: 0.7, aim: 2.75)
             effects.blot(at: pt(x + 8, y + 3), count: 9, speed: 230, color: Theme.ink, spread: 0.7, aim: 0.4)
             startShake(config.camera.slamShake)
+        case .attacked:
+            effects.sparks(at: pt(x + CGFloat(player.facing) * 30, y + 34), count: 6, speed: 150)
         case .targetCut:
             target?.cut()
+            effects.sparks(at: pt(x, y + 40), count: 15, speed: 210)
             effects.cutLine(at: pt(x, y + 38), way: CGFloat(player.facing))
             effects.blot(at: pt(x, y + 34), count: 14, speed: 200, color: Theme.straw)
         case .bladeShown, .slitOpened:
@@ -413,6 +456,7 @@ final class LevelScene: SKScene {
         case .clanged:
             effects.blot(at: pt(x + (player.x < event.x ? -34 : 34), y + 50), count: 9, speed: 210, color: Theme.blade)
         case .oniHit:
+            effects.sparks(at: pt(x, y + 40), count: 15, speed: 210)
             effects.cutLine(at: pt(x, y + 56), way: CGFloat(player.facing))
             effects.blot(at: pt(x, y + 50), count: 16, speed: 230, color: Theme.ink)
         case .oniRoared:
@@ -425,6 +469,7 @@ final class LevelScene: SKScene {
             effects.cutLine(at: pt(x, y), way: CGFloat(player.facing))
             effects.blot(at: pt(x, y), count: 7, speed: 150, color: Theme.straw)
         case .enemyCut:
+            effects.sparks(at: pt(x, y + 40), count: 15, speed: 210)
             effects.cutLine(at: pt(x, y + 45), way: CGFloat(player.facing))
             effects.blot(at: pt(x, y + 32), count: 24, speed: 260, color: Theme.ink)
         case .lanternLit:
@@ -459,10 +504,17 @@ final class LevelScene: SKScene {
                     color: index % 2 == 0 ? Theme.torn : Theme.red, spread: 3, aim: up
                 )
             }
-        case .wallTouched, .wallLeft, .slamStarted, .attacked, .enemyStepped, .enemyReady, .fell,
+        case .wallTouched, .wallLeft, .slamStarted, .enemyStepped, .enemyReady, .fell,
              .dashEnded, .enemyWarned, .enemyStruck, .oniOpened:
             break
         }
+    }
+
+    /// In the shop: a short rest after the fourth slash, which also shows the afterimages.
+    private func swung(_ event: PlayerEvent) {
+        guard event.kind == .attacked else { return }
+        nextSwing = player.slash == 3 ? 0.9 : 0.42
+        if player.slash == 3 { ninja.showSampleTrail(at: pt(CGFloat(player.x), CGFloat(player.y))) }
     }
 
     /// Which sound belongs to an event. Guards far outside the view stay silent.
@@ -527,6 +579,8 @@ final class LevelScene: SKScene {
     /// The view stays on the last floor during a jump, so ledges stay in sight, and climbs along with wall jumps and dashes.
     private func cameraGoal() -> CGPoint {
         let y = CGFloat(player.y)
+        // The list of the shop covers the right side.
+        if isPreview { return pt(CGFloat(player.x) - viewWidth * 0.2, y - CGFloat(config.camera.lift)) }
         findShaft()
         if shaft != nil {
             // During a climb the view only goes up, so sliding down a little between two jumps does not rock it.
@@ -581,6 +635,12 @@ final class LevelScene: SKScene {
     }
 
     private func applyCamera(jolt: CGFloat) {
+        if isPreview {
+            let zoom: CGFloat = 1.9, height = CGFloat(config.camera.viewHeight), scale = size.height / height
+            let ninjaX = CGFloat(player.x) - camera2D.x, ninjaY = CGFloat(player.y) + 34 - camera2D.y
+            stage.setScale(scale * zoom)
+            stage.position = pt((viewWidth * 0.17 - ninjaX * zoom) * scale, (height * 0.44 - ninjaY * zoom) * scale)
+        }
         world.position = pt(-camera2D.x, -camera2D.y + jolt)
         let width = PaperArt.stripSize.width
         for (index, pair) in ridges.enumerated() {

@@ -11,6 +11,8 @@ final class DemoPilot {
         case look, torn, arrow, hit, pause
         /// In the Oni's stage
         case sweep, sweepHit, leap, wave, waves, open, roar
+        /// Out of hearts beside the first guard of a stage
+        case down
         /// In the combat test
         case second, third, fourth, warning, strike, dash, combo, chain
         /// In the chain test, before the first press
@@ -24,6 +26,7 @@ final class DemoPilot {
     private var marks: [String: Int] = [:]
 
     var isActive: Bool { moment != nil }
+    var wantsRevive: Bool { moment == .down }
     var endsInPause: Bool { moment == .pause && isDone }
 
     /// Remembers when something happened first. One frame can hold several steps, so the scene reports every event.
@@ -34,6 +37,10 @@ final class DemoPilot {
     /// Opens the level that `-level` names, instead of the menu.
     @MainActor
     static func openLevel(_ model: GameModel) {
+        if UserDefaults.standard.string(forKey: "shop") != nil {
+            model.openShop()
+            return
+        }
         let levels = ["chain": LevelLayout.chainTest, "combat": .combatTest]
         guard let name = UserDefaults.standard.string(forKey: "level") else { return }
         guard var level = levels[name] ?? LevelLayout.stages.first(where: { "stage\($0.stage?.number ?? 0)" == name }) else { return }
@@ -56,7 +63,7 @@ final class DemoPilot {
     private func input(for player: PlayerController, _ moment: Moment) -> PlayerInput {
         var input = PlayerInput(steer: 1)
         let level = player.level
-        if [.look, .torn, .arrow, .hit].contains(moment) { return guardInput(for: player, moment) }
+        if [.look, .torn, .arrow, .hit, .down].contains(moment) { return guardInput(for: player, moment) }
         if let oni = player.oni { return oniInput(for: player, oni) }
         if level.returnAfter != nil { return combatInput(for: player, moment) }
         guard let target = level.target else { return PlayerInput() }
@@ -158,6 +165,7 @@ final class DemoPilot {
         case .arrow: since(.enemyStruck, 14)
         case .hit: since(.wasHit, 3)
         case .pause: frame > 40
+        case .down: player.isDown
         case .sweep: player.oni.map { $0.move == .windup && $0.attack == .sweep && $0.moveTime > 0.4 } ?? false
         case .sweepHit: player.oni.map { $0.move == .strike && $0.attack == .sweep && $0.moveTime > 0.05 } ?? false
         case .leap: player.oni.map { $0.move == .air && $0.moveTime > 0.3 } ?? false

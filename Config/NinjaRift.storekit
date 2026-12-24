@@ -1,0 +1,136 @@
+{
+  "identifier" : "A41E77C2",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "6700000001",
+      "localizations" : [
+        {
+          "description" : "Crimson Ronin, Sakura Petals, 500 gems and no ads.",
+          "displayName" : "Starter Ronin Bundle",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Kızıl Ronin, Sakura Yaprakları, 500 mücevher ve reklamsız.",
+          "displayName" : "Başlangıç Ronin Paketi",
+          "locale" : "tr"
+        }
+      ],
+      "productID" : "com.example.ninjarift.starter",
+      "referenceName" : "Starter Ronin Bundle",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "7.99",
+      "familyShareable" : false,
+      "internalID" : "6700000002",
+      "localizations" : [
+        {
+          "description" : "Gold Shadow, Gold Arc and 1000 gems.",
+          "displayName" : "Golden Bundle",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Altın Gölge, Altın Yay ve 1000 mücevher.",
+          "displayName" : "Altın Paket",
+          "locale" : "tr"
+        }
+      ],
+      "productID" : "com.example.ninjarift.golden",
+      "referenceName" : "Golden Bundle",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6700000003",
+      "localizations" : [
+        {
+          "description" : "No more ads between stages.",
+          "displayName" : "Remove Ads",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Bölümler arasında reklam yok.",
+          "displayName" : "Reklamları Kaldır",
+          "locale" : "tr"
+        }
+      ],
+      "productID" : "com.example.ninjarift.noads",
+      "referenceName" : "Remove Ads",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6700000004",
+      "localizations" : [
+        {
+          "description" : "Gems for the shop.",
+          "displayName" : "500 Gems",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Dükkân için mücevher.",
+          "displayName" : "500 Mücevher",
+          "locale" : "tr"
+        }
+      ],
+      "productID" : "com.example.ninjarift.gems500",
+      "referenceName" : "500 Gems",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "3.99",
+      "familyShareable" : false,
+      "internalID" : "6700000005",
+      "localizations" : [
+        {
+          "description" : "Gems for the shop.",
+          "displayName" : "1200 Gems",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Dükkân için mücevher.",
+          "displayName" : "1200 Mücevher",
+          "locale" : "tr"
+        }
+      ],
+      "productID" : "com.example.ninjarift.gems1200",
+      "referenceName" : "1200 Gems",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "7.99",
+      "familyShareable" : false,
+      "internalID" : "6700000006",
+      "localizations" : [
+        {
+          "description" : "Gems for the shop.",
+          "displayName" : "3000 Gems",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Dükkân için mücevher.",
+          "displayName" : "3000 Mücevher",
+          "locale" : "tr"
+        }
+      ],
+      "productID" : "com.example.ninjarift.gems3000",
+      "referenceName" : "3000 Gems",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA"
+  },
+  "subscriptionGroups" : [],
+  "version" : {
+    "major" : 2,
+    "minor" : 0
+  }
+}

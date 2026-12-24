@@ -7,6 +7,9 @@ final class EffectsLayer: SKNode {
         var velocity: CGVector
         var age: CGFloat = 0
         let life: CGFloat
+        /// Pieces of a slash float, turn and fall slowly.
+        var fall: CGFloat = 620
+        var spin: CGFloat = 0
     }
 
     private static let flexTime: CGFloat = 0.24
@@ -32,6 +35,10 @@ final class EffectsLayer: SKNode {
     private let cutLines = (0..<4).map { _ in (rim: SKShapeNode.area(Theme.red), core: SKShapeNode.area(Theme.blade)) }
     private var cuts: [(place: CGPoint, way: CGFloat, age: CGFloat)?] = Array(repeating: nil, count: 4)
     private var nextCut = 0
+    /// Colors the lines of light and what flies off a slash.
+    var blade = Blade.all[0] {
+        didSet { cutLines.forEach { $0.rim.fillColor = blade.streak } }
+    }
 
     init(level: LevelLayout) {
         self.level = level
@@ -69,6 +76,8 @@ final class EffectsLayer: SKNode {
             let way = aim + CGFloat.random(in: -0.5...0.5) * spread
             let pace = speed * CGFloat.random(in: 0.35...1.15)
             let side = CGFloat.random(in: 1.4...4.8) * 2
+            node.texture = PaperArt.dot
+            node.zRotation = 0
             node.size = CGSize(width: side, height: side)
             node.color = color
             node.colorBlendFactor = 1
@@ -79,6 +88,33 @@ final class EffectsLayer: SKNode {
             blots.append(Blot(
                 node: node, velocity: CGVector(dx: cos(way) * pace, dy: sin(way) * pace), life: .random(in: 0.35...0.75)
             ))
+        }
+    }
+
+    /// Petals, sparks or glints of the blade. The plain one has none.
+    func sparks(at place: CGPoint, count: Int, speed: CGFloat) {
+        let texture: SKTexture, size: CGFloat
+        switch blade.spark {
+        case .none: return
+        case .petal:
+            texture = PaperArt.petal
+            size = 2
+        case .bolt:
+            texture = PaperArt.bolt
+            size = 3.2
+        case .glint:
+            texture = PaperArt.glint
+            size = 3.2
+        }
+        let first = blots.count
+        for color in [blade.streak, blade.light, blade.last] { blot(at: place, count: count / 3, speed: speed, color: color) }
+        for index in first..<blots.count {
+            blots[index].node.texture = texture
+            blots[index].node.size.width *= size
+            blots[index].node.size.height *= size
+            blots[index].node.zRotation = .random(in: 0...(2 * .pi))
+            blots[index].fall = blade.spark == .bolt ? 0 : 130
+            blots[index].spin = -4
         }
     }
 
@@ -107,7 +143,8 @@ final class EffectsLayer: SKNode {
     func update(_ elapsed: CGFloat) {
         for index in blots.indices {
             blots[index].age += elapsed
-            blots[index].velocity.dy -= 620 * elapsed
+            blots[index].velocity.dy -= blots[index].fall * elapsed
+            blots[index].node.zRotation += blots[index].spin * elapsed
             let blot = blots[index]
             blot.node.position.x += blot.velocity.dx * elapsed
             blot.node.position.y += blot.velocity.dy * elapsed

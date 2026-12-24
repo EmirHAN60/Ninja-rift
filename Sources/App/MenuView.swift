@@ -18,13 +18,18 @@ struct MenuView: View {
     private var sheets: some View {
         if let screen = model.screen {
             ZStack {
-                Color(uiColor: Theme.ink).opacity(0.5).ignoresSafeArea()
-                // Large text or a small screen can need more room than there is.
-                ViewThatFits(in: .vertical) {
-                    sheet(screen)
-                    ScrollView { sheet(screen) }
+                // The shop leaves the ninja in view.
+                if screen != .shop { Color(uiColor: Theme.ink).opacity(0.5).ignoresSafeArea() }
+                if screen == .shop {
+                    ShopView(model: model)
+                } else {
+                    // Large text or a small screen can need more room than there is.
+                    ViewThatFits(in: .vertical) {
+                        sheet(screen)
+                        ScrollView { sheet(screen) }
+                    }
+                    .padding(.vertical, 6)
                 }
-                .padding(.vertical, 6)
             }
             .foregroundStyle(Color(uiColor: Theme.ink))
             .accessibilityAddTraits(.isModal)
@@ -40,6 +45,8 @@ struct MenuView: View {
             case .pause: PauseMenu(model: model).frame(maxWidth: 340)
             case .result:
                 if let result = model.result { ResultMenu(model: model, result: result).frame(maxWidth: 520) }
+            case .revive: ReviveMenu(model: model).frame(maxWidth: 360)
+            case .shop: EmptyView()
             }
         }
         .padding(.horizontal, 24)
@@ -58,10 +65,14 @@ private struct MainMenu: View {
         VStack(spacing: 8) {
             Text(L10n.title).font(.paper(40, isBold: true)).accessibilityAddTraits(.isHeader)
             Text(L10n.goal).font(.paper(19))
-            Button { model.pressMain() } label: {
-                Text("\(isFresh ? L10n.play : L10n.resumeGame): \(L10n.stageName(model.currentStage.stage?.number ?? 1))")
+            HStack(spacing: 10) {
+                Button { model.pressMain() } label: {
+                    Text("\(isFresh ? L10n.play : L10n.resumeGame): \(L10n.stageName(model.currentStage.stage?.number ?? 1))")
+                }
+                .buttonStyle(PaperButton(isMain: true))
+                Button { model.openShop() } label: { Text("\(L10n.shop) · \(L10n.gems(model.wallet.gems))") }
+                    .buttonStyle(PaperButton())
             }
-            .buttonStyle(PaperButton(isMain: true))
             HStack(spacing: 8) {
                 ForEach(LevelLayout.stages.compactMap(\.stage), id: \.number) { stage in
                     StageButton(number: stage.number, best: model.progress.best[stage.number]) {
@@ -125,18 +136,38 @@ private struct PauseMenu: View {
     }
 }
 
-private struct ResultMenu: View {
+/// Out of hearts: a video, or back to the lantern as always.
+private struct ReviveMenu: View {
     let model: GameModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(L10n.reviveTitle).font(.paper(34, isBold: true)).accessibilityAddTraits(.isHeader)
+            Text(L10n.reviveHow).font(.paper(19))
+            Button { model.watchToRevive() } label: { Text(L10n.reviveYes).frame(maxWidth: .infinity) }
+                .buttonStyle(PaperButton(isMain: true))
+            Button { model.answerRevive(false) } label: { Text(L10n.reviveNo).frame(maxWidth: .infinity) }
+                .buttonStyle(PaperButton())
+        }
+    }
+}
+
+private struct ResultMenu: View {
+    @ObservedObject var model: GameModel
     let result: GameModel.Result
 
     var body: some View {
         VStack(spacing: 5) {
             Text(L10n.done).font(.paper(32, isBold: true)).accessibilityAddTraits(.isHeader)
             if result.stage != nil { Stars(count: result.stars, size: 28) }
-            Text(L10n.cuts(result.cuts, of: result.enemies, seconds: result.time)).font(.paper(18))
+            HStack(spacing: 14) {
+                Text(L10n.cuts(result.cuts, of: result.enemies, seconds: result.time))
+                if result.isNewBest { Text(L10n.newBest).foregroundStyle(Color(uiColor: Theme.deepRed)) }
+            }
+            .font(.paper(18))
             if result.stage != nil { scores }
-            if result.isNewBest { Text(L10n.newBest).font(.paper(18)).foregroundStyle(Color(uiColor: Theme.deepRed)) }
             if isLast { Text(L10n.allDone).font(.paper(18)) }
+            if result.gems > 0 { gems }
             HStack(spacing: 8) {
                 if model.nextStage != nil {
                     Button { model.pressMain() } label: { Text(L10n.next).frame(maxWidth: .infinity) }
@@ -144,10 +175,22 @@ private struct ResultMenu: View {
                 }
                 Button { model.restart() } label: { Text(L10n.again).frame(maxWidth: .infinity) }
                     .buttonStyle(PaperButton(isMain: model.nextStage == nil))
-                Button { model.showMenu() } label: { Text(L10n.menu).frame(maxWidth: .infinity) }
+                Button { model.leaveResult() } label: { Text(L10n.menu).frame(maxWidth: .infinity) }
                     .buttonStyle(PaperButton())
             }
             .padding(.top, 4)
+        }
+    }
+
+    private var gems: some View {
+        HStack(spacing: 12) {
+            Text(L10n.gemsEarned(result.isDoubled ? result.gems * 2 : result.gems))
+                .font(.paper(20, isBold: true)).foregroundStyle(Color(uiColor: Theme.gem))
+            if result.isDoubled {
+                Text(L10n.gemsDoubled).font(.paper(18))
+            } else if model.ads.isVideoReady {
+                Button { model.doubleGems() } label: { Text(L10n.gemsDouble) }.buttonStyle(PaperButton())
+            }
         }
     }
 
@@ -195,8 +238,10 @@ private struct Stars: View {
     }
 }
 
-private struct PaperButton: ButtonStyle {
+struct PaperButton: ButtonStyle {
     var isMain = false
+    /// Other colors than the usual ones, for prices and the open tab.
+    var color: UIColor?
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.pressSound) private var pressSound
 
@@ -205,10 +250,10 @@ private struct PaperButton: ButtonStyle {
             .font(.paper(isMain ? 22 : 18, isBold: isMain))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .foregroundStyle(Color(uiColor: isMain ? Theme.torn : Theme.ink))
+            .foregroundStyle(Color(uiColor: isMain || color != nil ? Theme.torn : Theme.ink))
             .padding(.horizontal, isMain ? 18 : 10)
             .frame(minHeight: 44)
-            .background(Color(uiColor: isMain ? Theme.red : Theme.top), in: RoundedRectangle(cornerRadius: 4))
+            .background(Color(uiColor: color ?? (isMain ? Theme.red : Theme.top)), in: RoundedRectangle(cornerRadius: 4))
             .overlay { RoundedRectangle(cornerRadius: 4).stroke(Color(uiColor: Theme.ink), lineWidth: 2) }
             .brightness(configuration.isPressed ? -0.08 : 0)
             .opacity(isEnabled ? 1 : 0.45)
@@ -232,7 +277,7 @@ private extension EnvironmentValues {
 }
 
 /// A sheet with slightly uneven edges, always the same ones.
-private struct TornPaper: Shape {
+struct TornPaper: Shape {
     func path(in rect: CGRect) -> Path {
         var random = PaperRandom(seed: 31)
         func side(from start: CGPoint, to end: CGPoint) -> [CGPoint] {
@@ -254,7 +299,7 @@ private struct TornPaper: Shape {
     }
 }
 
-private extension Font {
+extension Font {
     static func paper(_ size: CGFloat, isBold: Bool = false) -> Font {
         .custom(isBold ? Theme.boldFont : Theme.font, size: size)
     }

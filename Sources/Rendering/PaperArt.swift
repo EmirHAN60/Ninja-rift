@@ -496,6 +496,26 @@ enum PaperArt {
         return node
     }
 
+    /// White pieces that fly off a slash, to be tinted.
+    static let petal = texture(size: CGSize(width: 20, height: 20), scale: 2) { context in
+        context.setFillColor(UIColor.white.cgColor)
+        context.fillEllipse(in: CGRect(x: 1, y: 5, width: 18, height: 10))
+    }
+    static let bolt = star(rays: 2)
+    static let glint = star(rays: 4)
+
+    private static func star(rays: Int) -> SKTexture {
+        texture(size: CGSize(width: 32, height: 32), scale: 2) { context in
+            context.addLines(between: (0..<rays * 2).map { step in
+                let far: CGFloat = step % 2 == 0 ? 15 : 3, turn = CGFloat(step) * .pi / CGFloat(rays)
+                return pt(16 + cos(turn) * far, 16 + sin(turn) * far)
+            })
+            context.closePath()
+            context.setFillColor(UIColor.white.cgColor)
+            context.fillPath()
+        }
+    }
+
     /// A white dot, to be tinted.
     static let dot = texture(size: CGSize(width: 16, height: 16), scale: 2) { fillCircle($0, pt(8, 8), 7.5, .white) }
 

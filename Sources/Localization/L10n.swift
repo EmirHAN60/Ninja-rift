@@ -43,6 +43,37 @@ enum L10n {
     static var rowFalls: String { text("row.falls") }
     static var rowScore: String { text("row.score") }
 
+    static var shop: String { text("shop") }
+    static var back: String { text("back") }
+    static var wear: String { text("wear") }
+    static var worn: String { text("worn") }
+    static var owned: String { text("owned") }
+    static var noAdsHow: String { text("noads.how") }
+    static var restore: String { text("restore") }
+    static var restoreDone: String { text("restore.done") }
+    static var restoreNone: String { text("restore.none") }
+    static var storeOffline: String { text("store.offline") }
+    static var storePending: String { text("store.pending") }
+    static var storeFailed: String { text("store.failed") }
+    static var gemsNote: String { text("gems.note") }
+    static var storeTest: String { text("store.test") }
+    static var privacy: String { text("privacy") }
+    static var gemsDouble: String { text("gems.double") }
+    static var gemsDoubled: String { text("gems.doubled") }
+    static var reviveTitle: String { text("revive.title") }
+    static var reviveHow: String { text("revive.how") }
+    static var reviveYes: String { text("revive.yes") }
+    static var reviveNo: String { text("revive.no") }
+    static var adTest: String { text("ad.test") }
+    static var adClose: String { text("ad.close") }
+
+    static func gems(_ amount: Int) -> String { String(format: text("gems"), amount) }
+    static func gemsEarned(_ amount: Int) -> String { String(format: text("gems.earned"), amount) }
+    static func gemsMissing(_ amount: Int) -> String { String(format: text("gems.missing"), amount) }
+    static func tab(_ name: String) -> String { text("tab.\(name)") }
+    static func outfit(_ id: String) -> String { text("outfit.\(id)") }
+    static func blade(_ id: String) -> String { text("blade.\(id)") }
+    static func product(_ product: ShopProduct) -> String { product.kind == .gems ? gems(product.gems) : text("product.\(product.id)") }
     static func sound(_ isOn: Bool) -> String { text(isOn ? "sound.on" : "sound.off") }
     static func stage(_ number: Int) -> String { String(format: text("stage"), number) }
     static func stageName(_ number: Int) -> String { text("stage.\(number)") }
@@ -54,7 +85,7 @@ enum L10n {
         return String(format: text("cuts"), cuts, all, time)
     }
 
-    private static func text(_ key: String) -> String {
+    static func text(_ key: String) -> String {
         Bundle.main.localizedString(forKey: key, value: nil, table: nil)
     }
 }

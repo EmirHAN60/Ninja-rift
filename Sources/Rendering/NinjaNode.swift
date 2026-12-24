@@ -6,21 +6,41 @@ final class NinjaNode: SKNode {
     /// One full copy of the body: the paper rim behind, the dark clothes in front.
     private struct Body {
         let armA, armB, legB, torso, legA, skirt, hood: SKShapeNode
+        /// What sits on the hood: in the color of the body, and in the one of the cloak.
+        let crest, crestCloth: SKShapeNode
+        private let isRim: Bool
 
         init(isRim: Bool, z: CGFloat, parent: SKNode) {
-            let color = isRim ? Theme.torn : Theme.ink
+            self.isRim = isRim
+            // `wear` sets the colors.
+            let color = UIColor.clear
             let extra: CGFloat = isRim ? 4 : 0
             armA = .stroke(color, width: 5 + extra)
             armB = .stroke(color, width: 5 + extra)
             legB = .stroke(color, width: 6.5 + extra)
             torso = .stroke(color, width: 12 + extra)
             legA = .stroke(color, width: 6.5 + extra)
-            skirt = .area(isRim ? color : Theme.tunic, edge: isRim ? color : nil, width: extra)
+            skirt = .area(color, edge: isRim ? color : nil, width: extra)
             hood = .area(color, edge: color, width: 1.5 + extra)
-            for (order, part) in [armA, armB, legB, torso, legA, skirt, hood].enumerated() {
+            crest = .area(color, edge: color, width: 1 + extra)
+            crestCloth = .area(color, edge: color, width: 1 + extra)
+            for (order, part) in [armA, armB, legB, torso, legA, skirt, hood, crest, crestCloth].enumerated() {
                 part.zPosition = z + CGFloat(order) * 0.1
                 parent.addChild(part)
             }
+        }
+
+        func wear(_ outfit: Outfit) {
+            let color = isRim ? outfit.rim : outfit.body
+            [armA, armB, legB, torso, legA].forEach { $0.strokeColor = color }
+            skirt.fillColor = isRim ? color : outfit.tunic
+            if isRim { skirt.strokeColor = color }
+            [hood, crest].forEach {
+                $0.fillColor = color
+                $0.strokeColor = color
+            }
+            crestCloth.fillColor = isRim ? color : outfit.cloak
+            crestCloth.strokeColor = crestCloth.fillColor
         }
 
         func show(_ joints: NinjaPose.Joints, skirt skirtPath: CGPath, hood hoodPath: CGPath) {
@@ -44,7 +64,7 @@ final class NinjaNode: SKNode {
     private let mask = SKShapeNode.area(Theme.torn)
     private let swordArm = SKShapeNode.stroke(Theme.ink, width: 5)
     private let handle = SKShapeNode.stroke(Theme.ink, width: 4.5)
-    private let blade = SKShapeNode.area(Theme.blade, edge: Theme.ink, width: 1.7)
+    private let steel = SKShapeNode.area(Theme.blade, edge: Theme.ink, width: 1.7)
     private let guardNode = SKShapeNode.stroke(Theme.gold, width: 7)
     /// The trail of the sword: a dark edge, the paper and a streak of color.
     private let slashParts = [Theme.ink, Theme.torn, Theme.red].map { SKShapeNode.area($0) }
@@ -58,6 +78,11 @@ final class NinjaNode: SKNode {
     private var trail: CGFloat = 0
     private var lastJoints: NinjaPose.Joints?
     private var lastHood: CGPath?
+    private var outfit = Outfit.all[0]
+    private var blade = Blade.all[0]
+    private let stageGhost: UIColor
+    /// The jagged line along the slash of a lightning blade: a dark edge and a bright core.
+    private let boltParts = [SKShapeNode.stroke(Theme.ink, width: 5), .stroke(Theme.torn, width: 2.2)]
     private static let hoodShape: [(CGFloat, CGFloat)] = [
         (-8, -8), (-11, 1), (-8, 8), (-1, 11.5), (6, 8), (12, 1.5), (6, 0), (5, -8)
     ]
@@ -65,6 +90,7 @@ final class NinjaNode: SKNode {
     init(ghosts count: Int, color: UIColor) {
         let figure = SKNode()
         self.figure = figure
+        stageGhost = color
         bodies = [Body(isRim: true, z: 2, parent: figure), Body(isRim: false, z: 3, parent: figure)]
         super.init()
         ghosts = (0..<count).map { _ in GhostNode(color: color) }
@@ -75,17 +101,50 @@ final class NinjaNode: SKNode {
             part.zPosition = 0.5 + CGFloat(order) * 0.1
             addChild(part)
         }
-        for (order, part) in [diveLines, handle, blade, guardNode].enumerated() {
+        for (order, part) in [diveLines, handle, steel, guardNode].enumerated() {
             part.zPosition = 1 + CGFloat(order) * 0.1
             figure.addChild(part)
         }
-        for (order, part) in ([sash, strap, mask, swordArm] + slashParts).enumerated() {
+        for (order, part) in ([sash, strap, mask, swordArm] + slashParts + boltParts).enumerated() {
             part.zPosition = 4 + CGFloat(order) * 0.1
             figure.addChild(part)
         }
         let path = CGMutablePath()
         for dx in [-9, 0, 9] as [CGFloat] { path.addLines(between: [pt(dx, 62), pt(dx, 94 - abs(dx) * 2)]) }
         diveLines.path = path
+        wear(outfit, blade)
+    }
+
+    /// Changes only the picture.
+    func wear(_ outfit: Outfit, _ blade: Blade) {
+        self.outfit = outfit
+        self.blade = blade
+        bodies.forEach { $0.wear(outfit) }
+        cloakNode.fillColor = outfit.cloak
+        cloakNode.strokeColor = outfit.rim
+        cloakFold.fillColor = outfit.fold
+        sash.strokeColor = outfit.cloak
+        strap.strokeColor = outfit.tunic
+        mask.fillColor = outfit.mask
+        swordArm.strokeColor = outfit.body
+        steel.fillColor = blade.steel
+        steel.strokeColor = blade.edge
+        guardNode.strokeColor = blade.grip
+        slashParts[0].fillColor = blade.edge
+        slashParts[1].fillColor = blade.light
+        boltParts[0].strokeColor = blade.edge
+        boltParts[1].strokeColor = blade.light
+        ghosts.forEach { $0.color = blade.ghost ?? stageGhost }
+    }
+
+    /// The parts of a crest in points around the head: in the color of the body, and in the one of the cloak.
+    private var crestShapes: (body: [[(CGFloat, CGFloat)]], cloth: [[(CGFloat, CGFloat)]]) {
+        switch outfit.crest {
+        case .none: ([], [])
+        case .topknot: ([[(-6, 9), (-11, 17), (-6, 20), (-1, 11)]], [[(-9, 5), (-19, 9), (-22, 4), (-10, 2)]])
+        case .ears: ([[(-8, 8), (-9, 20), (-2, 11)], [(0, 11), (4, 21), (7, 8)]], [])
+        case .moon: ([], [[(3, 9), (-5, 15), (-6, 24), (2, 17), (6, 16), (14, 20), (11, 12)]])
+        }
     }
 
     @available(*, unavailable)
@@ -126,7 +185,17 @@ final class NinjaNode: SKNode {
         figure.position = place
         let skirt = CGPath.closed(near(joints.hip, [(-7, 5), (7, 5), (10, -8), (2, -5), (-4, -11), (-10, -8)]))
         let hood = CGPath.closed(near(joints.head, Self.hoodShape))
-        bodies.forEach { $0.show(joints, skirt: skirt, hood: hood) }
+        func crest(_ shapes: [[(CGFloat, CGFloat)]]) -> CGPath {
+            let path = CGMutablePath()
+            shapes.forEach { path.addPath(.closed(near(joints.head, $0))) }
+            return path
+        }
+        let shapes = crestShapes, crestPath = crest(shapes.body), clothPath = crest(shapes.cloth)
+        for body in bodies {
+            body.show(joints, skirt: skirt, hood: hood)
+            body.crest.path = crestPath
+            body.crestCloth.path = clothPath
+        }
         sash.path = .open(near(joints.hip, [(-6, 4), (6, 5)]))
         strap.path = .open([joints.chest] + near(joints.hip, [(5, 6)]))
         mask.path = .closed(near(joints.head, [(3, -1.5), (8.5, -1), (7.5, -6), (3.5, -8)]))
@@ -134,7 +203,7 @@ final class NinjaNode: SKNode {
         diveLines.isHidden = player.movement != .groundSlam
 
         showSword(hand: joints.armA[2], angle: shown.blade, facing: facing)
-        slashParts[2].fillColor = player.slash == 3 ? Theme.gold : Theme.red
+        slashParts[2].fillColor = player.slash == 3 ? blade.last : blade.streak
         showSlash(isStriking && (player.movement != .dash || player.isPassing), swing, swung, progress, facing: facing)
         lastJoints = joints
         lastHood = hood
@@ -153,12 +222,13 @@ final class NinjaNode: SKNode {
         }
         handle.path = .open([point(-7), point(3)])
         guardNode.path = .open([point(3.4), point(4.2)])
-        blade.path = .closed([point(4, 1.7), point(20, 0.6), point(36, -3.2), point(30, -3.6), point(18, -2.2), point(4, -1.7)])
+        steel.path = .closed([point(4, 1.7), point(20, 0.6), point(36, -3.2), point(30, -3.6), point(18, -2.2), point(4, -1.7)])
     }
 
     private func showSlash(_ isStriking: Bool, _ swing: NinjaPose.Swing, _ swung: CGFloat, _ progress: CGFloat, facing: CGFloat) {
         let hasTrail = isStriking && swung > 0.15 && progress < 0.9
         slashParts.forEach { $0.isHidden = !hasTrail }
+        boltParts.forEach { $0.isHidden = !hasTrail || blade.spark != .bolt }
         guard hasTrail else { return }
         let fade = min(1, max(0, (0.9 - progress) / 0.4))
         /// A crescent with two sharp ends, thickest close behind the sword. `outside` and `inside` are shares of its thickness.
@@ -177,6 +247,15 @@ final class NinjaNode: SKNode {
         }
         for (part, (outside, inside)) in zip(slashParts, [(0.16, 1.1), (0, 1), (-0.62, 0.86)] as [(CGFloat, CGFloat)]) {
             part.path = crescent(outside, inside)
+            part.alpha = fade
+        }
+        guard blade.spark == .bolt else { return }
+        let bolt = CGPath.open((0..<9).map { step in
+            let turn = swing.from + (swing.to - swing.from) * CGFloat(step) / 8 * swung, far: CGFloat = step % 2 == 0 ? -3 : 9
+            return pt(sin(turn) * (swing.wide + far) * facing, 34 - cos(turn) * (swing.tall + far))
+        })
+        for part in boltParts {
+            part.path = bolt
             part.alpha = fade
         }
     }
@@ -207,6 +286,15 @@ final class NinjaNode: SKNode {
             at += spacing
         }
         trail = moved - (at - spacing)
+    }
+
+    /// The shop: afterimages behind a ninja that stands still.
+    func showSampleTrail(at place: CGPoint) {
+        guard let joints = lastJoints, let hood = lastHood else { return }
+        let outline = Self.outline(of: joints, hood: hood)
+        for step in 1...min(5, ghosts.count) {
+            ghosts[ghosts.count - step].show(outline, at: pt(place.x - 24 * CGFloat(step), place.y), age: CGFloat(step - 1) * 0.03)
+        }
     }
 
     /// A short cloak over the back shoulder. It trails behind and swings with every turn.
@@ -265,6 +353,10 @@ private final class GhostNode: SKNode {
     private static let strength: CGFloat = 0.5
     private let shape: SKShapeNode
     private var age: CGFloat = 0
+    var color: UIColor {
+        get { shape.fillColor }
+        set { shape.fillColor = newValue }
+    }
 
     init(color: UIColor) {
         shape = .area(color)
@@ -280,10 +372,10 @@ private final class GhostNode: SKNode {
         isHidden = true
     }
 
-    func show(_ outline: CGPath?, at place: CGPoint) {
+    func show(_ outline: CGPath?, at place: CGPoint, age: CGFloat = 0) {
         shape.path = outline
         position = place
-        age = 0
+        self.age = age
         alpha = Self.strength
         isHidden = false
     }

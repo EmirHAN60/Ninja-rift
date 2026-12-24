@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 final class GameModel: ObservableObject {
     enum Screen {
-        case menu, pause, result
+        case menu, pause, result, shop, revive
     }
 
     /// What the gate shows after a level.
@@ -14,6 +14,9 @@ final class GameModel: ObservableObject {
         let time: Double
         let points, timeBonus, unhurtBonus, fallCost, score, stars: Int
         let isNewBest: Bool
+        /// The gems of this clear, and whether a video has doubled them.
+        var gems = 0
+        var isDoubled = false
     }
 
     /// Nothing while the level is being played.
@@ -27,16 +30,34 @@ final class GameModel: ObservableObject {
     weak var view: GameSKView?
 
     @Published private(set) var isSoundOn: Bool
+    @Published private(set) var wallet: Wallet {
+        didSet {
+            guard wallet != oldValue else { return }
+            walletStore.save(wallet)
+            view?.levelScene?.wear(wallet.wornOutfit, wallet.wornBlade)
+        }
+    }
+    /// What the shop says below its tabs.
+    @Published private(set) var shopNote = ""
+    let ads: AdService
+    let shop: Store
+    private let walletStore: WalletStore
     private let sounds = SoundPlayer()
     private let store: ProgressStore
 
-    init(store: ProgressStore = ProgressStore()) {
+    init(store: ProgressStore = ProgressStore(), ads: AdService? = nil, shop: Store? = nil) {
         self.store = store
+        self.ads = ads ?? .standard()
+        self.shop = shop ?? Store()
+        let walletStore = WalletStore(defaults: store.defaults)
+        self.walletStore = walletStore
+        wallet = walletStore.load()
         let progress = store.load()
         self.progress = progress
         level = Self.currentStage(progress)
         isSoundOn = store.isSoundOn
         sounds.isOn = store.isSoundOn
+        connectShop()
     }
 
     /// The first stage that is not done yet.
@@ -103,7 +124,7 @@ final class GameModel: ObservableObject {
     }
 
     func showMenu() {
-        view?.levelScene?.stopRun()
+        if screen == .shop { view?.present(level) } else { view?.levelScene?.stopRun() }
         screen = .menu
     }
 
@@ -113,8 +134,9 @@ final class GameModel: ObservableObject {
         case .menu: open(currentStage)
         case .pause: resume()
         case .result:
-            if let nextStage { open(nextStage) } else { restart() }
-        case nil: break
+            if nextStage != nil { goOn() } else { restart() }
+        case .revive: watchToRevive()
+        case .shop, nil: break
         }
     }
 
@@ -130,11 +152,110 @@ final class GameModel: ObservableObject {
             )
             store.save(progress)
         }
+        var gems = 0
+        if let stage = level.stage {
+            gems = wallet.reward(stage: stage.number, stars: player.stars)
+            ads.stageCleared()
+        }
         result = Result(
             stage: level.stage, cuts: player.cuts, enemies: player.cuts + player.skipped, time: time,
             points: player.points, timeBonus: player.timeBonus, unhurtBonus: player.unhurtBonus,
-            fallCost: player.fallCost, score: player.score, stars: player.stars, isNewBest: isNewBest
+            fallCost: player.fallCost, score: player.score, stars: player.stars, isNewBest: isNewBest, gems: gems
         )
         screen = .result
     }
+
+    /// To the next stage. Now and then an ad comes first, but whatever happens to it, the stage opens.
+    func goOn() {
+        guard let nextStage else { return }
+        ads.between { [weak self] in self?.open(nextStage) }
+    }
+
+    func leaveResult() {
+        guard result?.stage != nil else { return showMenu() }
+        ads.between { [weak self] in self?.showMenu() }
+    }
+
+    func doubleGems() {
+        guard let result, !result.isDoubled, result.gems > 0 else { return }
+        ads.showVideo { [weak self] isEarned in
+            guard let self, isEarned, self.result?.isDoubled == false else { return }
+            self.result?.isDoubled = true
+            self.wallet.add(result.gems)
+        }
+    }
+
+    // MARK: A second chance
+
+    func offerRevive() {
+        guard screen == nil, let scene = view?.levelScene else { return }
+        scene.isHeld = true
+        screen = .revive
+    }
+
+    func watchToRevive() {
+        ads.showVideo { [weak self] in self?.answerRevive($0) }
+    }
+
+    func answerRevive(_ isGranted: Bool) {
+        guard screen == .revive else { return }
+        screen = nil
+        view?.levelScene?.answerRevive(isGranted)
+    }
+
+    // MARK: Shop
+
+    private func connectShop() {
+        ads.hasNoAds = { [weak self] in self?.wallet.hasNoAds ?? false }
+        ads.onCover = { [weak self] in self?.sounds.setAwake(!$0) }
+        shop.onDelivery = { [weak self] in self?.wallet.deliver($0, transaction: $1, withGems: $2) }
+        shop.onOwned = { [weak self] in self?.wallet.setOwned($0) }
+        shop.onChange = { [weak self] in self?.objectWillChange.send() }
+    }
+
+    /// Prices and ads load in the background. The game does not wait for them.
+    func startServices() {
+        shop.start()
+        ads.start()
+        ads.menuAppeared()
+    }
+
+    func openShop() {
+        var room = LevelLayout.firstStage
+        room.start = LevelLayout.Spot(x: 230, y: 0)
+        shopNote = ""
+        screen = .shop
+        view?.present(room, isPreview: true)
+        view?.levelScene?.startRun()
+        Task { await shop.load() }
+    }
+
+    func take(_ slot: Wallet.Slot, _ id: String, price: Int) {
+        shopNote = ""
+        if !wallet.take(slot, id) { shopNote = L10n.gemsMissing(price - wallet.gems) }
+    }
+
+    func buy(_ product: ShopProduct) {
+        shopNote = ""
+        Task {
+            switch await shop.buy(product, in: view?.window?.windowScene) {
+            case .purchased, .cancelled: break
+            case .pending: shopNote = L10n.storePending
+            case .failed: shopNote = L10n.storeFailed
+            }
+        }
+    }
+
+    func restorePurchases() {
+        shopNote = ""
+        Task {
+            do {
+                shopNote = try await shop.restore() > 0 ? L10n.restoreDone : L10n.restoreNone
+            } catch {
+                shopNote = L10n.storeOffline
+            }
+        }
+    }
+
+    func clearShopNote() { shopNote = "" }
 }

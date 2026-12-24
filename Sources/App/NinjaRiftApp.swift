@@ -18,7 +18,10 @@ struct NinjaRiftApp: App {
             .onChange(of: phase) { _, new in
                 model.setAwake(new == .active)
             }
-            .task { model.prepareSound() }
+            .task {
+                model.prepareSound()
+                model.startServices()
+            }
         }
     }
 }

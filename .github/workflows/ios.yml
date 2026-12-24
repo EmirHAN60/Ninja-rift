@@ -45,7 +45,7 @@ jobs:
           device=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcodebuild test -project NinjaRift.xcodeproj -scheme NinjaRift \
             -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/derived" -parallel-testing-enabled NO \
-            -only-testing:NinjaRiftTests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -only-testing:NinjaRiftTests \
             | grep --line-buffered -E 'error:|warning:|Test [Cc]ase|TEST|Executed|crash|Restarting|PROBE'
 
       # Fingers go through iOS itself here, on the smallest, a usual and the largest iPhone.
@@ -78,6 +78,8 @@ jobs:
           device=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$device" || true
           xcrun simctl bootstatus "$device" -b > /dev/null
+          # The tests leave a wallet behind.
+          xcrun simctl uninstall "$device" "$id" || true
           xcrun simctl install "$device" "$app"
           mark="$(xcrun simctl get_app_container "$device" "$id" data)/tmp/first-frame.txt"
           shot() {
@@ -112,6 +114,14 @@ jobs:
           for moment in sweep sweepHit leap wave waves open roar finish; do
             shot "stage5-$moment" -level stage5 -demoUntil "$moment"
           done
+          shot shop-outfits -shop outfits -wear white,azure
+          shot shop-blades -shop blades -wear crimson,sakura
+          shot shop-bundles -shop bundles -wear gold,gold
+          shot shop-gems-turkish -shop gems -wear ink,crimson -AppleLanguages "(tr)" -AppleLocale tr_TR
+          shot wear-crimson -level combat -demoUntil dash -wear crimson,sakura
+          shot wear-white -level combat -demoUntil chain -wear white,azure
+          shot wear-gold -level combat -demoUntil fourth -wear gold,gold
+          shot revive -level stage2 -from 700,0 -demoUntil down
           shot menu-after-finish
           shot menu-turkish -AppleLanguages "(tr)" -AppleLocale tr_TR
           shot finish-turkish -level stage1 -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR

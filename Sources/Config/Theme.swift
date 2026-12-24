@@ -7,6 +7,7 @@ enum Theme {
     static let ink = UIColor(hex: 0x17151C)
     static let red = UIColor(hex: 0xD1402F)
     static let deepRed = UIColor(hex: 0xB02C1D)
+    static let gem = UIColor(hex: 0x1F7A6E)
     static let torn = UIColor(hex: 0xFFF8E8)
     static let blade = UIColor(hex: 0xFFFDF5)
     static let straw = UIColor(hex: 0xD9AB5B)

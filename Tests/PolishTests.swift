@@ -101,7 +101,12 @@ final class PolishTests: XCTestCase {
                 }
                 scene.update(clock)
                 if frame % 400 == 399 { model.setAwake(false); model.setAwake(true) }
-                if model.screen == .pause { model.resume() } else if model.screen == .result { model.restart() }
+                switch model.screen {
+                case .pause: model.resume()
+                case .result: model.restart()
+                case .revive: model.answerRevive(frame % 2 == 0)
+                default: break
+                }
                 XCTAssertTrue(scene.isIntact, "Nothing runs away")
             }
             model.restart()

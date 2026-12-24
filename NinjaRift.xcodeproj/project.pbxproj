@@ -13,18 +13,22 @@
 		06AFC083CC256E0130470DAD /* LevelScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D921F08A35483D580015007 /* LevelScene.swift */; };
 		78315ED68E8C54BB7F2AAB28 /* MenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8519F7394FCAF6FDE08784E4 /* MenuView.swift */; };
 		5694D0CBB94B651B008A31D0 /* NinjaRiftApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */; };
+		F285BC2AB2B32EE90A9C9EC0 /* ShopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EA8D62B2BCE89EFFF986232 /* ShopView.swift */; };
 		57859E492663C5963141E873 /* TouchProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694624C7F76DA2E09869CE7E /* TouchProbe.swift */; };
 		94DF476F82408DCB0DC577E5 /* SoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AC130F8B6DC44B55DD6B3A /* SoundPlayer.swift */; };
 		5028DEECF8198BF48EFE8A03 /* SoundRecipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC95CE88CCC0B9761E7BB52D /* SoundRecipe.swift */; };
 		A827D8B4E61C2E68362465A7 /* SoundSynth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ECF74FB986A00C3DBDA508A /* SoundSynth.swift */; };
+		E0694BB6C07E0605821F27A8 /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9748FE7EBC8086CE861D2D42 /* Catalog.swift */; };
 		E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618517D5C2EFEA1FB54A746F /* GameConfig.swift */; };
 		70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE25972679464DB64F8EA8A /* LevelLayout.swift */; };
+		69A1F17B12727D38558E8191 /* MonetizationConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E482A8AB41CCF146B6BC477 /* MonetizationConfig.swift */; };
 		1D4F72F59FB8A92B35AD5044 /* StageTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 948BF8078B79AB95A0F9B6D2 /* StageTone.swift */; };
 		53C82CA7CD8C69984BF26060 /* Stages.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DB5A11D79792A0FC13AD41 /* Stages.swift */; };
 		943DECC19E6318B7A8962E79 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFB2B86B758D052086894A50 /* Theme.swift */; };
 		831FD409A049E10F63FC1EA4 /* PlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */; };
 		036E387C2757CC5F91597544 /* PlayerStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */; };
 		D3BF3CEFDA775C08C1C77AB2 /* Progress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0FB591CB2DE4D37C00F5A8 /* Progress.swift */; };
+		756FF92756D0FA5F9CF18FFB /* Wallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25CC4442791B60271CC9076E /* Wallet.swift */; };
 		D6627D620CCF652ACDD6247B /* InputRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE33900943B4E66351AA4629 /* InputRouter.swift */; };
 		669A097D8B5CDC9A97A57672 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */; };
 		91FF4ADCAF8ACE546F2702E1 /* EffectsLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */; };
@@ -36,6 +40,12 @@
 		7CABE0644D5341C7EA45215E /* PropNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E31B2FD2E285D9E2A44A590A /* PropNodes.swift */; };
 		37E6BFF61A4F62833CE2F0D9 /* Scenery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B84AF74BE1A1A88729D8912 /* Scenery.swift */; };
 		5EB094D6C3AE75B0874CAF9A /* ShapeTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */; };
+		DEF1C700B80ED285BA76059B /* AdConsent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350E78A9C689B48A7FD89D01 /* AdConsent.swift */; };
+		FCC92749D883416C2242FCFA /* AdService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE681D834BD9148059D1E4D /* AdService.swift */; };
+		8213CA4E55BC6078CC78E2AC /* AdSlot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C74276D4F9731630F4B057A /* AdSlot.swift */; };
+		8BB8A6BEFC8AA1F7AA2E4E67 /* GoogleAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB38081B5237CE637CB31692 /* GoogleAds.swift */; };
+		CF76961EE086124F59AB75CE /* PretendAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = A427C3715814CDB9D0C77747 /* PretendAds.swift */; };
+		ACA32A48875BCF923F95088D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B57D0E85C742BE422F7A620 /* Store.swift */; };
 		B67F7DAAA5AD62B173720054 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 180019927AE4282F6762E6A4 /* Assets.xcassets */; };
 		3891482D5A2514016C61AC6C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */; };
 		D7F1972F78214FA10003A72A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CB7644DDC35D41EEF009AE7F /* PrivacyInfo.xcprivacy */; };
@@ -44,10 +54,13 @@
 		69F2E2A06BB1DD5B528B6CC2 /* OniTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32D4CB808BCC512D39366F5F /* OniTests.swift */; };
 		9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */; };
 		3F56E98D392C1B28C19B6305 /* PolishTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117791BDF2CA35B4BB7ABCDC /* PolishTests.swift */; };
+		C8CCDD8B93657D6D2BB7A568 /* ShopTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99B733C5216CD585D5CEB8F6 /* ShopTests.swift */; };
 		1AE79458B6589FCB1E62DC74 /* StageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F3B0B4AC8324F9777716540 /* StageTests.swift */; };
 		FACEC85EE35812EC5CCAC9B3 /* recorded-runs.json in Resources */ = {isa = PBXBuildFile; fileRef = 1D041962697610FB747FFC69 /* recorded-runs.json */; };
+		5693E9698F347504EB721911 /* NinjaRift.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 2C8C066ED91D3977A1123469 /* NinjaRift.storekit */; };
 		C280DF951471D0580B0D200F /* Fingers.m in Sources */ = {isa = PBXBuildFile; fileRef = 62688D2EF616B50BF9F757AE /* Fingers.m */; };
 		35CECB4A6BB16E85BCA6DB3E /* TwoThumbTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B334036B45E1BB54ADBD606 /* TwoThumbTests.swift */; };
+		C91B079ADBD772970D6D6B04 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = EBB1B4082308EBFC54C7C256 /* GoogleMobileAds */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,18 +87,22 @@
 		5D921F08A35483D580015007 /* LevelScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelScene.swift; sourceTree = "<group>"; };
 		8519F7394FCAF6FDE08784E4 /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuView.swift; sourceTree = "<group>"; };
 		056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NinjaRiftApp.swift; sourceTree = "<group>"; };
+		3EA8D62B2BCE89EFFF986232 /* ShopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopView.swift; sourceTree = "<group>"; };
 		694624C7F76DA2E09869CE7E /* TouchProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchProbe.swift; sourceTree = "<group>"; };
 		C0AC130F8B6DC44B55DD6B3A /* SoundPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundPlayer.swift; sourceTree = "<group>"; };
 		EC95CE88CCC0B9761E7BB52D /* SoundRecipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundRecipe.swift; sourceTree = "<group>"; };
 		5ECF74FB986A00C3DBDA508A /* SoundSynth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSynth.swift; sourceTree = "<group>"; };
+		9748FE7EBC8086CE861D2D42 /* Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
 		618517D5C2EFEA1FB54A746F /* GameConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameConfig.swift; sourceTree = "<group>"; };
 		7EE25972679464DB64F8EA8A /* LevelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelLayout.swift; sourceTree = "<group>"; };
+		6E482A8AB41CCF146B6BC477 /* MonetizationConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonetizationConfig.swift; sourceTree = "<group>"; };
 		948BF8078B79AB95A0F9B6D2 /* StageTone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTone.swift; sourceTree = "<group>"; };
 		B9DB5A11D79792A0FC13AD41 /* Stages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stages.swift; sourceTree = "<group>"; };
 		CFB2B86B758D052086894A50 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerController.swift; sourceTree = "<group>"; };
 		451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerStates.swift; sourceTree = "<group>"; };
 		8B0FB591CB2DE4D37C00F5A8 /* Progress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Progress.swift; sourceTree = "<group>"; };
+		25CC4442791B60271CC9076E /* Wallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wallet.swift; sourceTree = "<group>"; };
 		BE33900943B4E66351AA4629 /* InputRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouter.swift; sourceTree = "<group>"; };
 		E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
 		C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsLayer.swift; sourceTree = "<group>"; };
@@ -97,15 +114,23 @@
 		E31B2FD2E285D9E2A44A590A /* PropNodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropNodes.swift; sourceTree = "<group>"; };
 		9B84AF74BE1A1A88729D8912 /* Scenery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scenery.swift; sourceTree = "<group>"; };
 		FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeTools.swift; sourceTree = "<group>"; };
+		350E78A9C689B48A7FD89D01 /* AdConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdConsent.swift; sourceTree = "<group>"; };
+		DCE681D834BD9148059D1E4D /* AdService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdService.swift; sourceTree = "<group>"; };
+		4C74276D4F9731630F4B057A /* AdSlot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdSlot.swift; sourceTree = "<group>"; };
+		BB38081B5237CE637CB31692 /* GoogleAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleAds.swift; sourceTree = "<group>"; };
+		A427C3715814CDB9D0C77747 /* PretendAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PretendAds.swift; sourceTree = "<group>"; };
+		9B57D0E85C742BE422F7A620 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		180019927AE4282F6762E6A4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		CB7644DDC35D41EEF009AE7F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A45E1B46A16405E5A6F41439 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		2C8C066ED91D3977A1123469 /* NinjaRift.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = NinjaRift.storekit; sourceTree = "<group>"; };
 		8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CombatFlowTests.swift; sourceTree = "<group>"; };
 		22FA17F8305716A593825CDC /* InputRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouterTests.swift; sourceTree = "<group>"; };
 		32D4CB808BCC512D39366F5F /* OniTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OniTests.swift; sourceTree = "<group>"; };
 		BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControllerTests.swift; sourceTree = "<group>"; };
 		117791BDF2CA35B4BB7ABCDC /* PolishTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishTests.swift; sourceTree = "<group>"; };
+		99B733C5216CD585D5CEB8F6 /* ShopTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopTests.swift; sourceTree = "<group>"; };
 		5F3B0B4AC8324F9777716540 /* StageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTests.swift; sourceTree = "<group>"; };
 		1D041962697610FB747FFC69 /* recorded-runs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recorded-runs.json"; sourceTree = "<group>"; };
 		3EE6D61DDD8108172054E5A2 /* Fingers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Fingers.h; sourceTree = "<group>"; };
@@ -122,6 +147,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C91B079ADBD772970D6D6B04 /* GoogleMobileAds in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -151,6 +177,7 @@
 				5D921F08A35483D580015007 /* LevelScene.swift */,
 				8519F7394FCAF6FDE08784E4 /* MenuView.swift */,
 				056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */,
+				3EA8D62B2BCE89EFFF986232 /* ShopView.swift */,
 				694624C7F76DA2E09869CE7E /* TouchProbe.swift */,
 			);
 			path = App;
@@ -169,8 +196,10 @@
 		AAA8E3F34C989AF09CEBCFED /* Config */ = {
 			isa = PBXGroup;
 			children = (
+				9748FE7EBC8086CE861D2D42 /* Catalog.swift */,
 				618517D5C2EFEA1FB54A746F /* GameConfig.swift */,
 				7EE25972679464DB64F8EA8A /* LevelLayout.swift */,
+				6E482A8AB41CCF146B6BC477 /* MonetizationConfig.swift */,
 				948BF8078B79AB95A0F9B6D2 /* StageTone.swift */,
 				B9DB5A11D79792A0FC13AD41 /* Stages.swift */,
 				CFB2B86B758D052086894A50 /* Theme.swift */,
@@ -184,6 +213,7 @@
 				05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */,
 				451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */,
 				8B0FB591CB2DE4D37C00F5A8 /* Progress.swift */,
+				25CC4442791B60271CC9076E /* Wallet.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -220,6 +250,19 @@
 			path = Rendering;
 			sourceTree = "<group>";
 		};
+		15AAD23BCDC5F91CA128C9CF /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				350E78A9C689B48A7FD89D01 /* AdConsent.swift */,
+				DCE681D834BD9148059D1E4D /* AdService.swift */,
+				4C74276D4F9731630F4B057A /* AdSlot.swift */,
+				BB38081B5237CE637CB31692 /* GoogleAds.swift */,
+				A427C3715814CDB9D0C77747 /* PretendAds.swift */,
+				9B57D0E85C742BE422F7A620 /* Store.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
 		EA4F2F89D37E6809192F26C8 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
@@ -230,6 +273,7 @@
 				56B0569A87AD89835F2DFCD5 /* Input */,
 				B657A53BEAA3CE89F28583C2 /* Localization */,
 				2A75329911F342906B2EBECB /* Rendering */,
+				15AAD23BCDC5F91CA128C9CF /* Services */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -248,6 +292,7 @@
 			isa = PBXGroup;
 			children = (
 				A45E1B46A16405E5A6F41439 /* Info.plist */,
+				2C8C066ED91D3977A1123469 /* NinjaRift.storekit */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -260,6 +305,7 @@
 				32D4CB808BCC512D39366F5F /* OniTests.swift */,
 				BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */,
 				117791BDF2CA35B4BB7ABCDC /* PolishTests.swift */,
+				99B733C5216CD585D5CEB8F6 /* ShopTests.swift */,
 				5F3B0B4AC8324F9777716540 /* StageTests.swift */,
 				1D041962697610FB747FFC69 /* recorded-runs.json */,
 			);
@@ -315,6 +361,9 @@
 			dependencies = (
 			);
 			name = NinjaRift;
+			packageProductDependencies = (
+				EBB1B4082308EBFC54C7C256 /* GoogleMobileAds */,
+			);
 			productName = NinjaRift;
 			productReference = 3B7C33A0AD80DE08E6FE5D7E /* NinjaRift.app */;
 			productType = "com.apple.product-type.application";
@@ -387,6 +436,9 @@
 				tr,
 			);
 			mainGroup = F9A1D3DEBDB2C468B451F36E;
+			packageReferences = (
+				59C24491C02C1CB9E4035CCB /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+			);
 			productRefGroup = 5881637C36CE1DEF5B94FD0D /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -414,6 +466,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				FACEC85EE35812EC5CCAC9B3 /* recorded-runs.json in Resources */,
+				5693E9698F347504EB721911 /* NinjaRift.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -430,18 +483,22 @@
 				06AFC083CC256E0130470DAD /* LevelScene.swift in Sources */,
 				78315ED68E8C54BB7F2AAB28 /* MenuView.swift in Sources */,
 				5694D0CBB94B651B008A31D0 /* NinjaRiftApp.swift in Sources */,
+				F285BC2AB2B32EE90A9C9EC0 /* ShopView.swift in Sources */,
 				57859E492663C5963141E873 /* TouchProbe.swift in Sources */,
 				94DF476F82408DCB0DC577E5 /* SoundPlayer.swift in Sources */,
 				5028DEECF8198BF48EFE8A03 /* SoundRecipe.swift in Sources */,
 				A827D8B4E61C2E68362465A7 /* SoundSynth.swift in Sources */,
+				E0694BB6C07E0605821F27A8 /* Catalog.swift in Sources */,
 				E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */,
 				70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */,
+				69A1F17B12727D38558E8191 /* MonetizationConfig.swift in Sources */,
 				1D4F72F59FB8A92B35AD5044 /* StageTone.swift in Sources */,
 				53C82CA7CD8C69984BF26060 /* Stages.swift in Sources */,
 				943DECC19E6318B7A8962E79 /* Theme.swift in Sources */,
 				831FD409A049E10F63FC1EA4 /* PlayerController.swift in Sources */,
 				036E387C2757CC5F91597544 /* PlayerStates.swift in Sources */,
 				D3BF3CEFDA775C08C1C77AB2 /* Progress.swift in Sources */,
+				756FF92756D0FA5F9CF18FFB /* Wallet.swift in Sources */,
 				D6627D620CCF652ACDD6247B /* InputRouter.swift in Sources */,
 				669A097D8B5CDC9A97A57672 /* L10n.swift in Sources */,
 				91FF4ADCAF8ACE546F2702E1 /* EffectsLayer.swift in Sources */,
@@ -453,6 +510,12 @@
 				7CABE0644D5341C7EA45215E /* PropNodes.swift in Sources */,
 				37E6BFF61A4F62833CE2F0D9 /* Scenery.swift in Sources */,
 				5EB094D6C3AE75B0874CAF9A /* ShapeTools.swift in Sources */,
+				DEF1C700B80ED285BA76059B /* AdConsent.swift in Sources */,
+				FCC92749D883416C2242FCFA /* AdService.swift in Sources */,
+				8213CA4E55BC6078CC78E2AC /* AdSlot.swift in Sources */,
+				8BB8A6BEFC8AA1F7AA2E4E67 /* GoogleAds.swift in Sources */,
+				CF76961EE086124F59AB75CE /* PretendAds.swift in Sources */,
+				ACA32A48875BCF923F95088D /* Store.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -465,6 +528,7 @@
 				69F2E2A06BB1DD5B528B6CC2 /* OniTests.swift in Sources */,
 				9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */,
 				3F56E98D392C1B28C19B6305 /* PolishTests.swift in Sources */,
+				C8CCDD8B93657D6D2BB7A568 /* ShopTests.swift in Sources */,
 				1AE79458B6589FCB1E62DC74 /* StageTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -557,6 +621,10 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.ninjarift;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -583,6 +651,10 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.ninjarift;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -656,6 +728,25 @@
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		59C24491C02C1CB9E4035CCB /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.13.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		EBB1B4082308EBFC54C7C256 /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 59C24491C02C1CB9E4035CCB /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
+			productName = GoogleMobileAds;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCConfigurationList section */
 		A5977DB6906AABF59810AF0D /* Build configuration list for PBXProject "NinjaRift" */ = {
