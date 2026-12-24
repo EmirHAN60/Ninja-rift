@@ -1,6 +1,6 @@
 import SpriteKit
 
-/// Ink blots, the bending wall and the folded ground. Short effects that never cover a ledge.
+/// Ink blots, the bending wall, and the ink ring and folds of a ground slam. Short effects that never cover a ledge.
 final class EffectsLayer: SKNode {
     private struct Blot {
         let node: SKSpriteNode
@@ -22,13 +22,15 @@ final class EffectsLayer: SKNode {
 
     private let foldLight = SKShapeNode.stroke(Theme.torn, width: 3.5)
     private let foldDark = SKShapeNode.stroke(Theme.ink, width: 1.2)
+    private let ringOuter = SKShapeNode.stroke(Theme.ink, width: 5)
+    private let ringInner = SKShapeNode.stroke(Theme.ink, width: 1.5)
     private let foldFan = SKShapeNode.stroke(Theme.torn, width: 1.8)
     private var fold: (x: CGFloat, y: CGFloat, solid: LevelLayout.Solid, age: CGFloat)?
 
     init(level: LevelLayout) {
         self.level = level
         super.init()
-        for (order, node) in [flexArea, flexEdge, foldFan, foldDark, foldLight].enumerated() {
+        for (order, node) in [flexArea, flexEdge, foldFan, ringInner, ringOuter, foldDark, foldLight].enumerated() {
             node.zPosition = Layer.fold + CGFloat(order) * 0.1
             addChild(node)
         }
@@ -72,7 +74,7 @@ final class EffectsLayer: SKNode {
         flex = (x, y, side, solid, 0)
     }
 
-    /// Two folds run outwards along the floor and short creases fan out below.
+    /// An ink ring spreads over the floor, two folds run outwards and short creases fan out below.
     func foldFloor(at place: CGPoint) {
         guard let solid = level.solids.first(where: {
             CGFloat($0.top) == place.y && place.x > $0.left - 13 && place.x < $0.right + 13
@@ -120,11 +122,17 @@ final class EffectsLayer: SKNode {
     }
 
     private func showFold() {
-        let nodes = [foldLight, foldDark, foldFan]
+        let nodes = [foldLight, foldDark, foldFan, ringOuter, ringInner]
         nodes.forEach { $0.isHidden = fold == nil }
         guard let fold else { return }
         let progress = fold.age / Self.foldTime
         let left = CGFloat(fold.solid.left), right = CGFloat(fold.solid.right)
+        // The ring lies flat on the paper and never reaches past a ledge.
+        let spread = 18 + 92 * (1 - pow(1 - progress, 3))
+        let ring = max(0, min(spread, fold.x - left, right - fold.x))
+        ringOuter.path = Self.flatRing(at: pt(fold.x, fold.y - 1), radius: ring, flatness: 0.13)
+        ringOuter.lineWidth = 5 * (1 - progress) + 1
+        ringInner.path = Self.flatRing(at: pt(fold.x, fold.y - 1), radius: ring * 0.7, flatness: 0.115)
         let light = CGMutablePath(), dark = CGMutablePath(), fan = CGMutablePath()
         for side in [-1, 1] as [CGFloat] {
             let points = stride(from: -20, through: 20, by: 4).compactMap { (offset: CGFloat) -> CGPoint? in
@@ -146,5 +154,11 @@ final class EffectsLayer: SKNode {
         foldDark.path = dark
         foldFan.path = fan
         nodes.forEach { $0.alpha = 1 - progress }
+    }
+
+    private static func flatRing(at center: CGPoint, radius: CGFloat, flatness: CGFloat) -> CGPath {
+        CGPath(ellipseIn: CGRect(
+            x: center.x - radius, y: center.y - radius * flatness, width: radius * 2, height: radius * 2 * flatness
+        ), transform: nil)
     }
 }

@@ -41,13 +41,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run, climb between the walls and reach the red gate."
+            "value": "Climb between the walls, beat the Oni and reach the red gate."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Koş, duvarların arasından tırman ve kırmızı kapıya ulaş."
+            "value": "Duvarların arasından tırman, Oni’yi yen ve kırmızı kapıya ulaş."
           }
         }
       }

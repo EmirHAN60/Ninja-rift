@@ -14,13 +14,16 @@ final class TestLevelScene: SKScene {
     private let target: TargetNode
     private let enemy: EnemyNode
     private let tear: TearNode
-    private let inkPool: InkPoolNode
     private var sky: SKSpriteNode?
     private var ridges: [[SKSpriteNode]] = []
+    private let thumbTrack = PaperArt.thumbTrack()
+    private let thumbKnob = PaperArt.thumbKnob()
     private var buttons: [SKSpriteNode] = []
+    private var arrows: [SKSpriteNode] = []
     private var card: CardNode?
 
     private var viewWidth: CGFloat = 800
+    private var restingThumb = CGPoint.zero
     private var hasStarted = false
     private var lastTime: TimeInterval?
     private var spareTime = 0.0
@@ -28,6 +31,8 @@ final class TestLevelScene: SKScene {
     private var previous = CGPoint.zero
     private var camera2D = CGPoint.zero
     private var floorY: CGFloat = 0
+    /// How far the view looks to the side the ninja faces.
+    private var look: CGFloat = 0
     private var shake = (time: CGFloat(0), size: CGFloat(0))
 
     #if DEBUG
@@ -41,8 +46,7 @@ final class TestLevelScene: SKScene {
         effects = EffectsLayer(level: level)
         target = TargetNode(at: level.target)
         enemy = EnemyNode(at: level.enemy)
-        tear = TearNode(at: level.enemy, warning: config.enemy.warning)
-        inkPool = InkPoolNode(level.ink)
+        tear = TearNode(at: level.enemy)
         super.init(size: size)
         scaleMode = .resizeFill
         backgroundColor = Theme.skyLow
@@ -71,7 +75,6 @@ final class TestLevelScene: SKScene {
         for (index, solid) in level.solids.enumerated() {
             place(PaperArt.solid(solid, seed: UInt64(20 + index)), at: .zero, Layer.solid)
         }
-        place(inkPool, at: .zero, Layer.inkPool)
         place(PaperArt.gate(), at: pt(level.finish + 40, 400), Layer.gate)
         place(SignNode(title: L10n.signAttack, how: L10n.signAttackHow), at: pt(390, 0), Layer.sign)
         place(SignNode(title: L10n.signWalls, how: L10n.signWallsHow), at: pt(930, 0), Layer.sign)
@@ -81,6 +84,10 @@ final class TestLevelScene: SKScene {
         place(tear, at: tear.position, Layer.tear)
         place(ninja, at: .zero, Layer.ninja)
         place(effects, at: .zero, 0)
+        thumbTrack.zPosition = Layer.buttons
+        thumbKnob.zPosition = Layer.buttons + 0.1
+        stage.addChild(thumbTrack)
+        stage.addChild(thumbKnob)
     }
 
     private func place(_ node: SKNode, at position: CGPoint, _ layer: CGFloat) {
@@ -108,12 +115,27 @@ final class TestLevelScene: SKScene {
         router.viewWidth = Double(viewWidth)
         router.buttons = [
             InputRouter.Button(press: .jump, x: right - 62, y: bottom - 66, radius: 38, reach: 50),
-            InputRouter.Button(press: .attack, x: right - 158, y: bottom - 58, radius: 34, reach: 46)
+            InputRouter.Button(press: .attack, x: right - 158, y: bottom - 58, radius: 34, reach: 46),
+            InputRouter.Button(press: .restart, x: right - 34, y: 34, radius: 19, reach: 28)
         ]
+        let left = Double(insets.left / scale)
+        router.arrows = config.input.mouseArrows ? [
+            InputRouter.Arrow(way: -1, x: left + 58, y: bottom - 56, radius: 36, reach: 44),
+            InputRouter.Arrow(way: 1, x: left + 158, y: bottom - 56, radius: 36, reach: 44)
+        ] : []
+        restingThumb = pt(CGFloat(left) + 92, CGFloat(config.camera.viewHeight - bottom) + 60)
         buttons.forEach { $0.removeFromParent() }
         buttons = router.buttons.map { button in
             let node = PaperArt.button(button.press, radius: CGFloat(button.radius))
             node.position = pt(CGFloat(button.x), CGFloat(config.camera.viewHeight - button.y))
+            node.zPosition = Layer.buttons
+            stage.addChild(node)
+            return node
+        }
+        arrows.forEach { $0.removeFromParent() }
+        arrows = router.arrows.map { arrow in
+            let node = PaperArt.arrow(way: CGFloat(arrow.way), radius: CGFloat(arrow.radius))
+            node.position = pt(CGFloat(arrow.x), CGFloat(config.camera.viewHeight - arrow.y))
             node.zPosition = Layer.buttons
             stage.addChild(node)
             return node
@@ -160,7 +182,10 @@ final class TestLevelScene: SKScene {
         card?.removeFromParent()
         card = nil
         let isDone = player.canRestart
-        buttons.forEach { $0.isHidden = !hasStarted || player.movement == .cleared }
+        let isPlaying = hasStarted && player.movement != .cleared
+        (buttons + arrows).forEach { $0.isHidden = !isPlaying }
+        // The mouse arrows take the place of the thumb track.
+        [thumbTrack, thumbKnob].forEach { $0.isHidden = !isPlaying || !arrows.isEmpty }
         guard !hasStarted || isDone else { return }
         let width = min(470, viewWidth - 40).rounded()
         let node = hasStarted
@@ -181,6 +206,7 @@ final class TestLevelScene: SKScene {
     override func update(_ currentTime: TimeInterval) {
         let elapsed = min(0.05, max(0, currentTime - (lastTime ?? currentTime)))
         lastTime = currentTime
+        if hasStarted, router.takeRestart() { startRun() }
         #if DEBUG
         if demo.isActive {
             demo.play(player, start: { _ = menuPress() }, advance: { advance(1.0 / 60, input: $0) })
@@ -214,11 +240,20 @@ final class TestLevelScene: SKScene {
         let step = CGFloat(elapsed)
         ninja.show(player, at: shown, elapsed: step, clock: clock)
         target.update(step)
-        enemy.update(player.enemy, elapsed: step)
-        tear.update(player.enemy, elapsed: step)
-        inkPool.update(clock: clock)
+        enemy.update(player, elapsed: step)
+        tear.update(player, elapsed: step)
+        showControls()
         effects.update(step)
         moveCamera(step)
+    }
+
+    private func showControls() {
+        let height = CGFloat(config.camera.viewHeight)
+        let thumb = router.thumb
+        let middle = thumb.map { pt(CGFloat($0.x), height - CGFloat($0.y)) } ?? restingThumb
+        thumbTrack.position = middle
+        thumbKnob.position = pt(middle.x + CGFloat(thumb?.steer ?? 0) * 40, middle.y)
+        for (node, arrow) in zip(arrows, router.arrows) { node.alpha = router.pointedWay == arrow.way ? 1 : 0.7 }
     }
 
     private func react(_ event: PlayerEvent) {
@@ -241,17 +276,15 @@ final class TestLevelScene: SKScene {
         case .targetCut:
             target.cut()
             effects.blot(at: pt(x, y + 34), count: 14, speed: 200, color: Theme.straw)
-        case .tearStarted:
-            effects.blot(at: pt(x, y + 40), count: 6, speed: 90, color: Theme.torn)
-        case .enemyEntered:
-            effects.blot(at: pt(x, y + 30), count: 14, speed: 170, color: Theme.torn)
+        case .bladeShown, .slitOpened:
+            effects.blot(at: pt(x, y + 104), count: 5, speed: 80, color: Theme.torn)
+        case .paperCurled:
+            effects.blot(at: pt(x, y + 60), count: 14, speed: 150, color: Theme.torn)
         case .enemyCut:
             effects.blot(at: pt(x, y + 32), count: 24, speed: 260, color: Theme.ink)
         case .stumbled:
             effects.blot(at: pt(x, y + 30), count: 10, speed: 170, color: Theme.red)
             startShake(config.camera.wallShake * 2)
-        case .inked:
-            resetView()
         case .cleared:
             for index in 0..<5 {
                 effects.blot(
@@ -259,7 +292,7 @@ final class TestLevelScene: SKScene {
                     color: index % 2 == 0 ? Theme.torn : Theme.red, spread: 3, aim: up
                 )
             }
-        case .wallTouched, .wallLeft, .slamStarted, .attacked:
+        case .wallTouched, .wallLeft, .slamStarted, .attacked, .enemyStepped, .enemyReady:
             break
         }
     }
@@ -272,6 +305,7 @@ final class TestLevelScene: SKScene {
 
     private func placeCamera() {
         floorY = CGFloat(player.y)
+        look = CGFloat(config.camera.ahead)
         camera2D = cameraGoal()
         applyCamera(jolt: 0)
     }
@@ -282,12 +316,17 @@ final class TestLevelScene: SKScene {
         if player.isGrounded || player.movement == .wallSlide || player.movement == .wallBounce { floorY = y }
         floorY = min(max(floorY, y - CGFloat(config.camera.headroom)), y + CGFloat(config.camera.footroom))
         return pt(
-            CGFloat(player.x) - viewWidth / 2 + CGFloat(config.camera.ahead),
+            CGFloat(player.x) - viewWidth / 2 + look,
             floorY - CGFloat(config.camera.lift)
         )
     }
 
     private func moveCamera(_ elapsed: CGFloat) {
+        // The view turns with the ninja, but slowly, and holds still during a climb.
+        if hasStarted, player.movement == .run || player.movement == .jump {
+            let goal = CGFloat(player.facing * config.camera.ahead)
+            look += (goal - look) * (1 - exp(-elapsed * CGFloat(config.camera.followLook)))
+        }
         let goal = cameraGoal()
         camera2D.x += (goal.x - camera2D.x) * (1 - exp(-elapsed * CGFloat(config.camera.followX)))
         camera2D.y += (goal.y - camera2D.y) * (1 - exp(-elapsed * CGFloat(config.camera.followY)))

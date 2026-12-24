@@ -17,6 +17,14 @@ enum Theme {
     static let straw = UIColor(hex: 0xD9AB5B)
     static let strawBand = UIColor(hex: 0x8A5A2B)
     static let wood = UIColor(hex: 0x5B3A22)
+    static let cloak = UIColor(hex: 0xA62F2A)
+    static let cloakFold = UIColor(hex: 0x6F1D22)
+    static let tunic = UIColor(hex: 0x454064)
+    static let armor = UIColor(hex: 0x5B2F45)
+    static let robe = UIColor(hex: 0x2B2436)
+    static let gold = UIColor(hex: 0xE0A83A)
+    static let mane = UIColor(hex: 0xEFE6D6)
+    static let paperEdge = UIColor(hex: 0xC9B48F)
     static let shadow = UIColor(hex: 0x190F1E)
 
     static let boldFont = "AvenirNextCondensed-Bold"

@@ -138,7 +138,7 @@ enum PaperArt {
             context.restoreGState()
             // Sides that can be gripped carry a gold edge with notches.
             if isFirst, solid.left > 0 { grip(context, x: 0, height: height) }
-            if isLast, solid.left > 0, solid.right < 3000 { grip(context, x: width - 6, height: height) }
+            if isLast, isFloating { grip(context, x: width - 6, height: height) }
             topFace(context, width: width, isFirst: isFirst, isLast: isLast, seed: seed + 5)
             if isFloating {
                 var random = PaperRandom(seed: seed + 9)
@@ -233,30 +233,65 @@ enum PaperArt {
         return node
     }
 
-    /// The masked enemy, as two halves along the line of the cut. (0, 0) of each node is at the feet.
+    /// The Oni, as two halves along the line of the cut. (0, 0) of each node is at the feet, and it looks left.
     static func enemyHalves() -> [SKSpriteNode] {
         [true, false].map { isUpper in
-            let node = sprite(size: CGSize(width: 90, height: 80), scale: 3) { context in
-                context.translateBy(x: 45, y: 74)
-                let far: CGFloat = isUpper ? -120 : 120
-                context.addLines(between: [pt(-60, -14), pt(60, -48), pt(60, far), pt(-60, far)])
+            let node = sprite(size: CGSize(width: 150, height: 124), scale: 3) { context in
+                context.translateBy(x: 75, y: 116)
+                let far: CGFloat = isUpper ? -160 : 160
+                context.addLines(between: [pt(-90, -24), pt(90, -66), pt(90, far), pt(-90, far)])
                 context.clip()
-                enemy(context)
+                oni(context)
             }
-            node.anchorPoint = CGPoint(x: 0.5, y: 6.0 / 80)
+            node.anchorPoint = CGPoint(x: 0.5, y: 8.0 / 124)
             return node
         }
     }
 
-    private static func enemy(_ context: CGContext) {
-        fill(context, [pt(-17, 0), pt(-11, -34), pt(0, -42), pt(11, -34), pt(15, 0)], Theme.ink)
-        line(context, [pt(-9, -30), pt(-19, -18), pt(-25, -28)], Theme.ink, width: 6)
-        line(context, [pt(-25, -20), pt(-33, -58)], Theme.top, width: 3)
+    /// Broad where the ninja is slim: spread shoulder plates, horns, a mane, and an ornate mask.
+    /// It is the only enemy of the level, so it wears the full elite mask.
+    private static func oni(_ context: CGContext) {
         fill(context, [
-            pt(-11, -40), pt(-13, -52), pt(-8, -62), pt(-6, -54), pt(6, -54), pt(9, -62), pt(12, -50), pt(9, -38), pt(-2, -34)
+            pt(-14, -58), pt(-20, -72), pt(-13, -86), pt(0, -92), pt(14, -87), pt(22, -72), pt(30, -50), pt(20, -54), pt(16, -46)
+        ], Theme.mane)
+        // Layered clothing
+        fill(context, [
+            pt(-28, 0), pt(-18, -34), pt(18, -34), pt(28, 0), pt(15, -5), pt(6, 0), pt(-5, -5), pt(-15, 0)
+        ], Theme.robe)
+        fill(context, [pt(-19, -30), pt(-23, -57), pt(23, -57), pt(19, -30)], Theme.robe)
+        fill(context, [pt(-13, -36), pt(13, -36), pt(17, -13), pt(0, -8), pt(-17, -13)], Theme.armor)
+        line(context, [pt(-14, -29), pt(14, -29)], Theme.gold, width: 1.8)
+        line(context, [pt(-15, -21), pt(15, -21)], Theme.gold, width: 1.8)
+        line(context, [pt(-19, -38), pt(19, -38)], Theme.gold, width: 4)
+        // The sword is held ready in front.
+        fill(context, [
+            pt(-25, -28), pt(-36, -52), pt(-48, -72), pt(-66, -88), pt(-53, -68), pt(-42, -49), pt(-30, -26)
+        ], Theme.ink)
+        fill(context, [
+            pt(-27, -31), pt(-37, -52), pt(-49, -71), pt(-62, -84), pt(-52, -68), pt(-41, -50), pt(-30, -30)
+        ], Theme.blade)
+        line(context, [pt(-29, -46), pt(-31, -31), pt(-21, -26)], Theme.robe, width: 8)
+        line(context, [pt(-33, -29), pt(-23, -33)], Theme.gold, width: 3)
+        // Shoulder plates
+        for way in [-1, 1] as [CGFloat] {
+            fill(context, [pt(way * 12, -62), pt(way * 42, -58), pt(way * 37, -38), pt(way * 17, -44)], Theme.armor)
+            line(context, [pt(way * 42, -58), pt(way * 37, -38), pt(way * 17, -44)], Theme.gold, width: 2)
+            line(context, [pt(way * 15, -53), pt(way * 38, -48)], Theme.gold, width: 1.4)
+        }
+        // Mask and horns
+        fill(context, [
+            pt(-15, -62), pt(-17, -77), pt(-10, -86), pt(7, -86), pt(12, -75), pt(9, -60), pt(-3, -54)
         ], Theme.red)
-        for dx in [-6, 3] as [CGFloat] { fill(context, [pt(dx - 3, -48), pt(dx + 3, -46), pt(dx - 2, -44)], Theme.torn) }
-        line(context, [pt(-6, -39), pt(4, -39)], Theme.torn, width: 1.8)
+        fill(context, [pt(-11, -83), pt(-19, -98), pt(-15, -110), pt(-10, -97), pt(-4, -85)], Theme.gold)
+        fill(context, [pt(2, -85), pt(8, -97), pt(17, -110), pt(16, -96), pt(9, -82)], Theme.gold)
+        fill(context, [pt(-16, -78), pt(-5, -73), pt(-5, -70), pt(-15, -74)], Theme.ink)
+        fill(context, [pt(10, -78), pt(1, -73), pt(1, -70), pt(10, -74)], Theme.ink)
+        line(context, [pt(-12, -72), pt(-7, -70.5)], Theme.torn, width: 2.6)
+        line(context, [pt(3, -70.5), pt(7, -72)], Theme.torn, width: 2.6)
+        fill(context, [pt(-12, -65), pt(7, -65), pt(4, -59), pt(-3, -57), pt(-9, -59)], Theme.ink)
+        for fang in [-10, 3] as [CGFloat] {
+            fill(context, [pt(fang, -66), pt(fang + 3.5, -66), pt(fang + 1.5, -58)], Theme.torn)
+        }
     }
 
     static func groundShadow() -> SKSpriteNode {
@@ -272,20 +307,56 @@ enum PaperArt {
     static let dot = texture(size: CGSize(width: 16, height: 16), scale: 2) { fillCircle($0, pt(8, 8), 7.5, .white) }
 
     static func button(_ press: InputRouter.Press, radius: CGFloat) -> SKSpriteNode {
+        disc(radius: radius, strength: 0.82) { context in
+            switch press {
+            case .jump:
+                line(context, [pt(-13, 3), pt(0, -13), pt(13, 3)], Theme.ink, width: 6)
+                line(context, [pt(0, -10), pt(0, 16)], Theme.ink, width: 6)
+            case .attack:
+                line(context, [pt(-13, 13), pt(14, -14)], Theme.red, width: 5)
+                line(context, [pt(-13, 2), pt(-2, 13)], Theme.ink, width: 5)
+            case .restart:
+                context.setStrokeColor(Theme.ink.cgColor)
+                context.setLineWidth(3)
+                context.addArc(center: .zero, radius: 8, startAngle: -0.6, endAngle: 4.2, clockwise: false)
+                context.strokePath()
+                fill(context, [pt(2, -7), pt(12, -8), pt(8, 2)], Theme.ink)
+            case .slam:
+                break
+            }
+        }
+    }
+
+    static func arrow(way: CGFloat, radius: CGFloat) -> SKSpriteNode {
+        disc(radius: radius, strength: 0.8) { context in
+            line(context, [pt(-way * 5, -13), pt(way * 9, 0), pt(-way * 5, 13)], Theme.ink, width: 6)
+        }
+    }
+
+    /// The track under the steering thumb.
+    static func thumbTrack() -> SKSpriteNode {
+        let node = sprite(size: CGSize(width: 120, height: 34), scale: 3) { context in
+            context.translateBy(x: 60, y: 17)
+            line(context, [pt(-40, 0), pt(40, 0)], Theme.torn.faded(0.55), width: 30)
+            for way in [-1, 1] as [CGFloat] {
+                line(context, [pt(way * 40, -6), pt(way * 47, 0), pt(way * 40, 6)], Theme.ink, width: 3.5)
+            }
+        }
+        node.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        return node
+    }
+
+    static func thumbKnob() -> SKSpriteNode { disc(radius: 19, strength: 0.9) { _ in } }
+
+    private static func disc(radius: CGFloat, strength: CGFloat, draw: (CGContext) -> Void) -> SKSpriteNode {
         let side = radius * 2 + 4
         let node = sprite(size: CGSize(width: side, height: side), scale: 3) { context in
             context.translateBy(x: side / 2, y: side / 2)
-            fillCircle(context, .zero, radius, Theme.torn.faded(0.82))
+            fillCircle(context, .zero, radius, Theme.torn.faded(strength))
             context.setStrokeColor(Theme.ink.cgColor)
             context.setLineWidth(2)
             context.strokeEllipse(in: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))
-            if press == .jump {
-                line(context, [pt(-13, 3), pt(0, -13), pt(13, 3)], Theme.ink, width: 6)
-                line(context, [pt(0, -10), pt(0, 16)], Theme.ink, width: 6)
-            } else {
-                line(context, [pt(-13, 13), pt(14, -14)], Theme.red, width: 5)
-                line(context, [pt(-13, 2), pt(-2, 13)], Theme.ink, width: 5)
-            }
+            draw(context)
         }
         node.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         return node

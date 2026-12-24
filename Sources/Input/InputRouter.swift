@@ -5,11 +5,11 @@ import Foundation
 /// Positions are in view units with y pointing down.
 final class InputRouter {
     enum Press {
-        case jump, attack, slam
+        case jump, attack, slam, restart
     }
 
     enum Key {
-        case slower, faster, jump, slam
+        case left, right, jump, slam
     }
 
     struct Button {
@@ -21,8 +21,18 @@ final class InputRouter {
         let reach: Double
     }
 
+    /// Steers while the mouse points at it. Used only with the `mouseArrows` test switch.
+    struct Arrow {
+        let way: Double
+        let x, y: Double
+        let radius: Double
+        let reach: Double
+    }
+
     private struct Touch {
-        let startX: Double
+        /// Where the thumb counts as resting.
+        var middleX: Double
+        let y: Double
         let steers: Bool
         var steer = 0.0
         var swipeX, swipeY, swipeTime: Double
@@ -31,6 +41,8 @@ final class InputRouter {
 
     var viewWidth = 1.0
     var buttons: [Button] = []
+    var arrows: [Arrow] = []
+    private(set) var pointedWay = 0.0
 
     private let config: GameConfig.Input
     private var touches: [Int: Touch] = [:]
@@ -44,13 +56,21 @@ final class InputRouter {
 
     /// Returns this moment's input. A press is handed over once; steering lasts as long as it is held.
     func take() -> PlayerInput {
-        defer { presses = [] }
+        defer { presses.formIntersection([.restart]) }
         return PlayerInput(
             steer: steer,
             jump: presses.contains(.jump),
             attack: presses.contains(.attack),
             slam: presses.contains(.slam)
         )
+    }
+
+    /// Whether the restart button was pressed since the last call.
+    func takeRestart() -> Bool { presses.remove(.restart) != nil }
+
+    /// Where the steering thumb rests and how far it steers, for drawing.
+    var thumb: (x: Double, y: Double, steer: Double)? {
+        touches.values.first(where: \.steers).map { ($0.middleX, $0.y, $0.steer) }
     }
 
     func clearPresses() {
@@ -62,12 +82,13 @@ final class InputRouter {
         heldKeys = []
         presses = []
         mouse = (false, false)
+        pointedWay = 0
     }
 
     private var steer: Double {
-        let keys = (heldKeys.contains(.faster) ? 1.0 : 0) - (heldKeys.contains(.slower) ? 1.0 : 0)
+        let keys = (heldKeys.contains(.right) ? 1.0 : 0) - (heldKeys.contains(.left) ? 1.0 : 0)
         let thumb = touches.values.filter(\.steers).reduce(0) { $0 + $1.steer }
-        return max(-1, min(1, keys + thumb))
+        return max(-1, min(1, keys + thumb + pointedWay))
     }
 
     // MARK: Touch
@@ -76,7 +97,7 @@ final class InputRouter {
         let button = buttons.first { hypot(x - $0.x, y - $0.y) <= $0.reach }
         if let button { presses.insert(button.press) }
         touches[id] = Touch(
-            startX: x, steers: button == nil && x < viewWidth * config.steerZone,
+            middleX: x, y: y, steers: button == nil && x < viewWidth * config.steerZone,
             swipeX: x, swipeY: y, swipeTime: time
         )
     }
@@ -85,7 +106,8 @@ final class InputRouter {
     func touchMoved(_ id: Int, x: Double, y: Double, time: Double) {
         guard var touch = touches[id] else { return }
         defer { touches[id] = touch }
-        touch.steer = max(-1, min(1, (x - touch.startX) / config.steerRadius))
+        touch.middleX = max(x - config.steerRadius, min(x + config.steerRadius, touch.middleX))
+        touch.steer = (x - touch.middleX) / config.steerRadius
         if time - touch.swipeTime > config.swipeTime {
             touch.swipeTime = time
             touch.swipeX = x
@@ -115,7 +137,7 @@ final class InputRouter {
         switch key {
         case .jump: presses.insert(.jump)
         case .slam: presses.insert(.slam)
-        case .slower, .faster: break
+        case .left, .right: break
         }
     }
 
@@ -128,5 +150,15 @@ final class InputRouter {
         if primary, !mouse.primary { presses.insert(.attack) }
         if secondary, !mouse.secondary { presses.insert(.jump) }
         mouse = (primary, secondary)
+    }
+
+    /// Pointing at an arrow steers. No button is needed, so left and right click keep their jobs.
+    func mouseMoved(x: Double, y: Double) {
+        let arrow = config.mouseArrows ? arrows.first { hypot(x - $0.x, y - $0.y) <= $0.reach } : nil
+        pointedWay = arrow?.way ?? 0
+    }
+
+    func mouseLeft() {
+        pointedWay = 0
     }
 }

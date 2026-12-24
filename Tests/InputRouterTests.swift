@@ -62,7 +62,7 @@ final class InputRouterTests: XCTestCase {
 
     func testKeyboardAndMouseTogether() {
         let router = makeRouter()
-        router.keyDown(.faster)
+        router.keyDown(.right)
         router.keyDown(.jump)
         router.mouseChanged(primary: true, secondary: false)
         let input = router.take()
@@ -71,6 +71,55 @@ final class InputRouterTests: XCTestCase {
         XCTAssertTrue(input.attack)
         router.keyDown(.jump)
         XCTAssertFalse(router.take().jump, "A held key does not repeat")
+    }
+
+    func testTurningAroundNeedsNoLongDrag() {
+        let router = makeRouter()
+        router.touchBegan(1, x: 100, y: 300, time: 0)
+        router.touchMoved(1, x: 300, y: 300, time: 0.3)
+        XCTAssertEqual(router.take().steer, 1)
+        router.touchMoved(1, x: 220, y: 300, time: 0.6)
+        XCTAssertEqual(router.take().steer, -1)
+    }
+
+    func testRightSideNeverTouchesTheSteeringThumb() {
+        let router = makeRouter()
+        router.touchBegan(1, x: 150, y: 300, time: 0)
+        router.touchMoved(1, x: 110, y: 300, time: 0.05)
+        router.touchBegan(2, x: 838, y: 330, time: 0.1)
+        router.touchMoved(2, x: 838, y: 385, time: 0.2)
+        let input = router.take()
+        XCTAssertEqual(input.steer, -1)
+        XCTAssertTrue(input.jump)
+        XCTAssertTrue(input.slam)
+        router.touchEnded(2)
+        XCTAssertEqual(router.take().steer, -1)
+    }
+
+    func testRestartWaitsUntilItIsTaken() {
+        let router = makeRouter()
+        router.buttons.append(InputRouter.Button(press: .restart, x: 866, y: 34, radius: 19, reach: 28))
+        router.touchBegan(1, x: 866, y: 34, time: 0)
+        _ = router.take()
+        XCTAssertTrue(router.takeRestart())
+        XCTAssertFalse(router.takeRestart())
+    }
+
+    func testMouseArrowsSteerOnlyWithTheFlag() {
+        for flag in [false, true] {
+            var config = GameConfig.standard.input
+            config.mouseArrows = flag
+            let router = InputRouter(config: config)
+            router.arrows = [InputRouter.Arrow(way: 1, x: 158, y: 364, radius: 36, reach: 44)]
+            router.mouseMoved(x: 160, y: 360)
+            router.mouseChanged(primary: true, secondary: true)
+            let input = router.take()
+            XCTAssertEqual(input.steer, flag ? 1 : 0)
+            XCTAssertTrue(input.attack)
+            XCTAssertTrue(input.jump)
+            router.mouseMoved(x: 500, y: 100)
+            XCTAssertEqual(router.take().steer, 0)
+        }
     }
 
     func testMouseAlone() {

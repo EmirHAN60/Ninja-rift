@@ -1,5 +1,6 @@
 /// How the ninja moves. Attacking never changes it.
 enum MovementState {
+    /// `run` is everything on the ground, standing still included.
     case run, jump, wallSlide, wallBounce, groundSlam, cleared
 }
 
@@ -8,13 +9,16 @@ enum ActionState {
     case none, attacking
 }
 
-enum EnemyState {
-    case hidden, warning, standing, cut
+/// Always moves forwards, once per run. Only `standing` can hurt or be hurt.
+enum EnemyState: Int {
+    /// The four phases of the entrance are `blade` (its tip appears), `slit`, `curl` (the paper edges roll open)
+    /// and `step` (the enemy steps forward).
+    case hidden, blade, slit, curl, step, standing, cut
 }
 
 /// One moment of input. `jump`, `attack` and `slam` are fresh presses, not held buttons.
 struct PlayerInput {
-    /// -1 is slower (left), 1 is faster (right).
+    /// -1 is full speed to the left, 1 to the right.
     var steer = 0.0
     var jump = false
     var attack = false
@@ -25,7 +29,8 @@ struct PlayerInput {
 struct PlayerEvent {
     enum Kind: String {
         case jumped, landed, wallTouched, wallLeft, wallJumped, slamStarted, slamLanded
-        case attacked, targetCut, tearStarted, enemyEntered, enemyCut, stumbled, inked, cleared
+        case attacked, targetCut, bladeShown, slitOpened, paperCurled, enemyStepped, enemyReady
+        case enemyCut, stumbled, cleared
     }
 
     let kind: Kind

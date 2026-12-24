@@ -5,7 +5,7 @@ import Foundation
 /// `-demoUntil slide` with one of the moments below, or `-demoUntil finish`.
 final class DemoPilot {
     private enum Moment: String {
-        case attack, slide, bounce, slam, gap, tear, enemy, cut, finish
+        case attack, slide, bounce, slam, blade, slit, curl, step, enemy, cut, finish
     }
 
     private let moment = UserDefaults.standard.string(forKey: "demoUntil").flatMap(Moment.init)
@@ -29,15 +29,14 @@ final class DemoPilot {
     }
 
     private func input(for player: PlayerController) -> PlayerInput {
-        var input = PlayerInput()
+        var input = PlayerInput(steer: 1)
         let level = player.level
         if player.x > level.target.x - 60, once("attack") { input.attack = true }
         if player.isGrounded, player.y == 0, player.x > 1320 { input.jump = true }
         if player.movement == .wallSlide { input.jump = true }
         if player.isGrounded, player.y == 400, player.x > 1500, once("hop") { input.jump = true }
         if done.contains("hop"), player.y > 490, once("slam") { input.slam = true }
-        if player.isGrounded, player.y == 400, player.x > 1875, once("gap") { input.jump = true }
-        if player.enemy == .standing, player.x > level.enemy.x - 60, once("strike") { input.attack = true }
+        if player.enemy == .standing, player.x > level.enemy.x - 75, once("strike") { input.attack = true }
         return input
     }
 
@@ -52,9 +51,11 @@ final class DemoPilot {
         case .slide: player.movement == .wallSlide && player.wallJumps == 1
         case .bounce: player.movement == .wallBounce && player.wallJumps == 2 && player.vy < 480
         case .slam: since(.slamLanded, 6)
-        case .gap: player.x > 1935
-        case .tear: since(.tearStarted, 42)
-        case .enemy: since(.enemyEntered, 4)
+        case .blade: since(.bladeShown, 13)
+        case .slit: since(.slitOpened, 9)
+        case .curl: since(.paperCurled, 11)
+        case .step: since(.enemyStepped, 9)
+        case .enemy: since(.enemyReady, 4)
         case .cut: since(.enemyCut, 8)
         case .finish: player.canRestart
         }

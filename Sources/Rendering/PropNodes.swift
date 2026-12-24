@@ -38,10 +38,11 @@ final class TargetNode: SKNode {
     }
 }
 
-/// The masked enemy. A cut makes its two halves slide apart.
+/// The Oni. It grows out of the tear while it steps forward, and a cut makes its two halves slide apart.
 final class EnemyNode: SKNode {
     private let halves = PaperArt.enemyHalves()
     private let shade = PaperArt.groundShadow()
+    private let figure = SKNode()
     private var cutAge: CGFloat = 0
 
     init(at spot: LevelLayout.Spot) {
@@ -49,7 +50,8 @@ final class EnemyNode: SKNode {
         position = CGPoint(x: spot.x, y: spot.y)
         shade.zPosition = -0.5
         addChild(shade)
-        halves.forEach(addChild)
+        addChild(figure)
+        halves.forEach(figure.addChild)
         reset()
     }
 
@@ -61,42 +63,68 @@ final class EnemyNode: SKNode {
         isHidden = true
     }
 
-    func update(_ state: EnemyState, elapsed: CGFloat) {
-        isHidden = !(state == .standing || (state == .cut && cutAge < 0.7))
+    func update(_ player: PlayerController, elapsed: CGFloat) {
+        let state = player.enemy
+        isHidden = state.rawValue < EnemyState.step.rawValue || (state == .cut && cutAge >= 0.7)
         guard !isHidden else { return }
-        shade.isHidden = state == .cut
         if state == .cut { cutAge += elapsed }
+        let facing = CGFloat(player.enemyFacing)
+        let share = state == .step ? min(1, CGFloat(player.enemyTime / player.config.entrance.step)) : 1
+        // Phase 4: out of the dark and forwards. The shadow is full when the step is complete.
+        let size = 0.72 + 0.28 * share
+        figure.xScale = -facing * size
+        figure.yScale = size
+        figure.position = pt(-facing * 12 * (1 - share), 9 * (1 - share))
+        figure.alpha = min(1, share * 3)
+        shade.isHidden = state == .cut
+        shade.setScale(max(0.01, 1.7 * share))
         for (half, way) in zip(halves, [1, -1] as [CGFloat]) {
-            half.position = pt(-way * cutAge * 46, way * cutAge * 34)
+            half.position = pt(way * facing * cutAge * 46, way * cutAge * 34)
             half.alpha = max(0, 1 - cutAge / 0.7)
         }
     }
 }
 
-/// The warning: the paper tears open where the enemy is about to appear, then closes behind it.
+/// The first three phases of the entrance: the tip of a blade comes through the paper, cuts a slit from top to bottom,
+/// and the cut edges curl outwards. The tear closes once the enemy stands.
 final class TearNode: SKNode {
+    private static let top: CGFloat = 122
+    private static let bottom: CGFloat = 4
+    private static let closeTime: CGFloat = 0.5
+
     private let glow = SKShapeNode.area(Theme.red)
-    private let layers = [(9, Theme.red), (6, Theme.torn), (0, Theme.ink)].map { extra, color in
+    private let layers = [(4.5, Theme.red), (2.5, Theme.torn), (0, Theme.ink)].map { extra, color in
         (extra: CGFloat(extra), node: SKShapeNode.area(color))
     }
-    private let eyes = SKShapeNode.area(Theme.red)
-    private let warning: CGFloat
+    private let eyes = SKShapeNode.area(Theme.gold)
+    private let curls = (0..<2).map { _ in
+        (shade: SKShapeNode.area(Theme.shadow.faded(0.3)), paper: SKShapeNode.area(Theme.torn), edge: SKShapeNode.stroke(Theme.paperEdge, width: 1.2))
+    }
+    private let tip = SKShapeNode.area(Theme.blade, edge: Theme.ink, width: 1.6)
     private var age: CGFloat = 0
+    private var closing: CGFloat = 0
 
-    init(at spot: LevelLayout.Spot, warning: Double) {
-        self.warning = CGFloat(warning)
+    init(at spot: LevelLayout.Spot) {
         super.init()
-        position = CGPoint(x: spot.x, y: spot.y + 50)
+        position = CGPoint(x: spot.x, y: spot.y)
         addChild(glow)
         for (order, layer) in layers.enumerated() {
             layer.node.zPosition = CGFloat(order + 1)
             addChild(layer.node)
         }
         let path = CGMutablePath()
-        for dx in [-5, 5] as [CGFloat] { path.addEllipse(in: CGRect(x: dx - 3, y: -6, width: 6, height: 4)) }
+        for dx in [-6, 5] as [CGFloat] { path.addEllipse(in: CGRect(x: dx - 3.4, y: 70, width: 6.8, height: 4)) }
         eyes.path = path
         eyes.zPosition = 4
         addChild(eyes)
+        for curl in curls {
+            for (order, node) in [curl.shade, curl.paper, curl.edge].enumerated() {
+                node.zPosition = 5 + CGFloat(order) * 0.1
+                addChild(node)
+            }
+        }
+        tip.zPosition = 6
+        addChild(tip)
         reset()
     }
 
@@ -105,68 +133,82 @@ final class TearNode: SKNode {
 
     func reset() {
         age = 0
+        closing = 0
         isHidden = true
     }
 
-    func update(_ state: EnemyState, elapsed: CGFloat) {
+    func update(_ player: PlayerController, elapsed: CGFloat) {
+        let state = player.enemy, times = player.config.entrance
         guard state != .hidden else { return }
         age += elapsed
-        let grow = min(1, age / 0.3)
-        let open = min(1, max(0, (age - 0.25) / (warning - 0.25)))
-        let close = max(0, 1 - max(0, age - warning - 0.15) / 0.5)
-        isHidden = close == 0
+        if state == .standing || state == .cut { closing += elapsed / Self.closeTime }
+        isHidden = closing >= 1
         guard !isHidden else { return }
-        let height = 104 * grow, half = (5 + 19 * open) * close
-        for layer in layers { layer.node.path = .closed(lens(half: half + layer.extra, height: height + layer.extra * 2)) }
-        glow.path = CGPath(ellipseIn: CGRect(x: -52, y: -74 * grow, width: 104, height: 148 * grow), transform: nil)
-        glow.alpha = (0.16 + 0.16 * (0.5 + 0.5 * sin(age * 14))) * close
-        eyes.isHidden = open <= 0.35 || state != .warning
+
+        /// How far a phase is, from 0 to 1.
+        func share(_ phase: EnemyState, _ time: Double) -> CGFloat {
+            if state.rawValue > phase.rawValue { return 1 }
+            return state == phase ? min(1, CGFloat(player.enemyTime / time)) : 0
+        }
+        let blade = share(.blade, times.blade), slit = share(.slit, times.slit), curl = share(.curl, times.curl)
+        let open = 1 - closing
+        let height = 14 * blade + (Self.top - Self.bottom - 14) * slit
+        let edges = edgeLines(half: (3 * blade + 25 * curl) * open, height: height)
+        for layer in layers { layer.node.path = .closed(grown(edges, by: layer.extra)) }
+
+        let glowHalf = pt(34 + 34 * curl, 84 * max(0.4 * blade, slit))
+        glow.path = CGPath(ellipseIn: CGRect(x: -glowHalf.x, y: 62 - glowHalf.y, width: glowHalf.x * 2, height: glowHalf.y * 2), transform: nil)
+        glow.alpha = (0.14 + 0.14 * (0.5 + 0.5 * sin(age * 14))) * open
+        eyes.isHidden = state != .curl || curl < 0.5
+        showCurls(edges, amount: curl, open: open)
+        showTip(state, blade: blade, tipY: Self.top - height + 4, side: CGFloat(-player.enemyFacing))
     }
 
-    private func lens(half: CGFloat, height: CGFloat) -> [CGPoint] {
+    private func edgeLines(half: CGFloat, height: CGFloat) -> (left: [CGPoint], right: [CGPoint]) {
         var random = PaperRandom(seed: 9)
-        var left: [CGPoint] = [], right: [CGPoint] = []
-        for step in 0...14 {
-            let share = CGFloat(step) / 14, bulge = sin(share * .pi)
-            let jag = (step % 2 == 0 ? -1 : 1) * 2.6 * bulge + (random.next() - 0.5) * 2
-            let bend = sin(share * 5) * 5, y = (0.5 - share) * height
-            left.append(pt(-half * bulge - jag + bend, y))
-            right.append(pt(half * bulge + jag + bend, y))
+        func line(_ way: CGFloat) -> [CGPoint] {
+            (0...14).map { step in
+                let share = CGFloat(step) / 14, bulge = sin(share * .pi)
+                let jag = (step % 2 == 0 ? -1.2 : 1.6) * bulge
+                let x = way * (half * bulge + jag) + sin(share * 5) * 3 + random.next() - 0.5
+                return pt(x, Self.top - share * height)
+            }
         }
-        return left + right.reversed()
-    }
-}
-
-/// Black ink with red spikes. Falling in starts the run again.
-final class InkPoolNode: SKNode {
-    private let pool: LevelLayout.Solid
-    private let body = SKShapeNode.area(Theme.ink)
-    private let edge = SKShapeNode.stroke(Theme.red, width: 3.5)
-    private let spikes = SKShapeNode.area(Theme.red)
-
-    init(_ pool: LevelLayout.Solid) {
-        self.pool = pool
-        super.init()
-        edge.zPosition = 1
-        spikes.zPosition = 2
-        [body, edge, spikes].forEach(addChild)
-        update(clock: 0)
+        let left = line(-1)
+        return (left, line(1))
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Created in code") }
-
-    func update(clock: CGFloat) {
-        let left = CGFloat(pool.left), right = CGFloat(pool.right), bottom = CGFloat(PaperArt.drawnFrom)
-        func level(_ x: CGFloat) -> CGFloat { CGFloat(pool.top) - 6 + sin(x * 0.12 + clock * 3) * 3 }
-        let surface = stride(from: left, through: right, by: 6).map { pt($0, level($0)) }
-        body.path = .closed(surface + [pt(right, bottom), pt(left, bottom)])
-        edge.path = .open(surface)
-        let path = CGMutablePath()
-        for x in stride(from: left + 15, to: right, by: 30) {
-            path.addLines(between: [pt(x - 7, level(x) - 1), pt(x, level(x) + 16), pt(x + 7, level(x) - 1)])
-            path.closeSubpath()
+    private func grown(_ edges: (left: [CGPoint], right: [CGPoint]), by extra: CGFloat) -> [CGPoint] {
+        func moved(_ line: [CGPoint], _ way: CGFloat) -> [CGPoint] {
+            line.enumerated().map { pt($1.x + way * extra, $1.y - (CGFloat($0) / 14 - 0.5) * extra) }
         }
-        spikes.path = path
+        return moved(edges.left, -1) + moved(edges.right, 1).reversed()
+    }
+
+    /// The cut paper rolls outwards on both sides.
+    private func showCurls(_ edges: (left: [CGPoint], right: [CGPoint]), amount: CGFloat, open: CGFloat) {
+        for (curl, (way, line)) in zip(curls, [(-1, edges.left), (1, edges.right)] as [(CGFloat, [CGPoint])]) {
+            [curl.shade, curl.paper, curl.edge].forEach { $0.isHidden = amount == 0 }
+            guard amount > 0 else { continue }
+            let inner = Array(line[1..<14])
+            let outer = inner.enumerated().map { index, point in
+                let bulge = sin(CGFloat(index + 1) / 14 * .pi) * (1 + 0.25 * sin(CGFloat(index) * 1.9))
+                return pt(point.x + way * 15 * amount * open * bulge, point.y + 3 * amount)
+            }
+            curl.shade.path = .closed(inner.map { pt($0.x + way * 3, $0.y - 4) } + outer.map { pt($0.x + way * 4, $0.y - 5) }.reversed())
+            curl.paper.path = .closed(inner + outer.reversed())
+            curl.edge.path = .open(inner)
+        }
+    }
+
+    /// The blade comes through first and then cuts the slit on its way down.
+    private func showTip(_ state: EnemyState, blade: CGFloat, tipY: CGFloat, side: CGFloat) {
+        tip.isHidden = state != .blade && state != .slit
+        guard !tip.isHidden else { return }
+        let out = 30 * blade
+        tip.path = .closed([
+            pt(-3, tipY + 5), pt(-side * out * 0.7, tipY + 1.5), pt(-side * out, tipY - 6),
+            pt(-side * out * 0.6, tipY - 3.5), pt(2, tipY - 2)
+        ])
     }
 }

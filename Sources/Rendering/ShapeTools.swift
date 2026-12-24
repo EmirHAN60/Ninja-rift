@@ -28,11 +28,12 @@ extension SKShapeNode {
     }
 
     /// A filled area whose path is set later.
-    static func area(_ color: UIColor) -> SKShapeNode {
+    static func area(_ color: UIColor, edge: UIColor? = nil, width: CGFloat = 0) -> SKShapeNode {
         let node = SKShapeNode()
         node.fillColor = color
-        node.strokeColor = .clear
-        node.lineWidth = 0
+        node.strokeColor = edge ?? .clear
+        node.lineWidth = edge == nil ? 0 : width
+        node.lineJoin = .round
         return node
     }
 }

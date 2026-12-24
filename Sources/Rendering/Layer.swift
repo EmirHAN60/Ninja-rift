@@ -5,7 +5,6 @@ enum Layer {
     static let sky: CGFloat = 0
     static let ridge: CGFloat = 1
     static let tear: CGFloat = 10
-    static let inkPool: CGFloat = 20
     static let solid: CGFloat = 30
     static let sign: CGFloat = 40
     static let gate: CGFloat = 45

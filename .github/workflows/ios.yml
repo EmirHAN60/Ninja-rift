@@ -64,10 +64,10 @@ jobs:
           }
           xcrun simctl launch "$device" "$id"
           sleep 15
-          shot 0-start
+          shot 00-start
           number=1
-          for moment in attack slide bounce slam gap tear enemy cut finish; do
-            shot "$number-$moment" -demoUntil "$moment"
+          for moment in attack slide bounce slam blade slit curl step enemy cut finish; do
+            shot "$(printf %02d $number)-$moment" -demoUntil "$moment"
             number=$((number + 1))
           done
           shot finish-turkish -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR

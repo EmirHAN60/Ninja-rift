@@ -16,7 +16,7 @@ final class PlayerControllerTests: XCTestCase {
     func testRecordedBrowserRunsMatch() throws {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "recorded-runs", withExtension: "json"))
         let runs = try JSONDecoder().decode([Run].self, from: Data(contentsOf: file))
-        XCTAssertEqual(runs.count, 25)
+        XCTAssertEqual(runs.count, 26)
         for run in runs {
             let player = PlayerController()
             var events: [String] = []
@@ -79,14 +79,79 @@ final class PlayerControllerTests: XCTestCase {
         XCTAssertLessThan(speed(1), 0)
     }
 
+    func testHoldingOneDirectionDoesNotBreakTheClimb() {
+        for steer in [-1.0, 0, 1] {
+            let player = playerOnFirstWall()
+            var ticks = 0
+            while !(player.movement == .run && player.y == 400), ticks < 120 * 10 {
+                player.step(PlayerInput(steer: steer, jump: player.movement == .wallSlide))
+                ticks += 1
+            }
+            XCTAssertEqual(player.y, 400, "Steering \(steer)")
+        }
+    }
+
+    // MARK: Free movement
+
+    func testStandsStopsAndTurnsAround() {
+        let player = PlayerController()
+        for _ in 0..<60 { player.step(PlayerInput()) }
+        XCTAssertEqual(player.x, player.level.start.x)
+        for _ in 0..<60 { player.step(PlayerInput(steer: 1)) }
+        XCTAssertEqual(player.vx, player.config.run.speed)
+        for _ in 0..<20 { player.step(PlayerInput()) }
+        XCTAssertEqual(player.vx, 0)
+        for _ in 0..<60 { player.step(PlayerInput(steer: -1)) }
+        XCTAssertEqual(player.vx, -player.config.run.speed)
+        XCTAssertEqual(player.facing, -1)
+    }
+
+    // MARK: Paper-tear entrance
+
+    func testFastApproachLeavesTimeToReact() {
+        let player = playerOnPlatform()
+        var readyDistance = 0.0
+        while player.enemy != .standing, player.x < player.level.enemy.x {
+            player.step(PlayerInput(steer: 1))
+            readyDistance = player.level.enemy.x - player.x
+        }
+        XCTAssertEqual(player.enemy, .standing)
+        let config = player.config
+        XCTAssertGreaterThanOrEqual(readyDistance, config.run.speed * config.entrance.reaction + config.entrance.clearance - 10)
+    }
+
+    func testBacktrackingNeverStartsASecondEntrance() {
+        let player = playerOnPlatform()
+        var kinds: [PlayerEvent.Kind] = []
+        func walk(_ steer: Double, until isThere: () -> Bool) {
+            var ticks = 0
+            while !isThere(), ticks < 120 * 20 {
+                player.step(PlayerInput(steer: steer))
+                kinds += player.events.map(\.kind)
+                ticks += 1
+            }
+        }
+        // The turn back comes in the middle of the entrance, which waits for the ninja to return.
+        walk(1) { player.enemy == .slit }
+        walk(-1) { player.x < 1500 }
+        XCTAssertEqual(player.enemy, .curl, "Nobody steps out behind the ninja")
+        XCTAssertFalse(kinds.contains(.stumbled))
+        walk(1) { player.enemy == .standing }
+        walk(-1) { player.x < 1500 }
+        walk(1) { player.x > player.level.enemy.x + 100 }
+        for kind in [PlayerEvent.Kind.bladeShown, .slitOpened, .paperCurled, .enemyStepped, .enemyReady] {
+            XCTAssertEqual(kinds.filter { $0 == kind }.count, 1, kind.rawValue)
+        }
+    }
+
     // MARK: Attack beside movement
 
     func testAttackDoesNotChangeTheMovement() {
         let plain = PlayerController(), striking = PlayerController()
         for tick in 0..<900 {
-            let jump = tick % 50 == 0
-            plain.step(PlayerInput(jump: jump))
-            striking.step(PlayerInput(jump: jump, attack: tick % 37 == 0))
+            let jump = tick % 50 == 0, steer = tick % 300 < 220 ? 1.0 : -1.0
+            plain.step(PlayerInput(steer: steer, jump: jump))
+            striking.step(PlayerInput(steer: steer, jump: jump, attack: tick % 37 == 0))
             XCTAssertEqual(plain.x, striking.x)
             XCTAssertEqual(plain.y, striking.y)
             XCTAssertEqual(plain.movement, striking.movement)
@@ -128,15 +193,25 @@ final class PlayerControllerTests: XCTestCase {
         XCTAssertEqual(player.movement, .run)
         XCTAssertEqual(player.wallJumps, 0)
         XCTAssertEqual(player.time, 0)
+        XCTAssertEqual(player.vx, 0)
+        XCTAssertEqual(player.enemy, .hidden)
     }
 
     // MARK: Helpers
+
+    private func playerOnPlatform() -> PlayerController {
+        let player = playerOnFirstWall()
+        while !(player.movement == .run && player.y == 400) {
+            player.step(PlayerInput(jump: player.movement == .wallSlide))
+        }
+        return player
+    }
 
     /// Runs to the twin walls, jumps, and stops at the first grip.
     private func playerOnFirstWall() -> PlayerController {
         let player = PlayerController()
         while player.movement != .wallSlide {
-            player.step(PlayerInput(jump: player.movement == .run && player.x > 1320))
+            player.step(PlayerInput(steer: 1, jump: player.movement == .run && player.x > 1320))
         }
         // Gains height, so there is room to slide.
         while player.vy > 0 { player.step(PlayerInput()) }

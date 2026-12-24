@@ -4,7 +4,9 @@ import CoreGraphics
 struct NinjaPose {
     var lean, hip: CGFloat
     var thighA, kneeA, thighB, kneeB: CGFloat
+    /// Arm A always holds the sword, and `blade` is the sword's own angle.
     var armA, elbowA, armB, elbowB: CGFloat
+    var blade: CGFloat
 
     static func running(_ phase: CGFloat) -> NinjaPose {
         let swing = sin(phase), lift = cos(phase)
@@ -12,22 +14,22 @@ struct NinjaPose {
             lean: 0.42, hip: 23 + abs(lift) * 2.5,
             thighA: swing * 0.95 + 0.15, kneeA: 0.25 + max(0, lift) * 1.35,
             thighB: -swing * 0.95 + 0.15, kneeB: 0.25 + max(0, -lift) * 1.35,
-            armA: -1.05 + swing * 0.12, elbowA: 0.15, armB: -0.85 - swing * 0.12, elbowB: 0.15
+            armA: -0.75 + swing * 0.12, elbowA: 0.1, armB: 0.7 - swing * 0.35, elbowB: 1.1, blade: -1.95
         )
     }
 
     static let rising = NinjaPose(
-        lean: 0.2, hip: 25, thighA: 1.35, kneeA: 1.6, thighB: -0.35, kneeB: 0.35, armA: 1.9, elbowA: 0.5, armB: -0.9, elbowB: 0.4)
+        lean: 0.2, hip: 25, thighA: 1.35, kneeA: 1.6, thighB: -0.35, kneeB: 0.35, armA: -0.9, elbowA: 0.2, armB: 1.9, elbowB: 0.5, blade: -2.2)
     static let dropping = NinjaPose(
-        lean: 0.1, hip: 26, thighA: 0.75, kneeA: 0.9, thighB: -0.45, kneeB: 0.7, armA: 2.2, elbowA: 0.3, armB: -2.0, elbowB: -0.3)
+        lean: 0.1, hip: 26, thighA: 0.75, kneeA: 0.9, thighB: -0.45, kneeB: 0.7, armA: -1.5, elbowA: -0.3, armB: 1.6, elbowB: 0.5, blade: -2.5)
     static let wallSlide = NinjaPose(
-        lean: -0.3, hip: 22, thighA: 1.25, kneeA: 0.95, thighB: 0.65, kneeB: 0.5, armA: 2.35, elbowA: 0.2, armB: -0.5, elbowB: 0.6)
+        lean: -0.3, hip: 22, thighA: 1.25, kneeA: 0.95, thighB: 0.65, kneeB: 0.5, armA: -0.6, elbowA: 0.3, armB: 2.35, elbowB: 0.2, blade: -0.9)
     static let wallBounce = NinjaPose(
-        lean: 0.75, hip: 25, thighA: 1.0, kneeA: 1.9, thighB: -0.95, kneeB: 0.15, armA: 1.7, elbowA: 0.2, armB: -1.4, elbowB: 0.2)
+        lean: 0.75, hip: 25, thighA: 1.0, kneeA: 1.9, thighB: -0.95, kneeB: 0.15, armA: -1.3, elbowA: 0.2, armB: 1.7, elbowB: 0.2, blade: -1.75)
     static let slam = NinjaPose(
-        lean: 0.12, hip: 27, thighA: 1.5, kneeA: 2.1, thighB: 0.05, kneeB: 0.1, armA: 0.35, elbowA: 0.1, armB: -2.5, elbowB: 0)
+        lean: 0.12, hip: 27, thighA: 1.5, kneeA: 2.1, thighB: 0.05, kneeB: 0.1, armA: 0.5, elbowA: 0.1, armB: 0.7, elbowB: 0.1, blade: 0)
     static let standing = NinjaPose(
-        lean: 0.05, hip: 26, thighA: 0.2, kneeA: 0.1, thighB: -0.2, kneeB: 0.05, armA: 0.2, elbowA: 0.3, armB: -0.2, elbowB: 0.3)
+        lean: 0.08, hip: 25, thighA: 0.3, kneeA: 0.2, thighB: -0.3, kneeB: 0.05, armA: 0.35, elbowA: 0.35, armB: -0.25, elbowB: 0.35, blade: 0.95)
 
     static func goal(for player: PlayerController, phase: CGFloat) -> NinjaPose {
         switch player.movement {
@@ -43,7 +45,7 @@ struct NinjaPose {
     /// Moves every angle part of the way to another pose.
     mutating func blend(to goal: NinjaPose, by share: CGFloat) {
         let parts: [WritableKeyPath<NinjaPose, CGFloat>] = [
-            \.lean, \.hip, \.thighA, \.kneeA, \.thighB, \.kneeB, \.armA, \.elbowA, \.armB, \.elbowB
+            \.lean, \.hip, \.thighA, \.kneeA, \.thighB, \.kneeB, \.armA, \.elbowA, \.armB, \.elbowB, \.blade
         ]
         for part in parts { self[keyPath: part] += (goal[keyPath: part] - self[keyPath: part]) * share }
     }
