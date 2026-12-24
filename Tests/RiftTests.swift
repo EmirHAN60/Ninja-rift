@@ -360,7 +360,8 @@ final class RiftTests: XCTestCase {
     /// The work of the main thread while a scripted player runs, for the report. The Macs differ, so only a wide limit is checked.
     @MainActor
     func testTheRunStaysLight() throws {
-        for (name, level) in [("rift", LevelLayout.rift), ("stage 2", .secondStage)] {
+        // The first one also pays for fonts and pictures that every level shares.
+        for (name, level) in [("first", LevelLayout.rift), ("rift", .rift), ("stage 2", .secondStage)] {
             let scene = LevelScene(level: level, size: CGSize(width: 874, height: 402))
             scene.arrange(size: scene.size, insets: .zero)
             scene.startRun()
@@ -371,9 +372,11 @@ final class RiftTests: XCTestCase {
                 frames.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - work) / 1e6)
                 most = max(most, scene.nodeCount)
             }
+            let slowest = frames.enumerated().sorted { $0.element > $1.element }.prefix(4)
+                .map { "\($0.offset): \(String(format: "%.1f", $0.element))" }
             frames.sort()
             let half = frames[900], nearly = frames[1782], worst = frames[1799]
-            print("PROBE \(name) frame: \(String(format: "%.2f ms half, %.2f ms 99 %%, %.2f ms worst", half, nearly, worst)), \(most) nodes")
+            print("PROBE \(name) frame: \(String(format: "%.2f ms half, %.2f ms 99 %%, %.2f ms worst", half, nearly, worst)), \(most) nodes, slowest \(slowest)")
             XCTAssertLessThan(half, 16)
             XCTAssertLessThan(most, 2500)
         }
