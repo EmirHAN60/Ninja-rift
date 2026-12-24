@@ -17,6 +17,8 @@ struct ShopView: View {
         return .outfits
     }
 
+    init(model: GameModel) { self.model = model }
+
     var body: some View {
         GeometryReader { space in
             HStack(spacing: 0) {
