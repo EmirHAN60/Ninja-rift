@@ -16,14 +16,30 @@ struct GameConfig {
     var combo = Combo()
     var target = Target()
     var enemy = Enemy()
+    var roles = Roles()
+    var shield = Shield()
+    var arrow = Arrow()
+    var hearts = Hearts()
+    var score = Score()
     var entrance = Entrance()
     var ink = Ink()
     var finish = Finish()
     var camera = Camera()
     var input = Input()
-    var test = Test()
 
     static let standard = GameConfig()
+
+    /// The rules of one enemy: the plain guard's, changed by its role.
+    func rules(for role: EnemyRole) -> Enemy {
+        var rules = enemy
+        let own = roles[role]
+        rules.range = own.range ?? rules.range
+        rules.windup = own.windup ?? rules.windup
+        rules.strike = own.strike ?? rules.strike
+        rules.rest = own.rest ?? rules.rest
+        rules.strikeReach = own.strikeReach ?? rules.strikeReach
+        return rules
+    }
 
     struct Body {
         var width = 26.0
@@ -165,6 +181,68 @@ struct GameConfig {
         var attackGap = 0.35
     }
 
+    /// What each role does differently from the plain sword guard above. An empty value stays the same.
+    struct Roles {
+        struct Role {
+            let hits, score: Int
+            var range, windup, strike, rest, strikeReach: Double?
+        }
+
+        var sword = Role(hits: 1, score: 100)
+        /// Keeps the ninja away with a long, slow thrust.
+        var spear = Role(hits: 1, score: 150, range: 130, windup: 0.75, strike: 0.16, rest: 1.5, strikeReach: 122)
+        /// The first hit only tears the paper shield. A ground slam cuts straight through.
+        var shield = Role(hits: 2, score: 200, windup: 0.65, rest: 1.4)
+        /// Shoots one level arrow. A slash cuts it in the air.
+        var archer = Role(hits: 1, score: 150, range: 420, windup: 0.8, strike: 0.1, rest: 2)
+
+        subscript(role: EnemyRole) -> Role {
+            switch role {
+            case .sword: sword
+            case .spear: spear
+            case .shield: shield
+            case .archer: archer
+            }
+        }
+    }
+
+    struct Shield {
+        /// A torn shield keeps its guard from attacking for this long.
+        var stagger = 0.9
+        var score = 50
+    }
+
+    struct Arrow {
+        var speed = 330.0
+        var length = 26.0
+        /// How high above the archer's floor it flies.
+        var height = 44.0
+        var life = 1.6
+        /// How many may be in the air at once.
+        var most = 1
+        var score = 25
+    }
+
+    /// Only in the stages. Every lantern fills them again.
+    struct Hearts {
+        var most = 3
+        /// After losing the last one, nothing hurts for this long.
+        var grace = 1.5
+    }
+
+    struct Score {
+        var target = 50
+        /// Each hit of a combo is worth this much more, up to `most` times the points.
+        var step = 0.25
+        var most = 3.0
+        /// For every second under the time of the stage.
+        var second = 20.0
+        /// For a run without being hit.
+        var unhurt = 500
+        /// What a fall costs.
+        var fall = 150
+    }
+
     /// The enemy cuts its way through the paper in four phases.
     struct Entrance {
         var blade = 0.25
@@ -231,15 +309,5 @@ struct GameConfig {
         var swipeUpJumps = false
         /// Test switch: arrows that move the ninja while the mouse points at them, so both mouse buttons stay free.
         var mouseArrows = false
-    }
-
-    struct Test {
-        enum Level: String {
-            /// Four guards close together, the run through the combat test with its gate, or the full stage.
-            case chain, combat, stage
-        }
-
-        /// The level the game opens with.
-        var opening = Level.chain
     }
 }

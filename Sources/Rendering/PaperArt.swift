@@ -233,82 +233,78 @@ enum PaperArt {
         return node
     }
 
-    private static let oniHalves = enemyHalves(oni)
-    private static let guardHalves = enemyHalves(paperGuard)
+    private static let enemySize = CGSize(width: 230, height: 124)
+    private static var enemyTextures: [String: [SKTexture]] = [:]
 
-    /// An enemy as two halves along the line of the cut. (0, 0) of each node is at the feet, and it looks left.
-    static func enemyHalves(isElite: Bool) -> [SKSpriteNode] {
-        (isElite ? oniHalves : guardHalves).map { half in
-            let node = SKSpriteNode(texture: half, size: CGSize(width: 150, height: 124))
-            node.anchorPoint = CGPoint(x: 0.5, y: 8.0 / 124)
+    /// The two halves of an enemy, still without a picture. (0, 0) of each node is at the feet, and it looks left.
+    static func enemyHalves() -> [SKSpriteNode] {
+        (0..<2).map { _ in
+            let node = SKSpriteNode(color: .white, size: enemySize)
+            node.anchorPoint = CGPoint(x: 0.5, y: 8.0 / enemySize.height)
             return node
         }
     }
 
-    private static func enemyHalves(_ draw: (CGContext) -> Void) -> [SKTexture] {
-        [true, false].map { isUpper in
-            texture(size: CGSize(width: 150, height: 124), scale: 3) { context in
-                context.translateBy(x: 75, y: 116)
+    /// The pictures of both halves along the line of the cut. Every role is drawn once.
+    static func enemyTextures(_ role: EnemyRole, isTorn: Bool) -> [SKTexture] {
+        let key = role.rawValue + (isTorn ? "-torn" : "")
+        if let known = enemyTextures[key] { return known }
+        let halves = [true, false].map { isUpper in
+            texture(size: enemySize, scale: 3) { context in
+                context.translateBy(x: enemySize.width / 2, y: enemySize.height - 8)
                 let far: CGFloat = isUpper ? -160 : 160
-                context.addLines(between: [pt(-90, -24), pt(90, -66), pt(90, far), pt(-90, far)])
+                context.addLines(between: [pt(-120, -17), pt(120, -73), pt(120, far), pt(-120, far)])
                 context.clip()
-                draw(context)
+                paperGuard(context, role, isTorn: isTorn)
             }
         }
+        enemyTextures[key] = halves
+        return halves
     }
 
-    /// Broad where the ninja is slim: spread shoulder plates, horns, a mane, and an ornate mask.
-    /// Only the last enemy of the stage wears it.
-    private static func oni(_ context: CGContext) {
-        fill(context, [
-            pt(-14, -58), pt(-20, -72), pt(-13, -86), pt(0, -92), pt(14, -87), pt(22, -72), pt(30, -50), pt(20, -54), pt(16, -46)
-        ], Theme.mane)
-        // Layered clothing
-        fill(context, [
-            pt(-28, 0), pt(-18, -34), pt(18, -34), pt(28, 0), pt(15, -5), pt(6, 0), pt(-5, -5), pt(-15, 0)
-        ], Theme.robe)
-        fill(context, [pt(-19, -30), pt(-23, -57), pt(23, -57), pt(19, -30)], Theme.robe)
-        fill(context, [pt(-13, -36), pt(13, -36), pt(17, -13), pt(0, -8), pt(-17, -13)], Theme.armor)
-        line(context, [pt(-14, -29), pt(14, -29)], Theme.gold, width: 1.8)
-        line(context, [pt(-15, -21), pt(15, -21)], Theme.gold, width: 1.8)
-        line(context, [pt(-19, -38), pt(19, -38)], Theme.gold, width: 4)
-        // The sword is held ready in front.
-        fill(context, [
-            pt(-25, -28), pt(-36, -52), pt(-48, -72), pt(-66, -88), pt(-53, -68), pt(-42, -49), pt(-30, -26)
-        ], Theme.ink)
-        fill(context, [
-            pt(-27, -31), pt(-37, -52), pt(-49, -71), pt(-62, -84), pt(-52, -68), pt(-41, -50), pt(-30, -30)
-        ], Theme.blade)
-        line(context, [pt(-29, -46), pt(-31, -31), pt(-21, -26)], Theme.robe, width: 8)
-        line(context, [pt(-33, -29), pt(-23, -33)], Theme.gold, width: 3)
-        // Shoulder plates
-        for way in [-1, 1] as [CGFloat] {
-            fill(context, [pt(way * 12, -62), pt(way * 42, -58), pt(way * 37, -38), pt(way * 17, -44)], Theme.armor)
-            line(context, [pt(way * 42, -58), pt(way * 37, -38), pt(way * 17, -44)], Theme.gold, width: 2)
-            line(context, [pt(way * 15, -53), pt(way * 38, -48)], Theme.gold, width: 1.4)
-        }
-        // Mask and horns
-        fill(context, [
-            pt(-15, -62), pt(-17, -77), pt(-10, -86), pt(7, -86), pt(12, -75), pt(9, -60), pt(-3, -54)
-        ], Theme.red)
-        fill(context, [pt(-11, -83), pt(-19, -98), pt(-15, -110), pt(-10, -97), pt(-4, -85)], Theme.gold)
-        fill(context, [pt(2, -85), pt(8, -97), pt(17, -110), pt(16, -96), pt(9, -82)], Theme.gold)
-        fill(context, [pt(-16, -78), pt(-5, -73), pt(-5, -70), pt(-15, -74)], Theme.ink)
-        fill(context, [pt(10, -78), pt(1, -73), pt(1, -70), pt(10, -74)], Theme.ink)
-        line(context, [pt(-12, -72), pt(-7, -70.5)], Theme.torn, width: 2.6)
-        line(context, [pt(3, -70.5), pt(7, -72)], Theme.torn, width: 2.6)
-        fill(context, [pt(-12, -65), pt(7, -65), pt(4, -59), pt(-3, -57), pt(-9, -59)], Theme.ink)
-        for fang in [-10, 3] as [CGFloat] {
-            fill(context, [pt(fang, -66), pt(fang + 3.5, -66), pt(fang + 1.5, -58)], Theme.torn)
-        }
-    }
-
-    /// Broad like the Oni, but plain: a wide straw hat and a half mask.
-    private static func paperGuard(_ context: CGContext) {
+    /// All guards share the robe and the half mask. The hat and the weapon tell the role.
+    private static func paperGuard(_ context: CGContext, _ role: EnemyRole, isTorn: Bool) {
+        let armor = Theme.guardArmor(role)
         fill(context, [pt(-23, 0), pt(-16, -34), pt(16, -34), pt(23, 0), pt(11, -5), pt(0, 0), pt(-11, -5)], Theme.robe)
         fill(context, [pt(-17, -30), pt(-20, -56), pt(20, -56), pt(17, -30)], Theme.robe)
-        fill(context, [pt(-14, -34), pt(14, -34), pt(12, -14), pt(-12, -14)], Theme.guardArmor)
+        fill(context, [pt(-14, -34), pt(14, -34), pt(12, -14), pt(-12, -14)], armor)
         line(context, [pt(-17, -37), pt(17, -37)], Theme.torn, width: 4)
+        if role == .sword || role == .shield { sword(context) }
+        for way in [-1, 1] as [CGFloat] {
+            fill(context, [pt(way * 10, -61), pt(way * 35, -55), pt(way * 30, -40), pt(way * 15, -45)], armor)
+            line(context, [pt(way * 35, -55), pt(way * 30, -40), pt(way * 15, -45)], Theme.torn, width: 1.8)
+        }
+        fill(context, [pt(-12, -62), pt(-13, -76), pt(10, -76), pt(9, -60), pt(-2, -55)], Theme.ink)
+        fill(context, [pt(-13, -68), pt(5, -68), pt(2, -58), pt(-3, -55), pt(-9, -58)], Theme.red)
+        line(context, [pt(-11, -72), pt(-6, -71)], Theme.torn, width: 2.6)
+        line(context, [pt(0, -71), pt(4, -72)], Theme.torn, width: 2.6)
+        switch role {
+        case .sword:
+            wideHat(context)
+        case .shield:
+            wideHat(context)
+            shield(context, isTorn: isTorn)
+        case .spear:
+            fill(context, [pt(-22, -72), pt(-1, -108), pt(20, -72), pt(0, -77)], Theme.straw)
+            line(context, [pt(-22, -72), pt(0, -77), pt(20, -72)], Theme.ink, width: 2)
+            line(context, [pt(34, -38), pt(-82, -46)], Theme.torn, width: 7)
+            line(context, [pt(34, -38), pt(-82, -46)], Theme.wood, width: 4)
+            fill(context, [pt(-80, -54), pt(-106, -48), pt(-80, -39)], Theme.ink)
+            fill(context, [pt(-82, -51), pt(-101, -47.6), pt(-82, -42)], Theme.blade)
+            line(context, [pt(-20, -52), pt(-27, -43), pt(-33, -42)], Theme.robe, width: 7)
+        case .archer:
+            // A hood with a red band, and the bow in front.
+            fill(context, [pt(-15, -72), pt(-12, -86), pt(0, -91), pt(11, -85), pt(15, -66), pt(10, -74), pt(-8, -76)], Theme.robe)
+            line(context, [pt(-13, -78), pt(12, -77), pt(24, -70), pt(31, -73)], Theme.red, width: 3.5)
+            let bow = [pt(-22, -76), pt(-35, -64), pt(-41, -46), pt(-35, -28), pt(-22, -16)]
+            line(context, bow, Theme.torn, width: 7)
+            line(context, bow, Theme.ink, width: 4)
+            line(context, [pt(-22, -76), pt(-20, -46), pt(-22, -16)], Theme.ink, width: 1.4)
+            line(context, [pt(-10, -52), pt(-26, -47), pt(-40, -46)], Theme.robe, width: 6.5)
+        }
+    }
+
+    private static func sword(_ context: CGContext) {
         fill(context, [
             pt(-25, -28), pt(-36, -52), pt(-48, -72), pt(-66, -88), pt(-53, -68), pt(-42, -49), pt(-30, -26)
         ], Theme.ink)
@@ -317,18 +313,51 @@ enum PaperArt {
         ], Theme.blade)
         line(context, [pt(-26, -46), pt(-30, -31), pt(-21, -26)], Theme.robe, width: 7)
         line(context, [pt(-33, -29), pt(-23, -33)], Theme.torn, width: 3)
-        for way in [-1, 1] as [CGFloat] {
-            fill(context, [pt(way * 10, -61), pt(way * 35, -55), pt(way * 30, -40), pt(way * 15, -45)], Theme.guardArmor)
-            line(context, [pt(way * 35, -55), pt(way * 30, -40), pt(way * 15, -45)], Theme.torn, width: 1.8)
-        }
-        fill(context, [pt(-12, -62), pt(-13, -76), pt(10, -76), pt(9, -60), pt(-2, -55)], Theme.ink)
-        fill(context, [pt(-13, -68), pt(5, -68), pt(2, -58), pt(-3, -55), pt(-9, -58)], Theme.red)
-        line(context, [pt(-11, -72), pt(-6, -71)], Theme.torn, width: 2.6)
-        line(context, [pt(0, -71), pt(4, -72)], Theme.torn, width: 2.6)
+    }
+
+    private static func wideHat(_ context: CGContext) {
         fill(context, [pt(-31, -73), pt(-4, -93), pt(2, -93), pt(28, -73), pt(12, -77), pt(-14, -77)], Theme.straw)
         line(context, [pt(-31, -73), pt(-14, -77), pt(12, -77), pt(28, -73)], Theme.ink, width: 2)
         line(context, [pt(-1, -92), pt(-10, -78)], Theme.strawBand, width: 1.2)
         line(context, [pt(0, -92), pt(9, -78)], Theme.strawBand, width: 1.2)
+    }
+
+    /// Whole, or only a torn rest at the bottom.
+    private static func shield(_ context: CGContext, isTorn: Bool) {
+        let outline = isTorn
+            ? [pt(-50, -30), pt(-42, -24), pt(-36, -34), pt(-28, -22), pt(-19, -28), pt(-18, -14), pt(-34, -6), pt(-50, -12)]
+            : [pt(-50, -66), pt(-36, -72), pt(-20, -68), pt(-18, -14), pt(-34, -6), pt(-50, -12)]
+        fill(context, outline, Theme.torn)
+        line(context, outline + [outline[0]], Theme.ink, width: 3)
+        guard !isTorn else { return }
+        context.setFillColor(Theme.red.cgColor)
+        context.fillEllipse(in: CGRect(x: -43, y: -52, width: 18, height: 26))
+    }
+
+    /// An arrow flying to the right, light at the edges so it stands out on every ground.
+    static func flyingArrow() -> SKSpriteNode {
+        let node = sprite(size: CGSize(width: 48, height: 18), scale: 3) { context in
+            context.translateBy(x: 24, y: 9)
+            line(context, [pt(-16, 0), pt(12, 0)], Theme.torn, width: 6)
+            line(context, [pt(-16, 0), pt(12, 0)], Theme.ink, width: 3)
+            fill(context, [pt(9, 6), pt(19, 0), pt(9, -6)], Theme.red)
+            line(context, [pt(-18, 4), pt(-13, 0), pt(-18, -4)], Theme.red, width: 2.5)
+        }
+        node.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        return node
+    }
+
+    static func heart() -> SKSpriteNode {
+        let node = sprite(size: CGSize(width: 24, height: 22), scale: 3) { context in
+            context.translateBy(x: 12, y: 12)
+            context.move(to: pt(0, 8))
+            context.addCurve(to: pt(0, -5), control1: pt(-16, -3), control2: pt(-7, -13))
+            context.addCurve(to: pt(0, 8), control1: pt(7, -13), control2: pt(16, -3))
+            context.setFillColor(Theme.red.cgColor)
+            context.fillPath()
+        }
+        node.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        return node
     }
 
     /// A paper lantern on a post, dark or lit. (0, 0) of the node is at the foot.
@@ -386,6 +415,8 @@ enum PaperArt {
                 context.addArc(center: .zero, radius: 8, startAngle: -0.6, endAngle: 4.2, clockwise: false)
                 context.strokePath()
                 fill(context, [pt(2, -7), pt(12, -8), pt(8, 2)], Theme.ink)
+            case .pause:
+                for x in [-5, 5] as [CGFloat] { line(context, [pt(x, -7), pt(x, 7)], Theme.ink, width: 4.5) }
             case .slam:
                 break
             }

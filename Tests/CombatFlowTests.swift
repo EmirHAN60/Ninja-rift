@@ -8,7 +8,8 @@ final class CombatFlowTests: XCTestCase {
 
     /// A long floor. The enemies are ready after a few steps, wherever they are.
     private func fight(
-        from start: Spot = Spot(x: 0, y: 0), enemies: [Spot] = [], solids: [Solid] = [], change: (inout GameConfig) -> Void = { _ in }
+        from start: Spot = Spot(x: 0, y: 0), enemies: [Spot] = [], solids: [Solid] = [], roles: [EnemyRole] = [],
+        stage: LevelLayout.Stage? = nil, change: (inout GameConfig) -> Void = { _ in }
     ) -> PlayerController {
         var config = GameConfig.standard
         config.entrance.blade = 0
@@ -21,8 +22,10 @@ final class CombatFlowTests: XCTestCase {
         change(&config)
         let level = LevelLayout(
             start: start, solids: [Solid(left: -2000, bottom: -400, right: 2000, top: 0)] + solids, ink: [], lanterns: [],
-            target: Spot(x: -1900, y: 0), enemies: enemies.map { LevelLayout.EnemySpot(x: $0.x, y: $0.y) },
-            finish: Spot(x: 1900, y: 0), below: 1e6
+            target: Spot(x: -1900, y: 0), enemies: enemies.enumerated().map {
+                LevelLayout.EnemySpot(x: $1.x, y: $1.y, role: $0 < roles.count ? roles[$0] : .sword)
+            },
+            finish: Spot(x: 1900, y: 0), below: 1e6, stage: stage
         )
         let player = PlayerController(config: config, level: level)
         for _ in 0..<6 { player.step(PlayerInput()) }

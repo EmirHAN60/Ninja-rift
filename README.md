@@ -1,14 +1,26 @@
 # Ninja Rift
 
-The first full stage of a side-on ninja game for iPhone (iOS 17+, landscape), written in Swift and SpriteKit. The world is a layered Japanese paper diorama, drawn entirely in code.
+A side-on ninja game for iPhone (iOS 17+, landscape), written in Swift and SpriteKit. The world is a layered Japanese paper diorama, drawn entirely in code.
 
-**Cross the paper valley, beat the Oni and reach the red gate.** One stage with three wall climbs, nine ink gaps, narrow pillars, eight guards and the Oni. A clean run takes about 50 seconds.
+**Cut your way through the paper world to the red gate.** The main menu leads to the stages. Each one opens when the one before it is done, and the best score, time and stars are saved on the device. Two practice levels are always open: the **chain test** (four guards close together, all ready at once) and the **combat run**.
 
-The game now opens with the **chain test**, a small area only for trying attack chains by hand: three guards in a row and a fourth on a platform above them, 140 points apart, all ready from the start and in view at once. The view holds still, there is no gate, and a restart (R) sets everything up again at once.
+| Stage | What it brings |
+| --- | --- |
+| 1 Paper Valley | Climbs, jumps over ink, sword guards |
+| 2 Crane Bridges | Spears, archers and shields, one after the other |
+| 3 Ink Steps | Narrow steps over ink between longer chains |
+| 4 Lantern Tower | Three climbs with a fight on every floor |
 
-Two more levels are unchanged: the **combat run** (four guards at different heights, one climb and a gate; the guards come back 1.5 s after all four are cut) and the **full stage**. Choose one in the list below the game in the browser, or with `GameConfig.Test.opening` in Swift (`.chain`, `.combat`, `.stage`).
+| Guard | How it fights | How to beat it |
+| --- | --- | --- |
+| Sword (brown, straw hat) | Short strike, 72 points | Any slash |
+| Spear (blue, pointed hat) | Long, slow thrust, 122 points | Dash through it, or wait for the thrust |
+| Shield (paper shield with a red sun) | Like the sword | Two slashes, or one ground slam |
+| Archer (hood and bow) | One level arrow from up to 420 points, only when on screen | Cut the arrow, jump over it or dash through it |
 
-There are no shops, ads, cosmetics, further stages, alternate routes or pursuers.
+Whatever their number, only one guard attacks at a time, with 0.35 s between two attacks, and only one arrow is in the air.
+
+**Hearts and score, in the stages only.** Three hits lead back to the last lantern, and every lantern fills the hearts again. Each cut gives points, and each further hit of a combo is worth 25 % more, up to three times. At the gate, every second under the stage's time gives 20 points, a run without being hit gives 500, and each fall costs 150.
 
 ## Open and run it
 
@@ -29,7 +41,8 @@ On Windows, open `Web/index.html` in a browser. It plays by the same rules.
 | Jump, wall jump | Space | Arrow button | Right click |
 | Attack, and dash to a guard in the pressed direction | Left click | Blade button | Left click |
 | Ground slam in the air | S | Swipe down | Not available |
-| Restart | R at any time | Round button at the top right | Click after the gate |
+| Restart | R at any time | Round button at the top right | Button in the menus |
+| Pause | Esc or P | Pause button at the top right | Esc or P |
 
 The mouse-only arrows are off by default. In the browser, tick **Mouse only** below the game. In Swift, set `GameConfig.Input.mouseArrows` to `true`. Pointing moves the ninja, so both mouse buttons stay free for attack and jump.
 
@@ -40,19 +53,22 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | Path | What it holds |
 | --- | --- |
 | `Sources/Config/GameConfig.swift` | Every movement, wall, slam, slash, dash, combo, enemy, camera and touch value |
-| `Sources/Config/LevelLayout.swift` | Positions in the full stage, the combat run and the chain test |
+| `Sources/Config/LevelLayout.swift` | Positions in the first stage, the combat run and the chain test |
+| `Sources/Config/Stages.swift` | Positions in stages 2 to 4 |
 | `Sources/Core/PlayerStates.swift` | `MovementState`, `ActionState`, `EnemyState`, input and events |
 | `Sources/Core/PlayerController.swift` | The rules, with no drawing code |
 | `Sources/Input/InputRouter.swift` | Touches, keys and mouse become one input |
-| `Sources/App/TestLevelScene.swift` | The scene: game loop, camera, effects, start and restart |
+| `Sources/Core/Progress.swift` | Best results, and saving them |
+| `Sources/App/GameModel.swift`, `MenuView.swift` | Menus, pause, result and which level is open |
+| `Sources/App/LevelScene.swift` | The scene: game loop, camera, effects, start and restart |
 | `Sources/App/GameView.swift` | Passes iOS touches, keys and mouse to the router |
 | `Sources/App/DemoPilot.swift` | Debug builds only: plays to a chosen moment for screenshots |
 | `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
-| `Tests/` | Rules, input, the combat flow, and 46 runs recorded from the browser version |
-| `Web/index.html` | The same stage for the browser |
+| `Tests/` | Rules, input, the combat flow, stages, scoring, saving, and 55 runs recorded from the browser version |
+| `Web/index.html` | The same game for the browser |
 
-`GameConfig.swift` and `LevelLayout.swift` hold the same numbers as `CONFIG`, `LEVEL`, `COMBAT` and `CHAIN` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
+`GameConfig.swift`, `LevelLayout.swift` and `Stages.swift` hold the same numbers as `CONFIG`, `LEVEL` to `STAGE4`, `COMBAT` and `CHAIN` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
 
 ## Rules
 
@@ -74,7 +90,7 @@ From below the enemy's floor, the dash rises beside the edge first and then goes
 
 **Dash collisions.** Any solid stops the dash in the same step, and the ninja can be steered again at once. A jump pressed during the dash waits; at a wall it becomes a wall jump in that same step. A slam interrupts a dash in the air.
 
-**Combo and enemy attacks.** The gate counts every guard once per run, also when a new round has brought it back, and names the ones never cut as skipped. Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing enemy attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time, with 0.35 s between two attacks. A hit pushes and slows the ninja; there is no health.
+**Combo and enemy attacks.** The gate counts every guard once per run, also when a new round has brought it back, and names the ones never cut as skipped. Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing enemy attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time, with 0.35 s between two attacks. A hit pushes and slows the ninja, and costs a heart in the stages.
 
 **Camera.** It follows climbs and dashes, looks 60 points up during a climb and 80 points down during a long fall. There are always at least 80 points below the feet and 50 above the head.
 

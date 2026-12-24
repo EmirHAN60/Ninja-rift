@@ -2,10 +2,13 @@
 import Foundation
 
 /// Plays the level by itself up to a chosen moment and then holds still, for screenshots in the simulator:
-/// `-demoUntil slide` with one of the moments below, or `-demoUntil finish`.
+/// `-level stage1 -demoUntil slide` with one of the moments below, or `-demoUntil finish`.
+/// `-from 5110,380` starts at another place of the level.
 final class DemoPilot {
     private enum Moment: String {
-        case attack, slide, bounce, slam, blade, slit, curl, step, enemy, cut, ink, climb, pillars, edge, fall, oni, finish
+        case attack, slide, bounce, slam, blade, slit, curl, step, enemy, cut, ink, climb, pillars, edge, fall, last, finish
+        /// Beside a guard of a later stage
+        case look, torn, arrow, hit, pause
         /// In the combat test
         case second, third, fourth, warning, strike, dash, combo, chain
         /// In the chain test, before the first press
@@ -25,11 +28,22 @@ final class DemoPilot {
         if marks[event.kind.rawValue] == nil { marks[event.kind.rawValue] = frame }
     }
 
+    /// Opens the level that `-level` names, instead of the menu.
+    static func openLevel(_ model: GameModel) {
+        let levels = ["chain": LevelLayout.chainTest, "combat": .combatTest]
+        guard let name = UserDefaults.standard.string(forKey: "level") else { return }
+        guard var level = levels[name] ?? LevelLayout.stages.first(where: { "stage\($0.stage?.number ?? 0)" == name }) else { return }
+        if let from = UserDefaults.standard.string(forKey: "from")?.split(separator: ",").compactMap({ Double($0) }), from.count == 2 {
+            level.start = LevelLayout.Spot(x: from[0], y: from[1])
+        }
+        model.open(level)
+        if UserDefaults.standard.string(forKey: "demoUntil") == "pause" { model.pause() }
+    }
+
     /// Runs the whole way to the moment within one frame.
-    func play(_ player: PlayerController, start: () -> Void, advance: (PlayerInput) -> Void) {
+    func play(_ player: PlayerController, advance: (PlayerInput) -> Void) {
         guard !isDone, let moment else { return }
         isDone = true
-        start()
         while frame < 60 * 120, !hasReached(moment, player) {
             advance(input(for: player, moment))
             frame += 1
@@ -39,6 +53,7 @@ final class DemoPilot {
     private func input(for player: PlayerController, _ moment: Moment) -> PlayerInput {
         var input = PlayerInput(steer: 1)
         let level = player.level
+        if [.look, .torn, .arrow, .hit].contains(moment) { return guardInput(for: player, moment) }
         if level.returnAfter != nil { return combatInput(for: player, moment) }
         guard let target = level.target else { return PlayerInput() }
         if player.x > target.x - 60, once("attack") { input.attack = true }
@@ -51,6 +66,13 @@ final class DemoPilot {
         let isClose = player.enemies.contains { $0.phase == .standing && $0.x > player.x && $0.x - player.x < 75 }
         if isClose, player.action == .none { input.attack = true }
         return input
+    }
+
+    /// Walks until a guard stands near, then waits for its attack or tears its shield.
+    private func guardInput(for player: PlayerController, _ moment: Moment) -> PlayerInput {
+        let next = player.enemies.first { $0.phase == .standing && $0.x > player.x }
+        guard let next, next.x - player.x < (moment == .arrow ? 260 : 110) else { return PlayerInput(steer: 0.6) }
+        return PlayerInput(attack: moment == .torn && frame % 20 == 0)
     }
 
     /// Slashes on the spot, waits beside the first guard, or fights its way from guard to guard.
@@ -104,7 +126,12 @@ final class DemoPilot {
         case .pillars: player.x > 6240
         case .edge: player.enemies[4].phase == .standing && player.x > 7230
         case .fall: since(.returned, 10)
-        case .oni: player.enemies.last?.phase == .standing && player.x > 10270
+        case .look: since(.enemyWarned, 12)
+        case .torn: since(.shieldTorn, 10)
+        case .arrow: since(.enemyStruck, 14)
+        case .hit: since(.wasHit, 3)
+        case .pause: true
+        case .last: player.enemies.last?.phase == .standing && player.x > 10270
         case .finish: player.canRestart
         case .second: player.slash == 1 && player.attackTime > 0.1
         case .third: player.slash == 2 && player.attackTime > 0.1

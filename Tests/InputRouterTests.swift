@@ -103,6 +103,7 @@ final class InputRouterTests: XCTestCase {
         _ = router.take()
         XCTAssertTrue(router.takeRestart())
         XCTAssertFalse(router.takeRestart())
+        XCTAssertFalse(router.takePause())
     }
 
     func testMouseArrowsSteerOnlyWithTheFlag() {

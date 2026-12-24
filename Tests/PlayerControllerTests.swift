@@ -4,22 +4,25 @@ import XCTest
 final class PlayerControllerTests: XCTestCase {
     private struct Run: Decodable {
         let name: String
-        /// Played in the combat test instead of the full stage.
-        let combat: Bool
+        /// `stage1` to `stage4`, `combat` or `chain`.
+        let level: String
+        /// Whether a screen around the ninja limits what enemies and dashes can see.
+        let screen: Bool
         let ticks: Int
         /// Tick, steering from then on, and presses: 1 jump, 2 attack, 4 slam.
         let inputs: [[Double]]
         let events: [String]
         let x, y, vx, vy: Double
-        let wallJumps, cuts, falls, combo, rounds: Int
+        let wallJumps, cuts, falls, combo, rounds, points, hurts: Int
     }
 
     /// The same presses must lead to the same run in the browser and here.
     func testRecordedBrowserRunsMatch() throws {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "recorded-runs", withExtension: "json"))
         let runs = try JSONDecoder().decode([Run].self, from: Data(contentsOf: file))
-        XCTAssertEqual(runs.count, 46)
-        let levels = ["stage": LevelLayout.firstStage, "combat": .combatTest, "chain": .chainTest]
+        XCTAssertEqual(runs.count, 55)
+        var levels = ["combat": LevelLayout.combatTest, "chain": .chainTest]
+        for level in LevelLayout.stages { levels["stage\(level.stage!.number)"] = level }
         for run in runs {
             let player = PlayerController(level: levels[run.level]!)
             var events: [String] = []
@@ -32,6 +35,9 @@ final class PlayerControllerTests: XCTestCase {
                     let presses = Int(run.inputs[next][2])
                     input = PlayerInput(steer: steer, jump: presses & 1 != 0, attack: presses & 2 != 0, slam: presses & 4 != 0)
                     next += 1
+                }
+                if run.screen {
+                    player.visible = VisibleArea(left: player.x - 350, right: player.x + 560, bottom: player.y - 250, top: player.y + 320)
                 }
                 player.step(input)
                 events += player.events.map { "\(tick) \($0.kind.rawValue)" }
@@ -46,6 +52,8 @@ final class PlayerControllerTests: XCTestCase {
             XCTAssertEqual(player.falls, run.falls, run.name)
             XCTAssertEqual(player.combo, run.combo, run.name)
             XCTAssertEqual(player.rounds, run.rounds, run.name)
+            XCTAssertEqual(player.points, run.points, run.name)
+            XCTAssertEqual(player.hurts, run.hurts, run.name)
         }
     }
 

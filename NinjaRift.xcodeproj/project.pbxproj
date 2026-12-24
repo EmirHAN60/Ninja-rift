@@ -8,14 +8,18 @@
 
 /* Begin PBXBuildFile section */
 		A89F84057024B704110E5DC5 /* DemoPilot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E205A0898BC04A2503EF3E /* DemoPilot.swift */; };
+		7098B609ADA94FEA754DF09D /* GameModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A4C2F874F38B76EE5F55C /* GameModel.swift */; };
 		980E99D8E90C80C578C8D97D /* GameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B86D2D0C1D14D0D9EFF73F6 /* GameView.swift */; };
+		06AFC083CC256E0130470DAD /* LevelScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D921F08A35483D580015007 /* LevelScene.swift */; };
+		78315ED68E8C54BB7F2AAB28 /* MenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8519F7394FCAF6FDE08784E4 /* MenuView.swift */; };
 		5694D0CBB94B651B008A31D0 /* NinjaRiftApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */; };
-		F4E33EE3F52DE783157EB4BE /* TestLevelScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 013DE63FD99C4663E80CF677 /* TestLevelScene.swift */; };
 		E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618517D5C2EFEA1FB54A746F /* GameConfig.swift */; };
 		70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE25972679464DB64F8EA8A /* LevelLayout.swift */; };
+		53C82CA7CD8C69984BF26060 /* Stages.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DB5A11D79792A0FC13AD41 /* Stages.swift */; };
 		943DECC19E6318B7A8962E79 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFB2B86B758D052086894A50 /* Theme.swift */; };
 		831FD409A049E10F63FC1EA4 /* PlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */; };
 		036E387C2757CC5F91597544 /* PlayerStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */; };
+		D3BF3CEFDA775C08C1C77AB2 /* Progress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0FB591CB2DE4D37C00F5A8 /* Progress.swift */; };
 		D6627D620CCF652ACDD6247B /* InputRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE33900943B4E66351AA4629 /* InputRouter.swift */; };
 		669A097D8B5CDC9A97A57672 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */; };
 		91FF4ADCAF8ACE546F2702E1 /* EffectsLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */; };
@@ -31,6 +35,7 @@
 		BEF3F98F9DB3B406EC37A0B8 /* CombatFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */; };
 		802DD4CAD97DB868511EB650 /* InputRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22FA17F8305716A593825CDC /* InputRouterTests.swift */; };
 		9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */; };
+		1AE79458B6589FCB1E62DC74 /* StageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F3B0B4AC8324F9777716540 /* StageTests.swift */; };
 		FACEC85EE35812EC5CCAC9B3 /* recorded-runs.json in Resources */ = {isa = PBXBuildFile; fileRef = 1D041962697610FB747FFC69 /* recorded-runs.json */; };
 /* End PBXBuildFile section */
 
@@ -46,14 +51,18 @@
 
 /* Begin PBXFileReference section */
 		A1E205A0898BC04A2503EF3E /* DemoPilot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoPilot.swift; sourceTree = "<group>"; };
+		1D1A4C2F874F38B76EE5F55C /* GameModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModel.swift; sourceTree = "<group>"; };
 		3B86D2D0C1D14D0D9EFF73F6 /* GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameView.swift; sourceTree = "<group>"; };
+		5D921F08A35483D580015007 /* LevelScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelScene.swift; sourceTree = "<group>"; };
+		8519F7394FCAF6FDE08784E4 /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuView.swift; sourceTree = "<group>"; };
 		056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NinjaRiftApp.swift; sourceTree = "<group>"; };
-		013DE63FD99C4663E80CF677 /* TestLevelScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestLevelScene.swift; sourceTree = "<group>"; };
 		618517D5C2EFEA1FB54A746F /* GameConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameConfig.swift; sourceTree = "<group>"; };
 		7EE25972679464DB64F8EA8A /* LevelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelLayout.swift; sourceTree = "<group>"; };
+		B9DB5A11D79792A0FC13AD41 /* Stages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stages.swift; sourceTree = "<group>"; };
 		CFB2B86B758D052086894A50 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerController.swift; sourceTree = "<group>"; };
 		451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerStates.swift; sourceTree = "<group>"; };
+		8B0FB591CB2DE4D37C00F5A8 /* Progress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Progress.swift; sourceTree = "<group>"; };
 		BE33900943B4E66351AA4629 /* InputRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouter.swift; sourceTree = "<group>"; };
 		E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
 		C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsLayer.swift; sourceTree = "<group>"; };
@@ -70,6 +79,7 @@
 		8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CombatFlowTests.swift; sourceTree = "<group>"; };
 		22FA17F8305716A593825CDC /* InputRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouterTests.swift; sourceTree = "<group>"; };
 		BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControllerTests.swift; sourceTree = "<group>"; };
+		5F3B0B4AC8324F9777716540 /* StageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTests.swift; sourceTree = "<group>"; };
 		1D041962697610FB747FFC69 /* recorded-runs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recorded-runs.json"; sourceTree = "<group>"; };
 		3B7C33A0AD80DE08E6FE5D7E /* NinjaRift.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NinjaRift.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		54E086CA6117BFA04F77AF90 /* NinjaRiftTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NinjaRiftTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -98,9 +108,11 @@
 			isa = PBXGroup;
 			children = (
 				A1E205A0898BC04A2503EF3E /* DemoPilot.swift */,
+				1D1A4C2F874F38B76EE5F55C /* GameModel.swift */,
 				3B86D2D0C1D14D0D9EFF73F6 /* GameView.swift */,
+				5D921F08A35483D580015007 /* LevelScene.swift */,
+				8519F7394FCAF6FDE08784E4 /* MenuView.swift */,
 				056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */,
-				013DE63FD99C4663E80CF677 /* TestLevelScene.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -110,6 +122,7 @@
 			children = (
 				618517D5C2EFEA1FB54A746F /* GameConfig.swift */,
 				7EE25972679464DB64F8EA8A /* LevelLayout.swift */,
+				B9DB5A11D79792A0FC13AD41 /* Stages.swift */,
 				CFB2B86B758D052086894A50 /* Theme.swift */,
 			);
 			path = Config;
@@ -120,6 +133,7 @@
 			children = (
 				05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */,
 				451FB6CD3BCE8222C4229D29 /* PlayerStates.swift */,
+				8B0FB591CB2DE4D37C00F5A8 /* Progress.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -191,6 +205,7 @@
 				8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */,
 				22FA17F8305716A593825CDC /* InputRouterTests.swift */,
 				BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */,
+				5F3B0B4AC8324F9777716540 /* StageTests.swift */,
 				1D041962697610FB747FFC69 /* recorded-runs.json */,
 			);
 			path = Tests;
@@ -320,14 +335,18 @@
 			buildActionMask = 2147483647;
 			files = (
 				A89F84057024B704110E5DC5 /* DemoPilot.swift in Sources */,
+				7098B609ADA94FEA754DF09D /* GameModel.swift in Sources */,
 				980E99D8E90C80C578C8D97D /* GameView.swift in Sources */,
+				06AFC083CC256E0130470DAD /* LevelScene.swift in Sources */,
+				78315ED68E8C54BB7F2AAB28 /* MenuView.swift in Sources */,
 				5694D0CBB94B651B008A31D0 /* NinjaRiftApp.swift in Sources */,
-				F4E33EE3F52DE783157EB4BE /* TestLevelScene.swift in Sources */,
 				E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */,
 				70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */,
+				53C82CA7CD8C69984BF26060 /* Stages.swift in Sources */,
 				943DECC19E6318B7A8962E79 /* Theme.swift in Sources */,
 				831FD409A049E10F63FC1EA4 /* PlayerController.swift in Sources */,
 				036E387C2757CC5F91597544 /* PlayerStates.swift in Sources */,
+				D3BF3CEFDA775C08C1C77AB2 /* Progress.swift in Sources */,
 				D6627D620CCF652ACDD6247B /* InputRouter.swift in Sources */,
 				669A097D8B5CDC9A97A57672 /* L10n.swift in Sources */,
 				91FF4ADCAF8ACE546F2702E1 /* EffectsLayer.swift in Sources */,
@@ -348,6 +367,7 @@
 				BEF3F98F9DB3B406EC37A0B8 /* CombatFlowTests.swift in Sources */,
 				802DD4CAD97DB868511EB650 /* InputRouterTests.swift in Sources */,
 				9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */,
+				1AE79458B6589FCB1E62DC74 /* StageTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

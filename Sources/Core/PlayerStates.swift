@@ -22,12 +22,22 @@ enum EnemyMove {
     case rest, windup, strike
 }
 
+/// What a guard fights with. The numbers of each role are in `GameConfig.Roles`.
+enum EnemyRole: String, CaseIterable {
+    case sword, spear, shield, archer
+}
+
 /// One enemy of the level during a run.
 struct Enemy {
     let x: Double
     let y: Double
+    var role = EnemyRole.sword
     /// Cut at least once in this run, also when a new round has brought it back.
     var isCounted = false
+    /// How many hits it still takes.
+    var hits = 1
+    /// The last slash that hit it.
+    var struckBy = -1
     var phase = EnemyState.hidden
     /// Time in the current phase.
     var time = 0.0
@@ -37,6 +47,14 @@ struct Enemy {
     var moveTime = 0.0
     /// The rest before the next attack.
     var pause = 0.0
+}
+
+/// An arrow in flight.
+struct Arrow {
+    let way: Double
+    let y: Double
+    var x: Double
+    var time = 0.0
 }
 
 /// One moment of input. `jump`, `attack` and `slam` are fresh presses, not held buttons.
@@ -54,7 +72,7 @@ struct PlayerEvent {
         case jumped, landed, wallTouched, wallLeft, wallJumped, slamStarted, slamLanded
         case attacked, targetCut, bladeShown, slitOpened, paperCurled, enemyStepped, enemyReady
         case dashed, dashEnded, dashStopped, enemyWarned, enemyStruck, wasHit, roundStarted
-        case enemyCut, stumbled, lanternLit, fell, returned, cleared
+        case shieldTorn, arrowCut, enemyCut, stumbled, lanternLit, fell, returned, cleared
     }
 
     let kind: Kind

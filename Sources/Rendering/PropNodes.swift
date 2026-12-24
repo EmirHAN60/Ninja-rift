@@ -38,9 +38,11 @@ final class TargetNode: SKNode {
     }
 }
 
-/// A guard or the Oni. It grows out of the tear while it steps forward, and a cut makes its two halves slide apart.
+/// A guard. It grows out of the tear while it steps forward, and a cut makes its two halves slide apart.
 final class EnemyNode: SKNode {
-    private let halves: [SKSpriteNode]
+    private let halves = PaperArt.enemyHalves()
+    private let role: EnemyRole
+    private var isTorn: Bool?
     private let shade = PaperArt.groundShadow()
     private let figure = SKNode()
     private let glow = SKShapeNode.area(Theme.red)
@@ -49,7 +51,7 @@ final class EnemyNode: SKNode {
     private var cutAge: CGFloat = 0
 
     init(at spot: LevelLayout.EnemySpot) {
-        halves = PaperArt.enemyHalves(isElite: spot.isElite)
+        role = spot.role
         super.init()
         position = CGPoint(x: spot.x, y: spot.y)
         shade.zPosition = -0.5
@@ -75,6 +77,7 @@ final class EnemyNode: SKNode {
 
     func update(_ enemy: Enemy, times: GameConfig.Entrance, elapsed: CGFloat) {
         let state = enemy.phase
+        show(isTorn: role == .shield && enemy.hits < 2)
         isHidden = state.rawValue < EnemyState.step.rawValue || (state == .cut && cutAge >= 0.7)
         guard !isHidden else { return }
         if state == .cut { cutAge += elapsed }
@@ -95,20 +98,31 @@ final class EnemyNode: SKNode {
         showMove(enemy, facing: facing)
     }
 
+    private func show(isTorn: Bool) {
+        guard self.isTorn != isTorn else { return }
+        self.isTorn = isTorn
+        for (half, texture) in zip(halves, PaperArt.enemyTextures(role, isTorn: isTorn)) { half.texture = texture }
+    }
+
     /// The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
+    /// A spear thrusts in a straight line, and an archer keeps still.
     private func showMove(_ enemy: Enemy, facing: CGFloat) {
         let isWarning = enemy.move == .windup, isStriking = enemy.move == .strike
         let time = CGFloat(enemy.moveTime)
         glow.isHidden = !isWarning
         mark.isHidden = !isWarning
-        arc.isHidden = !isStriking
+        arc.isHidden = !isStriking || role == .archer
         figure.zRotation = 0
         if isWarning {
             let share = min(1, time / 0.15)
-            figure.zRotation = facing * 0.13 * share
+            figure.zRotation = role == .sword || role == .shield ? facing * 0.13 * share : 0
             figure.position.x = -facing * 7 * share
             glow.alpha = 0.16 + 0.14 * (0.5 + 0.5 * sin(time * 22))
-        } else if isStriking {
+        } else if isStriking, role == .spear {
+            figure.position.x = facing * 34
+            let reach = CGFloat(GameConfig.standard.rules(for: .spear).strikeReach)
+            arc.path = .closed([pt(facing * 30, 52), pt(facing * reach, 45), pt(facing * 30, 36)])
+        } else if isStriking, role != .archer {
             figure.zRotation = -facing * 0.16
             figure.position.x = facing * 16
             var outer: [CGPoint] = [], inner: [CGPoint] = []

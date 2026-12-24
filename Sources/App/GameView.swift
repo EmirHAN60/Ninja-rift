@@ -2,16 +2,21 @@ import SpriteKit
 import SwiftUI
 
 struct GameView: UIViewRepresentable {
-    func makeUIView(context: Context) -> GameSKView { GameSKView(frame: .zero) }
+    let model: GameModel
+
+    func makeUIView(context: Context) -> GameSKView { GameSKView(model: model) }
     func updateUIView(_ uiView: GameSKView, context: Context) {}
 }
 
 /// Hosts the scene and passes fingers, keys and mouse buttons on to its `InputRouter`.
 final class GameSKView: SKView {
-    private var level: TestLevelScene?
+    private(set) var levelScene: LevelScene?
+    private let model: GameModel
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(model: GameModel) {
+        self.model = model
+        super.init(frame: .zero)
+        model.view = self
         ignoresSiblingOrder = true
         isMultipleTouchEnabled = true
         preferredFramesPerSecond = 120
@@ -35,27 +40,36 @@ final class GameSKView: SKView {
         // Before the first turn to landscape the view can be upright for a moment.
         guard bounds.width > bounds.height, bounds.height > 0 else { return }
         let insets = window?.safeAreaInsets ?? safeAreaInsets
-        if let level {
-            level.arrange(size: bounds.size, insets: insets)
+        if let levelScene {
+            levelScene.arrange(size: bounds.size, insets: insets)
         } else {
-            let scene = TestLevelScene(size: bounds.size)
-            scene.arrange(size: bounds.size, insets: insets)
-            level = scene
-            presentScene(scene)
+            present(model.level)
+            #if DEBUG
+            DemoPilot.openLevel(model)
+            #endif
         }
+    }
+
+    /// Puts a level on the screen, ready to start.
+    func present(_ layout: LevelLayout) {
+        let new = LevelScene(level: layout, size: bounds.size)
+        new.arrange(size: bounds.size, insets: window?.safeAreaInsets ?? safeAreaInsets)
+        new.onFinish = { [weak model] in model?.finish($0) }
+        new.onPause = { [weak model] in model?.pause() }
+        levelScene = new
+        presentScene(new)
     }
 
     // MARK: Touch and mouse
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let level else { return }
+        guard let levelScene else { return }
         for touch in touches {
-            if level.menuPress() { continue }
             if touch.type == .indirectPointer {
                 updateMouse(touch, event)
             } else {
                 let place = position(of: touch.location(in: self))
-                level.router.touchBegan(id(touch), x: place.x, y: place.y, time: touch.timestamp)
+                levelScene.router.touchBegan(id(touch), x: place.x, y: place.y, time: touch.timestamp)
             }
         }
     }
@@ -66,7 +80,7 @@ final class GameSKView: SKView {
                 updateMouse(touch, event)
             } else {
                 let place = position(of: touch.location(in: self))
-                level?.router.touchMoved(id(touch), x: place.x, y: place.y, time: touch.timestamp)
+                levelScene?.router.touchMoved(id(touch), x: place.x, y: place.y, time: touch.timestamp)
             }
         }
     }
@@ -77,9 +91,9 @@ final class GameSKView: SKView {
     private func end(_ touches: Set<UITouch>) {
         for touch in touches {
             if touch.type == .indirectPointer {
-                level?.router.mouseChanged(primary: false, secondary: false)
+                levelScene?.router.mouseChanged(primary: false, secondary: false)
             } else {
-                level?.router.touchEnded(id(touch))
+                levelScene?.router.touchEnded(id(touch))
             }
         }
     }
@@ -87,18 +101,18 @@ final class GameSKView: SKView {
     private func updateMouse(_ touch: UITouch, _ event: UIEvent?) {
         // While a button is held, movement arrives here instead of as hovering.
         let place = position(of: touch.location(in: self))
-        level?.router.mouseMoved(x: place.x, y: place.y)
+        levelScene?.router.mouseMoved(x: place.x, y: place.y)
         let mask = event?.buttonMask ?? []
-        level?.router.mouseChanged(primary: mask.contains(.primary), secondary: mask.contains(.secondary))
+        levelScene?.router.mouseChanged(primary: mask.contains(.primary), secondary: mask.contains(.secondary))
     }
 
     @objc private func mouseHovered(_ hover: UIHoverGestureRecognizer) {
         switch hover.state {
         case .began, .changed:
             let place = position(of: hover.location(in: self))
-            level?.router.mouseMoved(x: place.x, y: place.y)
+            levelScene?.router.mouseMoved(x: place.x, y: place.y)
         default:
-            level?.router.mouseLeft()
+            levelScene?.router.mouseLeft()
         }
     }
 
@@ -123,11 +137,14 @@ final class GameSKView: SKView {
         var unused: Set<UIPress> = []
         for press in presses {
             let code = press.key?.keyCode
-            if code == .keyboardR {
-                level?.startRun()
+            if code == .keyboardR, model.screen != .menu {
+                model.restart()
+            } else if code == .keyboardEscape || code == .keyboardP {
+                if model.screen == .pause { model.resume() } else { model.pause() }
+            } else if model.screen != nil {
+                if code == .keyboardSpacebar || code == .keyboardReturnOrEnter { model.pressMain() }
             } else if let key = Self.key(code) {
-                if key == .jump, level?.menuPress() == true { continue }
-                level?.router.keyDown(key)
+                levelScene?.router.keyDown(key)
             } else {
                 unused.insert(press)
             }
@@ -147,7 +164,7 @@ final class GameSKView: SKView {
 
     private func release(_ presses: Set<UIPress>) {
         for press in presses {
-            if let key = Self.key(press.key?.keyCode) { level?.router.keyUp(key) }
+            if let key = Self.key(press.key?.keyCode) { levelScene?.router.keyUp(key) }
         }
     }
 

@@ -32,6 +32,13 @@ final class PlayerController {
     private(set) var time = 0.0
     private(set) var clearedTime = 0.0
     private(set) var events: [PlayerEvent] = []
+    private(set) var arrows: [Arrow] = []
+    /// Counts only in a stage. Without a heart the run goes back to the last lantern.
+    private(set) var hearts = 0
+    /// How often a strike or an arrow has hit the ninja.
+    private(set) var hurts = 0
+    /// The points from cuts, before the bonuses at the gate.
+    private(set) var points = 0
 
     private var jumpBuffer = 0.0
     private var attackBuffer = 0.0
@@ -65,6 +72,8 @@ final class PlayerController {
     private var isTargetCounted = false
     private var attackGap = 0.0
     private var returnTime = 0.0
+    /// The number of the current slash since the start. One slash hits an enemy once.
+    private var swings = 0
 
     init(config: GameConfig = .standard, level: LevelLayout = .firstStage) {
         self.config = config
@@ -78,6 +87,27 @@ final class PlayerController {
     var isGrounded: Bool { movement == .run || (movement == .cleared && vy == 0) }
     var canRestart: Bool { movement == .cleared && clearedTime >= config.finish.restartDelay }
 
+    // MARK: Score
+
+    /// The bonuses count once the gate is reached.
+    var timeBonus: Int {
+        guard let stage = level.stage else { return 0 }
+        return max(0, Int(((stage.par - (time - clearedTime)) * config.score.second).rounded()))
+    }
+    var unhurtBonus: Int { hurts == 0 ? config.score.unhurt : 0 }
+    var fallCost: Int { falls * config.score.fall }
+    var score: Int { max(0, points + timeBonus + unhurtBonus - fallCost) }
+    /// One star for reaching the gate, the others for the score.
+    var stars: Int { 1 + (level.stage?.stars.filter { score >= $0 }.count ?? 0) }
+
+    /// Each hit of a combo is worth a little more than the one before.
+    private func addPoints(_ amount: Int) {
+        let rules = config.score
+        points += Int((Double(amount) * min(rules.most, 1 + rules.step * Double(max(0, combo - 1)))).rounded())
+    }
+
+    // MARK: Start
+
     func restart() {
         x = level.start.x
         y = level.start.y
@@ -88,7 +118,9 @@ final class PlayerController {
         action = .none
         attackTime = 0
         targetCut = false
-        enemies = level.enemies.map { Enemy(x: $0.x, y: $0.y, phase: level.isReady ? .standing : .hidden) }
+        enemies = level.enemies.map {
+            Enemy(x: $0.x, y: $0.y, role: $0.role, hits: config.roles[$0.role].hits, phase: level.isReady ? .standing : .hidden)
+        }
         lantern = -1
         falls = 0
         wallJumps = 0
@@ -128,6 +160,11 @@ final class PlayerController {
         isTargetCounted = false
         attackGap = 0
         returnTime = 0
+        arrows = []
+        hearts = config.hearts.most
+        hurts = 0
+        points = 0
+        swings = 0
     }
 
     /// Moves the run forward by one tick.
@@ -162,8 +199,8 @@ final class PlayerController {
         steerFacing = steering == 0 ? facing : steering > 0 ? 1 : -1
         // The direction belongs to the press, also when the slash has to wait.
         if input.attack { attackWay = steerFacing }
-        // Once the enemy is cut, a jump or a turn ends the pass at once.
-        if isPassing, dashEnemy.map({ enemies[$0].phase == .cut }) ?? true {
+        // Once the enemy is hit, a jump or a turn ends the pass at once.
+        if isPassing, dashEnemy.map({ enemies[$0].struckBy == swings }) ?? true {
             if steering * facing < 0 {
                 endDash(hitWall: false)
                 vx = 0
@@ -182,7 +219,7 @@ final class PlayerController {
         updateTargets(dt)
 
         updateLanterns()
-        if touchesInk {
+        if touchesInk || hearts <= 0 {
             returnToLantern()
             return
         }
@@ -200,6 +237,7 @@ final class PlayerController {
         let spot = level.lanterns[next]
         guard x >= spot.x, y >= spot.y - 1 else { return }
         lantern = next
+        hearts = config.hearts.most
         emit(.lanternLit, x: spot.x, y: spot.y)
     }
 
@@ -212,6 +250,8 @@ final class PlayerController {
         emit(.fell)
         let spot = lantern >= 0 ? level.lanterns[lantern] : level.start
         falls += 1
+        arrows = []
+        hearts = config.hearts.most
         x = spot.x
         y = spot.y
         vx = 0
@@ -233,6 +273,7 @@ final class PlayerController {
         combo = 0
         comboTime = 0
         hasNextSlash = false
+        if level.stage != nil { contactPause = config.hearts.grace }
         emit(.returned)
     }
 
@@ -257,6 +298,7 @@ final class PlayerController {
             }
         }
         guard action != .slashing, hasNextSlash || attackBuffer > 0, movement != .cleared else { return }
+        swings += 1
         slash = action == .recovering || chainTime > 0 ? (slash + 1) % slashes.count : 0
         action = .slashing
         attackTime = 0
@@ -659,8 +701,9 @@ final class PlayerController {
             let enemy = enemies[index]
             // Only a complete entrance makes an enemy dangerous.
             guard enemy.phase == .standing else { continue }
-            if isStriking, dashEnemy == nil || dashEnemy == index, bladeReaches(x: enemy.x, y: enemy.y, size.width, size.height) {
-                cutEnemy(index)
+            if isStriking, enemy.struckBy != swings, dashEnemy == nil || dashEnemy == index,
+               bladeReaches(x: enemy.x, y: enemy.y, size.width, size.height) {
+                strikeEnemy(index)
                 continue
             }
             updateEnemyAttack(index, dt)
@@ -671,6 +714,7 @@ final class PlayerController {
                 emit(.stumbled)
             }
         }
+        updateArrows(dt, isStriking: isStriking)
         updateRound(dt)
     }
 
@@ -682,7 +726,7 @@ final class PlayerController {
 
     /// rest, windup (the warning), strike, rest. Only a few enemies may leave `rest` at the same time.
     private func updateEnemyAttack(_ index: Int, _ dt: Double) {
-        let rules = config.enemy
+        let rules = config.rules(for: enemies[index].role), isArcher = enemies[index].role == .archer
         enemies[index].moveTime += dt
         let enemy = enemies[index]
         switch enemy.move {
@@ -690,29 +734,66 @@ final class PlayerController {
             if x != enemy.x { enemies[index].facing = x > enemy.x ? 1 : -1 }
             let attackers = enemies.filter { $0.phase == .standing && $0.move != .rest }.count
             guard enemy.moveTime >= enemy.pause, attackers < rules.attackers, attackGap == 0,
-                  isAtHeight(of: enemy), abs(x - enemy.x) <= rules.range else { return }
+                  isAtHeight(of: enemy), abs(x - enemy.x) <= rules.range, !isArcher || canShoot(enemy) else { return }
             setMove(index, .windup)
             emit(.enemyWarned, x: enemy.x, y: enemy.y)
         case .windup:
             guard enemy.moveTime >= rules.windup else { return }
             setMove(index, .strike)
             emit(.enemyStruck, x: enemy.x, y: enemy.y)
+            if isArcher { arrows.append(Arrow(way: enemy.facing, y: enemy.y + config.arrow.height, x: enemy.x + enemy.facing * 24)) }
         case .strike:
             let ahead = (x - enemy.x) * enemy.facing
-            if contactPause == 0, movement != .dash, isAtHeight(of: enemy),
+            if !isArcher, contactPause == 0, movement != .dash, isAtHeight(of: enemy),
                ahead > -config.body.width / 2, ahead < rules.strikeReach {
-                contactPause = rules.contactPause
-                stumbleTime = rules.stumble
-                combo = 0
-                comboTime = 0
-                if movement != .groundSlam { vx = enemy.facing * rules.push }
-                emit(.wasHit)
+                hurt(enemy.facing)
             }
             guard enemy.moveTime >= rules.strike else { return }
             enemies[index].pause = rules.rest
             attackGap = rules.attackGap
             setMove(index, .rest)
         }
+    }
+
+    /// Only an archer in sight shoots, with a free line and no other arrow in the air.
+    private func canShoot(_ enemy: Enemy) -> Bool {
+        let half = config.enemy.width / 2, height = enemy.y + config.arrow.height
+        return arrows.count < config.arrow.most && enemy.x - half >= visible.left && enemy.x + half <= visible.right
+            && !isBlocked(from: (enemy.x, height), to: (x, height))
+    }
+
+    /// Arrows fly level. Paper stops them, a slash cuts them and a dash goes through them.
+    private func updateArrows(_ dt: Double, isStriking: Bool) {
+        let rules = config.arrow, body = config.body
+        for index in arrows.indices.reversed() {
+            arrows[index].x += arrows[index].way * rules.speed * dt
+            arrows[index].time += dt
+            let arrow = arrows[index]
+            let isInPaper = level.solids.contains { arrow.x > $0.left && arrow.x < $0.right && arrow.y > $0.bottom && arrow.y < $0.top }
+            if arrow.time >= rules.life || isInPaper {
+                arrows.remove(at: index)
+            } else if isStriking, bladeReaches(x: arrow.x, y: arrow.y, rules.length, 0) {
+                addPoints(rules.score)
+                emit(.arrowCut, x: arrow.x, y: arrow.y)
+                arrows.remove(at: index)
+            } else if contactPause == 0, movement != .dash, abs(arrow.x - x) < (rules.length + body.width) / 2,
+                      arrow.y > y, arrow.y < y + body.height {
+                hurt(arrow.way)
+                arrows.remove(at: index)
+            }
+        }
+    }
+
+    /// A strike or an arrow has hit the ninja.
+    private func hurt(_ way: Double) {
+        contactPause = config.enemy.contactPause
+        stumbleTime = config.enemy.stumble
+        combo = 0
+        comboTime = 0
+        if movement != .groundSlam { vx = way * config.enemy.push }
+        emit(.wasHit)
+        hurts += 1
+        if level.stage != nil { hearts -= 1 }
     }
 
     private func setMove(_ index: Int, _ move: EnemyMove) {
@@ -728,7 +809,9 @@ final class PlayerController {
         returnTime = 0
         rounds += 1
         targetCut = false
-        enemies = enemies.map { Enemy(x: $0.x, y: $0.y, isCounted: $0.isCounted) }
+        enemies = enemies.map {
+            Enemy(x: $0.x, y: $0.y, role: $0.role, isCounted: $0.isCounted, hits: config.roles[$0.role].hits)
+        }
         emit(.roundStarted)
     }
 
@@ -764,11 +847,29 @@ final class PlayerController {
         targetCut = true
         isTargetCounted = true
         countHit()
+        addPoints(config.score.target)
         emit(.targetCut, x: spot.x, y: spot.y)
+    }
+
+    /// One slash hits an enemy once. The first hit on a shield only tears it, and its guard needs a moment.
+    private func strikeEnemy(_ index: Int) {
+        guard enemies[index].hits > 1 else {
+            cutEnemy(index)
+            return
+        }
+        enemies[index].struckBy = swings
+        enemies[index].hits -= 1
+        countHit()
+        addPoints(config.shield.score)
+        setMove(index, .rest)
+        enemies[index].pause = config.shield.stagger
+        emit(.shieldTorn, x: enemies[index].x, y: enemies[index].y)
     }
 
     private func cutEnemy(_ index: Int) {
         countHit()
+        addPoints(config.roles[enemies[index].role].score)
+        enemies[index].struckBy = swings
         enemies[index].isCounted = true
         enter(index, .cut, .enemyCut)
     }

@@ -2,14 +2,22 @@ import SwiftUI
 
 @main
 struct NinjaRiftApp: App {
+    @StateObject private var model = GameModel()
+    @Environment(\.scenePhase) private var phase
+
     var body: some Scene {
         WindowGroup {
-            GameView()
-                .ignoresSafeArea()
-                .statusBarHidden()
-                .persistentSystemOverlays(.hidden)
-                // A swipe down near an edge should dive, not open a system panel.
-                .defersSystemGestures(on: .all)
+            ZStack {
+                GameView(model: model).ignoresSafeArea()
+                MenuView(model: model)
+            }
+            .statusBarHidden()
+            .persistentSystemOverlays(.hidden)
+            // A swipe down near an edge should dive, not open a system panel.
+            .defersSystemGestures(on: .all)
+            .onChange(of: phase) { _, new in
+                if new != .active { model.pause() }
+            }
         }
     }
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ninja Rift playtest</title>
-<meta name="claude:search" content="A playable prototype of a side-scrolling ninja runner set in a layered Japanese paper diorama. The player moves a hooded ninja through one full stage: wall climbs, jumps over ink, paper pillars and guards that tear through the paper, up to a final Oni and a red gate. Lanterns are checkpoints. Works with keyboard and mouse, mouse only, or touch. Similar to a wall-jump platformer or action runner stage.">
+<meta name="claude:search" content="A playable side-scrolling ninja game set in a layered Japanese paper diorama. The player runs, wall jumps, chains sword dashes between guards and dives onto them through several stages, with a main menu, pause, scores, stars and saved progress, plus practice levels. Guards with swords, spears, shields and bows. Works with keyboard and mouse, mouse only, or touch. Similar to an action platformer.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
@@ -14,12 +14,29 @@ body{background:#1d2438;color:#f4e9d2;font:600 17px/1.35 'Barlow Condensed','Ave
 main{flex:1;min-height:0;display:grid;place-items:center}
 canvas{display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 footer{display:flex;flex-wrap:wrap;gap:4px 22px;justify-content:center;padding:8px 16px 10px}
-label{cursor:pointer}select{font:inherit;color:inherit;background:#2f3c5c;border:1px solid #8f7f8f;border-radius:6px;padding:2px 8px}option{color:#fff8e8;background:#2f3c5c}input{width:17px;height:17px;accent-color:#d1402f;vertical-align:-2px}
+label{cursor:pointer}input{width:17px;height:17px;accent-color:#d1402f;vertical-align:-2px}
 footer b{color:#ffb39f;font-weight:700}
+@media(min-width:1300px){footer{font-size:21px}}
+#screen{grid-area:1/1;align-self:stretch;justify-self:stretch;display:grid;place-items:center;overflow:auto;padding:12px;background:rgba(23,21,28,.5)}
+#screen[hidden]{display:none}main>canvas{grid-area:1/1}
+section{background:#fff8e8;color:#17151c;padding:20px 28px 22px;max-width:760px;width:100%;text-align:center;box-shadow:0 10px 0 -4px rgba(23,21,28,.35);clip-path:polygon(0 1%,12% 0,31% 1%,55% 0,78% 1%,100% 0,99.4% 30%,100% 62%,99.5% 100%,70% 99.2%,44% 100%,18% 99%,.5% 100%,0 66%,.6% 34%)}
+.pause,.result{max-width:400px;display:grid;gap:8px}
+h1,h2,section p,dl{margin:0}h1{font-size:clamp(38px,8vh,58px);line-height:1}h2{font-size:34px;line-height:1.1}section p{font-size:18px}
+button{font:inherit;color:#17151c;background:#f1dfbd;border:2px solid #17151c;border-radius:4px;padding:8px 16px;min-height:44px;cursor:pointer}
+button.main{background:#d1402f;color:#fff8e8;font-size:22px}.menu .main{margin:12px 0}
+button:hover{filter:brightness(1.06)}button:focus-visible{outline:4px solid #e0a83a;outline-offset:2px}button:disabled{opacity:.45;cursor:default}
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.stages button{display:grid;gap:1px;justify-items:center;align-content:center;padding:8px 6px}
+.stages b{font-size:20px;line-height:1.1}small{font-size:15px;color:#5b4a3a}
+.stars{color:#d1402f;font-size:22px;letter-spacing:2px;line-height:1.1}.stars i{color:#cbb994;font-style:normal}.result .stars{font-size:40px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:14px}
+dl{display:grid;grid-template-columns:1fr auto;gap:2px 20px;text-align:left;font-size:19px}dd{margin:0;text-align:right}dt.score,dd.score{font-size:26px;font-weight:700;border-top:2px solid #17151c}
+.note{color:#b02c1d}
+@media(max-height:760px){.result{max-width:640px;grid-template-columns:repeat(3,1fr);padding:12px 26px 16px}.result h2,.result .note,.result p,.result .stars,.result dl{grid-column:1/-1}.result .stars{font-size:28px}}
+@media(max-height:480px){#screen{padding:6px 12px}section{padding:8px 20px 10px}h1{font-size:32px}section p{font-size:17px}.menu .main{margin:6px 0;padding:5px 16px}.stages button{padding:4px 6px}.row{margin-top:7px}.pause{gap:6px}.result{gap:4px 8px}.result h2{font-size:24px}.result button{padding:4px 8px}.result .stars{font-size:22px}dl{font-size:17px;gap:0 14px;grid-template-columns:1fr auto 1fr auto}dt.score{grid-column:1/4}dt:nth-of-type(even):not(.score){padding-left:14px}}
 </style>
 </head>
 <body>
-<main><canvas id="game" aria-label="Ninja Rift"></canvas></main>
+<main><canvas id="game" aria-label="Ninja Rift"></canvas><div id="screen"></div></main>
 <footer id="controls"></footer>
 <script>
 {
@@ -60,6 +77,23 @@ const CONFIG = {
   target: { width: 30, height: 54 },
   enemy: { width: 40, height: 84, stumble: 0.5, stumbleSpeed: 0.35, contactPause: 1,
     range: 80, windup: 0.55, strike: 0.14, rest: 1.1, strikeReach: 72, push: 220, attackers: 1, attackGap: 0.35 },
+  // What each role does differently from the plain sword guard above.
+  roles: {
+    sword: { hits: 1, score: 100 },
+    // Keeps the ninja away with a long, slow thrust.
+    spear: { hits: 1, score: 150, range: 130, windup: 0.75, strike: 0.16, rest: 1.5, strikeReach: 122 },
+    // The first hit only tears the paper shield. A ground slam cuts straight through.
+    shield: { hits: 2, score: 200, windup: 0.65, rest: 1.4 },
+    // Shoots one level arrow. A slash cuts it in the air.
+    archer: { hits: 1, score: 150, range: 420, windup: 0.8, strike: 0.1, rest: 2 }
+  },
+  // A torn shield keeps its guard from attacking for `stagger`.
+  shield: { stagger: 0.9, score: 50 },
+  arrow: { speed: 330, length: 26, height: 44, life: 1.6, most: 1, score: 25 },
+  // Only in the stages. Without a heart the run goes back to the last lantern, and every lantern fills them again.
+  hearts: { most: 3, grace: 1.5 },
+  // Each hit of a combo is worth `step` more, up to `most` times the points.
+  score: { target: 50, step: 0.25, most: 3, second: 20, unhurt: 500, fall: 150 },
   entrance: { blade: 0.25, slit: 0.25, curl: 0.2, step: 0.3, reaction: 0.65, clearance: 70, slowest: 120, above: 160 },
   ink: { depth: 24 },
   finish: { restartDelay: 0.5, braking: 420 },
@@ -114,9 +148,134 @@ const LEVEL = {
   target: { x: 620, y: 0 },
   enemies: [
     { x: 2060, y: 400 }, { x: 4250, y: 400 }, { x: 5400, y: 860 }, { x: 5720, y: 860 }, { x: 7350, y: 760 },
-    { x: 7890, y: 760 }, { x: 8990, y: 1300 }, { x: 10090, y: 1300 }, { x: 10370, y: 1300, elite: true }
+    { x: 7890, y: 760 }, { x: 8990, y: 1300 }, { x: 10090, y: 1300 }, { x: 10370, y: 1300 }
   ],
   finish: { x: 10740, y: 1300 }
+};
+
+// The four stages. `par` is the time in seconds that still earns a time bonus, `stars` the scores for the second and third star.
+Object.assign(LEVEL, { stage: 1, par: 90, stars: [2100, 2450] });
+
+const STAGE2 = {
+  stage: 2, par: 60, stars: [5000, 7800], below: 130,
+  start: { x: 80, y: 0 },
+  solids: [
+    [-600, -400, -60, 900],
+    // A first chain, then an archer on a shelf.
+    [-60, -400, 1500, 0],
+    [1080, 95, 1280, 108],
+    [1610, -400, 2050, 0],
+    [2170, -400, 2700, 60],
+    // The climb.
+    [2820, -400, 3300, 60],
+    [3120, 190, 3150, 640],
+    [3300, -400, 4700, 380],
+    [3760, 475, 3920, 488],
+    // The first shields.
+    [4820, -20, 6100, 380],
+    // Steps, a chain and the second climb.
+    [6220, -20, 6380, 410], [6490, -20, 6640, 440],
+    [6750, -20, 7710, 440],
+    [7530, 570, 7560, 1080],
+    [7710, 100, 9600, 820],
+    [8260, 915, 8420, 928]
+  ],
+  ink: [[1500, 1610, -75], [2050, 2170, -75], [2700, 2820, -15], [4700, 4820, 305], [6100, 6220, 305], [6380, 6490, 335], [6640, 6750, 365]],
+  lanterns: [{ x: 1660, y: 0 }, { x: 2210, y: 60 }, { x: 2870, y: 60 }, { x: 3390, y: 380 }, { x: 4880, y: 380 }, { x: 6810, y: 440 }, { x: 7800, y: 820 }],
+  target: { x: 330, y: 0 },
+  enemies: [
+    { x: 600, y: 0 }, { x: 740, y: 0 }, { x: 880, y: 0, role: 'spear' }, { x: 1180, y: 108, role: 'archer' }, { x: 1360, y: 0 },
+    { x: 1820, y: 0, role: 'spear' }, { x: 1950, y: 0 },
+    { x: 2430, y: 60 }, { x: 2590, y: 60, role: 'archer' },
+    { x: 3700, y: 380 }, { x: 3840, y: 380, role: 'spear' }, { x: 3840, y: 488 }, { x: 3980, y: 380 }, { x: 4180, y: 380, role: 'archer' },
+    { x: 5200, y: 380, role: 'shield' }, { x: 5340, y: 380 }, { x: 5500, y: 380, role: 'shield' },
+    { x: 7080, y: 440, role: 'spear' }, { x: 7220, y: 440 }, { x: 7360, y: 440, role: 'archer' },
+    { x: 8200, y: 820 }, { x: 8340, y: 820, role: 'shield' }, { x: 8340, y: 928, role: 'archer' }, { x: 8480, y: 820, role: 'spear' }, { x: 8620, y: 820 }
+  ],
+  finish: { x: 9050, y: 820 }
+};
+
+const STAGE3 = {
+  stage: 3, par: 60, stars: [5500, 9500], below: 130,
+  start: { x: 80, y: 0 },
+  solids: [
+    [-600, -400, -60, 900],
+    [-60, -400, 900, 0],
+    // Steps over the ink, with room to fight between them.
+    [1010, -400, 1130, 0], [1240, -400, 1350, 30], [1460, -400, 1580, 60],
+    [1690, -400, 2200, 60],
+    [2310, -400, 2430, 90], [2540, -400, 2650, 120],
+    [2760, -400, 3420, 120],
+    [3530, -400, 3640, 120], [3750, -400, 3850, 150],
+    [3960, -400, 4880, 150],
+    [4700, 280, 4730, 800],
+    [4880, -400, 6300, 550],
+    [5200, 645, 5360, 658],
+    // Narrow steps again, then the last and longest chain.
+    [6420, 0, 6530, 580], [6640, 0, 6750, 610],
+    [6860, 0, 7560, 610],
+    [7680, 0, 7790, 640],
+    [7900, 0, 9800, 640],
+    [8300, 735, 8460, 748], [8580, 735, 8740, 748]
+  ],
+  ink: [
+    [900, 1010, -75], [1130, 1240, -75], [1350, 1460, -45], [1580, 1690, -15],
+    [2200, 2310, -15], [2430, 2540, 15], [2650, 2760, 45], [3420, 3530, 45], [3640, 3750, 45], [3850, 3960, 75],
+    [6300, 6420, 475], [6530, 6640, 505], [6750, 6860, 535], [7560, 7680, 535], [7790, 7900, 565]
+  ],
+  lanterns: [{ x: 1740, y: 60 }, { x: 2810, y: 120 }, { x: 4010, y: 150 }, { x: 4970, y: 550 }, { x: 6910, y: 610 }, { x: 7950, y: 640 }],
+  target: { x: 330, y: 0 },
+  enemies: [
+    { x: 560, y: 0 }, { x: 760, y: 0, role: 'archer' },
+    { x: 1950, y: 60, role: 'shield' }, { x: 2090, y: 60, role: 'archer' },
+    { x: 3040, y: 120, role: 'spear' }, { x: 3180, y: 120 }, { x: 3320, y: 120, role: 'spear' },
+    { x: 4290, y: 150, role: 'shield' }, { x: 4430, y: 150, role: 'archer' },
+    { x: 5280, y: 550, role: 'shield' }, { x: 5280, y: 658, role: 'archer' }, { x: 5420, y: 550, role: 'spear' }, { x: 5560, y: 550 },
+    { x: 5880, y: 550, role: 'shield' }, { x: 6020, y: 550, role: 'spear' },
+    { x: 7160, y: 610, role: 'shield' }, { x: 7300, y: 610 }, { x: 7440, y: 610, role: 'archer' },
+    { x: 8240, y: 640 }, { x: 8380, y: 640, role: 'spear' }, { x: 8380, y: 748, role: 'archer' }, { x: 8520, y: 640, role: 'shield' },
+    { x: 8660, y: 640 }, { x: 8660, y: 748 }, { x: 8800, y: 640, role: 'spear' }
+  ],
+  finish: { x: 9250, y: 640 }
+};
+
+const STAGE4 = {
+  stage: 4, par: 60, stars: [3800, 7500], below: 130,
+  start: { x: 80, y: 0 },
+  solids: [
+    [-600, -400, -60, 900],
+    // Three climbs, each with a fight on top.
+    [-60, -400, 660, 0],
+    [480, 130, 510, 760],
+    [660, -400, 1800, 500],
+    [1620, 630, 1650, 1260],
+    [1800, 100, 2800, 1000],
+    [2160, 1095, 2320, 1108],
+    [2920, 600, 3700, 1000],
+    [3520, 1130, 3550, 1760],
+    [3700, 600, 5200, 1500],
+    [4160, 1595, 4320, 1608],
+    // One step over the ink and the last climb.
+    [5310, 1000, 5430, 1530],
+    [5540, 1000, 6300, 1530],
+    [6120, 1660, 6150, 2300],
+    [6300, 1000, 8200, 1980],
+    [6760, 2075, 6920, 2088]
+  ],
+  ink: [[2800, 2920, 925], [5200, 5310, 1425], [5430, 5540, 1455]],
+  lanterns: [{ x: 750, y: 500 }, { x: 1890, y: 1000 }, { x: 2970, y: 1000 }, { x: 3790, y: 1500 }, { x: 5590, y: 1530 }, { x: 6390, y: 1980 }],
+  target: { x: 280, y: 0 },
+  enemies: [
+    { x: 1060, y: 500 }, { x: 1200, y: 500, role: 'shield' }, { x: 1340, y: 500, role: 'archer' },
+    { x: 2160, y: 1000, role: 'spear' }, { x: 2240, y: 1108, role: 'archer' }, { x: 2300, y: 1000 }, { x: 2440, y: 1000, role: 'spear' },
+    { x: 3240, y: 1000, role: 'shield' }, { x: 3380, y: 1000, role: 'shield' },
+    { x: 4100, y: 1500 }, { x: 4240, y: 1500, role: 'spear' }, { x: 4240, y: 1608 }, { x: 4380, y: 1500, role: 'shield' }, { x: 4540, y: 1500, role: 'archer' },
+    { x: 4820, y: 1500, role: 'shield' },
+    { x: 5840, y: 1530, role: 'shield' }, { x: 5980, y: 1530, role: 'archer' },
+    { x: 6700, y: 1980, role: 'spear' }, { x: 6840, y: 1980, role: 'shield' }, { x: 6840, y: 2088 }, { x: 6980, y: 1980 }, { x: 7120, y: 1980, role: 'archer' },
+    { x: 7340, y: 1980, role: 'shield' }
+  ],
+  finish: { x: 7650, y: 1980 }
 };
 
 // The combat test: four enemies at different heights, a climb and a gate. The enemies come back after all four are cut.
@@ -211,8 +370,13 @@ class PlayerController {
     this.steerFacing = 1;
     this.targetCut = false;
     this.targetCounted = false;
-    this.enemies = this.level.enemies.map(e => ({ counted: false, x: e.x, y: e.y, elite: !!e.elite, phase: this.level.ready ? 'standing' : 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0 }));
+    this.enemies = this.level.enemies.map(e => ({ counted: false, x: e.x, y: e.y, role: e.role || 'sword', hits: this.config.roles[e.role || 'sword'].hits, struckBy: -1, phase: this.level.ready ? 'standing' : 'hidden', time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0 }));
     this.contactPause = 0;
+    this.arrows = [];
+    this.swings = 0;
+    this.hearts = this.level.stage ? this.config.hearts.most : Infinity;
+    this.hurts = 0;
+    this.points = 0;
     this.wallJumps = 0;
     this.falls = 0;
     this.lantern = -1;
@@ -224,6 +388,14 @@ class PlayerController {
   /// Every guard counts once per run, also after a new round has brought it back.
   get cuts() { return (this.targetCounted ? 1 : 0) + this.enemies.filter(e => e.counted).length; }
   get skipped() { return this.enemies.length + (this.level.target ? 1 : 0) - this.cuts; }
+  /// The rules of one enemy: the plain guard's, changed by its role.
+  rulesOf(enemy) { return { ...this.config.enemy, ...this.config.roles[enemy.role] }; }
+  get timeBonus() { return Math.max(0, Math.round((this.level.par - (this.time - this.clearedTime)) * this.config.score.second)); }
+  get unhurtBonus() { return this.hurts === 0 ? this.config.score.unhurt : 0; }
+  get fallCost() { return this.falls * this.config.score.fall; }
+  /// The result at the gate.
+  get score() { return Math.max(0, this.points + this.timeBonus + this.unhurtBonus - this.fallCost); }
+  get stars() { return 1 + this.level.stars.filter(s => this.score >= s).length; }
   get grounded() { return this.movement === 'run' || (this.movement === 'cleared' && this.vy === 0); }
   get canRestart() { return this.movement === 'cleared' && this.clearedTime >= this.config.finish.restartDelay; }
 
@@ -258,7 +430,7 @@ class PlayerController {
     // The direction belongs to the press, also when the slash has to wait.
     if (input.attack) this.attackWay = this.steerFacing;
     // Once the guard is cut, a jump or a turn ends the pass at once.
-    if (this.passing && (!this.dashEnemy || this.dashEnemy.phase === 'cut')) {
+    if (this.passing && (!this.dashEnemy || this.dashEnemy.struckBy === this.swings)) {
       if (this.steering * this.facing < 0) { this.endDash(false); this.vx = 0; }
       else if (this.jumpBuffer > 0 && this.onFloor()) this.endDash(false);
     }
@@ -272,7 +444,7 @@ class PlayerController {
     this.updateTargets(dt);
 
     this.updateLanterns();
-    if (this.touchesInk()) { this.returnToLantern(); return; }
+    if (this.touchesInk() || this.hearts <= 0) { this.returnToLantern(); return; }
     if (this.level.finish && this.x >= this.level.finish.x && this.y >= this.level.finish.y - 1) {
       this.movement = 'cleared';
       this.events.push({ kind: 'cleared', x: this.x, y: this.y });
@@ -284,6 +456,7 @@ class PlayerController {
     const next = this.level.lanterns[this.lantern + 1];
     if (!next || this.x < next.x || this.y < next.y - 1) return;
     this.lantern += 1;
+    if (this.level.stage) this.hearts = this.config.hearts.most;
     this.events.push({ kind: 'lanternLit', x: next.x, y: next.y });
   }
 
@@ -296,6 +469,8 @@ class PlayerController {
     this.events.push({ kind: 'fell', x: this.x, y: this.y });
     const spot = this.level.lanterns[this.lantern] || this.level.start;
     this.falls += 1;
+    this.arrows = [];
+    if (this.level.stage) this.hearts = this.config.hearts.most;
     this.x = spot.x;
     this.y = spot.y;
     this.vx = this.vy = 0;
@@ -308,6 +483,7 @@ class PlayerController {
     this.dashEnemy = null;
     this.combo = this.comboTime = 0;
     this.nextSlash = false;
+    if (this.level.stage) this.contactPause = this.config.hearts.grace;
     this.events.push({ kind: 'returned', x: this.x, y: this.y });
   }
 
@@ -334,6 +510,7 @@ class PlayerController {
     this.nextSlash = false;
     this.chainTime = 0;
     this.hitTime = -1;
+    this.swings += 1;
     this.dashEnemy = null;
     if (this.passing && this.attackWay !== this.facing) { this.endDash(false); this.vx = 0; }
     if (this.movement === 'run' || this.movement === 'jump') this.facing = this.attackWay;
@@ -643,7 +820,10 @@ class PlayerController {
       this.updateEntrance(enemy, dt);
       // Only a complete entrance makes an enemy dangerous.
       if (enemy.phase !== 'standing') continue;
-      if (striking && (!this.dashEnemy || this.dashEnemy === enemy) && this.bladeReaches(enemy, c.enemy)) { this.cutEnemy(enemy); continue; }
+      if (striking && enemy.struckBy !== this.swings && (!this.dashEnemy || this.dashEnemy === enemy) && this.bladeReaches(enemy, c.enemy)) {
+        this.strikeEnemy(enemy);
+        continue;
+      }
       this.updateEnemyAttack(enemy, dt);
       if (this.contactPause === 0 && this.movement !== 'dash' && this.action !== 'slashing' &&
           Math.abs(this.x - enemy.x) < (c.body.width + c.enemy.width) / 2 &&
@@ -653,34 +833,78 @@ class PlayerController {
         this.events.push({ kind: 'stumbled', x: this.x, y: this.y });
       }
     }
+    this.updateArrows(dt, striking);
     this.updateRound(dt);
+  }
+
+  /// Arrows fly level. Paper stops them, a slash cuts them and a dash goes through them.
+  updateArrows(dt, striking) {
+    const a = this.config.arrow, body = this.config.body;
+    this.arrows = this.arrows.filter(arrow => {
+      arrow.x += arrow.way * a.speed * dt;
+      arrow.time += dt;
+      if (arrow.time >= a.life || this.level.solids.some(s => arrow.x > s[0] && arrow.x < s[2] && arrow.y > s[1] && arrow.y < s[3])) return false;
+      if (striking && this.bladeReaches({ x: arrow.x, y: arrow.y }, { width: a.length, height: 0 })) {
+        this.addPoints(a.score);
+        this.events.push({ kind: 'arrowCut', x: arrow.x, y: arrow.y });
+        return false;
+      }
+      if (this.contactPause > 0 || this.movement === 'dash' || Math.abs(arrow.x - this.x) >= (a.length + body.width) / 2 ||
+          arrow.y <= this.y || arrow.y >= this.y + body.height) return true;
+      this.hurt(arrow.way);
+      return false;
+    });
+  }
+
+  /// A strike or an arrow has hit the ninja.
+  hurt(way) {
+    const e = this.config.enemy;
+    this.contactPause = e.contactPause;
+    this.stumbleTime = e.stumble;
+    this.combo = this.comboTime = 0;
+    if (this.movement !== 'groundSlam') this.vx = way * e.push;
+    this.events.push({ kind: 'wasHit', x: this.x, y: this.y });
+    this.hurts += 1;
+    this.hearts -= 1;
+  }
+
+  addPoints(points) {
+    const s = this.config.score;
+    this.points += Math.round(points * Math.min(s.most, 1 + s.step * Math.max(0, this.combo - 1)));
   }
 
   /// rest, windup (the warning), strike, rest. Only a few enemies may leave `rest` at the same time.
   updateEnemyAttack(enemy, dt) {
-    const e = this.config.enemy, body = this.config.body;
+    const e = this.rulesOf(enemy), body = this.config.body, isArcher = enemy.role === 'archer';
     const sameHeight = this.y < enemy.y + e.height && this.y + body.height > enemy.y;
     enemy.moveTime += dt;
     if (enemy.move === 'rest') {
       if (this.x !== enemy.x) enemy.facing = Math.sign(this.x - enemy.x);
       const attackers = this.enemies.filter(o => o.phase === 'standing' && o.move !== 'rest').length;
       if (enemy.moveTime < enemy.pause || attackers >= e.attackers || this.attackGap > 0 ||
-          !sameHeight || Math.abs(this.x - enemy.x) > e.range) return;
+          !sameHeight || Math.abs(this.x - enemy.x) > e.range || (isArcher && !this.canShoot(enemy))) return;
       this.enemyMove(enemy, 'windup');
       this.events.push({ kind: 'enemyWarned', x: enemy.x, y: enemy.y });
     } else if (enemy.move === 'windup') {
-      if (enemy.moveTime >= e.windup) { this.enemyMove(enemy, 'strike'); this.events.push({ kind: 'enemyStruck', x: enemy.x, y: enemy.y }); }
+      if (enemy.moveTime >= e.windup) { 
+        this.enemyMove(enemy, 'strike');
+        this.events.push({ kind: 'enemyStruck', x: enemy.x, y: enemy.y });
+        if (isArcher) this.arrows.push({ x: enemy.x + enemy.facing * 24, y: enemy.y + this.config.arrow.height, way: enemy.facing, time: 0 });
+      }
     } else {
       const ahead = (this.x - enemy.x) * enemy.facing;
-      if (this.contactPause === 0 && this.movement !== 'dash' && sameHeight && ahead > -body.width / 2 && ahead < e.strikeReach) {
-        this.contactPause = e.contactPause;
-        this.stumbleTime = e.stumble;
-        this.combo = this.comboTime = 0;
-        if (this.movement !== 'groundSlam') this.vx = enemy.facing * e.push;
-        this.events.push({ kind: 'wasHit', x: this.x, y: this.y });
+      if (!isArcher && this.contactPause === 0 && this.movement !== 'dash' && sameHeight && ahead > -body.width / 2 && ahead < e.strikeReach) {
+        this.hurt(enemy.facing);
       }
       if (enemy.moveTime >= e.strike) { enemy.pause = e.rest; this.attackGap = e.attackGap; this.enemyMove(enemy, 'rest'); }
     }
+  }
+
+  /// Only an archer in sight shoots, with a free line and no other arrow in the air.
+  canShoot(enemy) {
+    const half = this.config.enemy.width / 2, height = enemy.y + this.config.arrow.height;
+    return this.arrows.length < this.config.arrow.most && enemy.x - half >= this.view.left && enemy.x + half <= this.view.right &&
+      !this.isBlocked(enemy.x, height, this.x, height);
   }
 
   enemyMove(enemy, move) { enemy.move = move; enemy.moveTime = 0; }
@@ -693,7 +917,7 @@ class PlayerController {
     this.returnTime = 0;
     this.rounds += 1;
     this.targetCut = false;
-    for (const enemy of this.enemies) { enemy.phase = 'hidden'; enemy.time = 0; enemy.facing = -1; }
+    for (const enemy of this.enemies) { enemy.phase = 'hidden'; enemy.time = 0; enemy.facing = -1; enemy.hits = this.config.roles[enemy.role].hits; }
     this.events.push({ kind: 'roundStarted', x: this.x, y: this.y });
   }
 
@@ -760,11 +984,26 @@ class PlayerController {
   cutTarget() {
     this.targetCut = this.targetCounted = true;
     this.countHit();
+    this.addPoints(this.config.score.target);
     this.events.push({ kind: 'targetCut', x: this.level.target.x, y: this.level.target.y });
+  }
+
+  /// One slash hits an enemy once. The first hit on a shield only tears it, and its guard needs a moment.
+  strikeEnemy(enemy) {
+    enemy.struckBy = this.swings;
+    if (enemy.hits <= 1) { this.cutEnemy(enemy); return; }
+    enemy.hits -= 1;
+    this.countHit();
+    this.addPoints(this.config.shield.score);
+    this.enemyMove(enemy, 'rest');
+    enemy.pause = this.config.shield.stagger;
+    this.events.push({ kind: 'shieldTorn', x: enemy.x, y: enemy.y });
   }
 
   cutEnemy(enemy) {
     this.countHit();
+    this.addPoints(this.config.roles[enemy.role].score);
+    enemy.struckBy = this.swings;
     enemy.phase = 'cut';
     enemy.counted = true;
     enemy.time = 0;
@@ -774,35 +1013,41 @@ class PlayerController {
 // ===== END OF RULES =====
 const TEXT = {
   en: {
-    goal: 'Cross the paper valley, beat the Oni and reach the red gate.',
-    start: 'Click or press Space to start', startTouch: 'Tap to start',
+    goal: 'Cut your way through the paper world to the red gate.',
+    stages: ['Paper Valley', 'Crane Bridges', 'Ink Steps', 'Lantern Tower'], practice: 'Practice', practices: ['Chain test', 'Combat run'],
+    play: 'Play', continue: 'Continue', resume: 'Resume', restart: 'Restart', menu: 'Main menu', next: 'Next stage', again: 'Again',
+    paused: 'Paused', best: 'Best', locked: 'Locked', stars: n => `${n} of 3 stars`, stage: n => `Stage ${n}`,
+    allDone: 'You have crossed every stage.', newBest: 'New best score',
+    rows: { points: 'Fighting', time: 'Time bonus', unhurt: 'Never hit', falls: 'Falls', score: 'Score' }, cut: (cuts, all, time) => `${cuts} of ${all} cut   ·   ${time} s`,
+    signSpear: ['Spears reach far', 'Dash past, then cut'], signArcher: ['Arrows fly straight', 'Cut them or jump'], signShield: ['Shields take two hits', 'Or dive onto them'],
+    notSaved: 'This browser keeps no progress for this page.',
     signAttack: 'Cut the target', signWalls: 'Jump from wall to wall', signSlam: 'Dive down from the air', signInk: 'Jump over the ink', signDash: 'Attack towards a guard to dash',
-    goalChain: 'Chain test: four guards, all ready. R sets them up again at once.',
-    goalCombat: 'Combat run: cut all four guards before the combo runs out.', levels: ['Chain test', 'Combat run', 'Full stage'], hits: 'hits',
+    hits: 'hits',
     attackMouse: 'Left click', attackTouch: 'Blade button',
     jumpMouse: 'Space or right click', jumpTouch: 'Arrow button',
     slamMouse: 'S', slamTouch: 'Swipe down',
     done: 'You reached the gate',
-    result: (cuts, all, falls, time) => `Cuts ${cuts} of ${all}   ·   Skipped ${all - cuts}   ·   Falls ${falls}   ·   ${time} s`,
-    again: 'Click or press Space to run again', againTouch: 'Tap to run again',
-    help: [['A / D', 'move'], ['Space', 'jump'], ['Left click', 'attack'], ['S', 'dive in the air'], ['R', 'restart']],
+    help: [['A / D', 'move'], ['Space', 'jump'], ['Left click', 'attack'], ['S', 'dive in the air'], ['R', 'restart'], ['Esc', 'pause']],
     mouseOnly: 'Mouse only: arrows to move, right click jumps',
     helpTouch: [['Left side', 'drag to move'], ['Arrow', 'jump'], ['Blade', 'attack'], ['Swipe down', 'dive']],
     turn: 'Turn your phone sideways'
   },
   tr: {
-    goal: 'Kâğıt vadiyi geç, Oni’yi yen ve kırmızı kapıya ulaş.',
-    start: 'Başlamak için tıkla veya Boşluk tuşuna bas', startTouch: 'Başlamak için dokun',
+    goal: 'Kâğıt dünyada yolunu keserek kırmızı kapıya ulaş.',
+    stages: ['Kâğıt Vadi', 'Turna Köprüleri', 'Mürekkep Basamakları', 'Fener Kulesi'], practice: 'Alıştırma', practices: ['Zincir testi', 'Dövüş koşusu'],
+    play: 'Oyna', continue: 'Devam et', resume: 'Sürdür', restart: 'Baştan başla', menu: 'Ana menü', next: 'Sonraki bölüm', again: 'Tekrar',
+    paused: 'Duraklatıldı', best: 'En iyi', locked: 'Kilitli', stars: n => `3 yıldızdan ${n}`, stage: n => `Bölüm ${n}`,
+    allDone: 'Bütün bölümleri geçtin.', newBest: 'Yeni en iyi puan',
+    rows: { points: 'Dövüş', time: 'Süre bonusu', unhurt: 'Hiç vurulmadan', falls: 'Düşme', score: 'Puan' }, cut: (cuts, all, time) => `${cuts} / ${all} kesildi   ·   ${time} sn`,
+    signSpear: ['Mızrak uzağa erişir', 'Atılıp geç, sonra kes'], signArcher: ['Oklar düz uçar', 'Kes veya zıpla'], signShield: ['Kalkan iki vuruş ister', 'Ya da üstüne dal'],
+    notSaved: 'Bu tarayıcı bu sayfa için ilerlemeyi saklamıyor.',
     signAttack: 'Hedefi kes', signWalls: 'Duvardan duvara zıpla', signSlam: 'Havadan aşağı dal', signInk: 'Mürekkebin üstünden zıpla', signDash: 'Muhafıza doğru saldır ve atıl',
-    goalChain: 'Zincir testi: dört muhafız da hazır. R hepsini anında geri getirir.',
-    goalCombat: 'Dövüş koşusu: kombo bitmeden dört muhafızı da kes.', levels: ['Zincir testi', 'Dövüş koşusu', 'Tam bölüm'], hits: 'vuruş',
+    hits: 'vuruş',
     attackMouse: 'Sol tık', attackTouch: 'Kılıç düğmesi',
     jumpMouse: 'Boşluk veya sağ tık', jumpTouch: 'Ok düğmesi',
     slamMouse: 'S', slamTouch: 'Aşağı kaydır',
     done: 'Kapıya ulaştın',
-    result: (cuts, all, falls, time) => `Kesilen ${cuts} / ${all}   ·   Atlanan ${all - cuts}   ·   Düşme ${falls}   ·   ${time} sn`,
-    again: 'Tekrar koşmak için tıkla veya Boşluk tuşuna bas', againTouch: 'Tekrar koşmak için dokun',
-    help: [['A / D', 'hareket'], ['Boşluk', 'zıpla'], ['Sol tık', 'saldır'], ['S', 'havada dal'], ['R', 'yeniden başla']],
+    help: [['A / D', 'hareket'], ['Boşluk', 'zıpla'], ['Sol tık', 'saldır'], ['S', 'havada dal'], ['R', 'yeniden başla'], ['Esc', 'duraklat']],
     mouseOnly: 'Sadece fare: hareket için oklar, sağ tık zıplatır',
     helpTouch: [['Sol taraf', 'hareket için sürükle'], ['Ok', 'zıpla'], ['Kılıç', 'saldır'], ['Aşağı kaydır', 'dal']],
     turn: 'Telefonunu yan çevir'
@@ -849,7 +1094,8 @@ class InputRouter {
   press(name) { this[name] = true; }
   touchBegan(id, x, y, time) {
     const button = this.buttons.find(b => Math.hypot(x - b.x, y - b.y) <= b.reach);
-    if (button) this.press(button.name);
+    if (button?.name === 'pause') pause();
+    else if (button) this.press(button.name);
     this.touches.set(id, { x, y, swipeX: x, swipeY: y, since: time, steer: 0, swiped: false,
       steers: !button && x < this.width * INPUT.steerZone });
   }
@@ -1031,9 +1277,10 @@ function joints(a, facing) {
 
 // ---- Game --------------------------------------------------------------
 const canvas = document.getElementById('game'), g = canvas.getContext('2d');
-// The chain test opens first in this checkpoint. The switch below the game leads to the other two.
-const LEVELS = [CHAIN, COMBAT, LEVEL];
-let level = CHAIN;
+const STAGES = [LEVEL, STAGE2, STAGE3, STAGE4], PRACTICE = [CHAIN, COMBAT];
+let level = STAGES[0];
+// What lies over the game: 'menu', 'pause', 'result' or nothing while playing.
+let screen = 'menu';
 let player = new PlayerController(CONFIG, level);
 const router = new InputRouter();
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1094,6 +1341,8 @@ function react(e) {
     case 'wasHit': blot(e.x, e.y + 30, 14, 200, THEME.red); shake = { time: c.shakeTime, size: c.wallShake * 2 }; break;
     case 'roundStarted': resetTears(); break;
     case 'targetCut': cutTime = clock; blot(e.x, e.y + 34, 14, 200, THEME.straw); break;
+    case 'shieldTorn': blot(e.x - player.facing * 20, e.y + 44, 18, 220, THEME.torn); shake = { time: c.shakeTime, size: c.wallShake }; break;
+    case 'arrowCut': blot(e.x, e.y, 7, 150, THEME.straw); break;
     case 'enemyCut': blot(e.x, e.y + 32, 24, 260, THEME.ink); break;
     case 'bladeShown': case 'slitOpened': blot(e.x, e.y + 104, 5, 80, THEME.torn); break;
     case 'paperCurled': blot(e.x, e.y + 60, 14, 150, THEME.torn); break;
@@ -1121,16 +1370,89 @@ function leaveTrail(wasDashing) {
   while (ghosts.length > d.trailMost) ghosts.shift();
 }
 
-function restart() { player.restart(); started = true; router.clear(); resetEffects(); placeCamera(); previous = { x: player.x, y: player.y }; }
+function restart() { show(null); player.restart(); started = true; router.clear(); resetEffects(); placeCamera(); previous = { x: player.x, y: player.y }; }
 
-/// The first press starts the run, and a press after the finish starts the next one.
-function menuPress() {
-  if (!started) { restart(); return true; }
-  if (player.movement === 'cleared') { if (player.canRestart) restart(); return true; }
-  return false;
+// ---- Progress and menus ------------------------------------------------
+/// The best result of each stage. It stays in this browser, if the browser allows it.
+const progress = {
+  key: 'ninja-rift-progress', best: {}, saved: true,
+  load() {
+    try {
+      const data = JSON.parse(localStorage.getItem(this.key) || '{}');
+      for (const [id, b] of Object.entries(data.best || {})) if ([b.score, b.time, b.stars].every(Number.isFinite)) this.best[id] = { score: b.score, time: b.time, stars: b.stars };
+    } catch { this.saved = false; }
+  },
+  /// Keeps the best score, time and stars, each on its own. Returns whether the score is a new best.
+  record(id, score, time, stars) {
+    const old = this.best[id], isBest = !old || score > old.score;
+    this.best[id] = { score: Math.max(score, old?.score ?? 0), time: Math.min(time, old?.time ?? Infinity), stars: Math.max(stars, old?.stars ?? 0) };
+    try { localStorage.setItem(this.key, JSON.stringify({ version: 1, best: this.best })); } catch { this.saved = false; }
+    return isBest;
+  },
+  /// A stage opens once the one before it is done.
+  isOpen(id) { return id === 1 || !!this.best[id - 1]; }
+};
+progress.load();
+
+function open(chosen) {
+  level = chosen;
+  player = new PlayerController(CONFIG, level);
+  layout();
+  restart();
+}
+
+function pause() { if (screen === null && player.movement !== 'cleared') show('pause'); }
+function resume() { if (screen === 'pause') { router.clear(); show(null); } }
+function toMenu() { started = false; player.restart(); router.clear(); resetEffects(); placeCamera(); show('menu'); }
+
+const make = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
+function button(text, press, className) { const node = make('button', className, text); node.addEventListener('click', press); return node; }
+/// Three stars drawn as text, with words for screen readers.
+function starRow(count) { const node = make('span', 'stars', '★★★'.slice(0, count)); node.append(make('i', '', '★★★'.slice(count))); node.setAttribute('role', 'img'); node.setAttribute('aria-label', TEXT.stars(count)); return node; }
+
+function show(next) {
+  screen = next;
+  const layer = document.getElementById('screen');
+  layer.hidden = next === null;
+  layer.replaceChildren();
+  if (next === null) { document.activeElement?.blur(); return; }
+  const panel = make('section', next);
+  layer.append(panel);
+  if (next === 'menu') {
+    const last = STAGES.filter(s => progress.isOpen(s.stage)).at(-1);
+    panel.append(make('h1', '', 'Ninja Rift'), make('p', '', TEXT.goal), button(`${progress.best[1] ? TEXT.continue : TEXT.play}: ${TEXT.stages[last.stage - 1]}`, () => open(last), 'main'));
+    const list = make('div', 'stages');
+    STAGES.forEach((stage, i) => {
+      const best = progress.best[stage.stage], isOpen = progress.isOpen(stage.stage), node = button('', () => open(stage));
+      node.disabled = !isOpen;
+      node.append(make('small', '', TEXT.stage(i + 1)), make('b', '', TEXT.stages[i]), isOpen ? starRow(best?.stars ?? 0) : make('span', '', TEXT.locked), make('small', '', best ? `${TEXT.best} ${best.score}` : ' '));
+      list.append(node);
+    });
+    const practice = make('div', 'row');
+    practice.append(make('span', '', TEXT.practice), ...PRACTICE.map((l, i) => button(TEXT.practices[i], () => open(l))));
+    panel.append(list, practice);
+    if (!progress.saved) panel.append(make('p', 'note', TEXT.notSaved));
+  } else if (next === 'pause') {
+    panel.append(make('h2', '', TEXT.paused), button(TEXT.resume, resume, 'main'), button(TEXT.restart, restart), button(TEXT.menu, toMenu));
+  } else {
+    const p = player, time = (p.time - p.clearedTime).toFixed(1), after = STAGES[STAGES.indexOf(level) + 1];
+    panel.append(make('h2', '', TEXT.done));
+    if (level.stage) {
+      const isBest = progress.record(level.stage, p.score, +time, p.stars), table = make('dl');
+      const rows = [['points', p.points], ['time', p.timeBonus], ['unhurt', p.unhurtBonus], ['falls', -p.fallCost], ['score', p.score]];
+      for (const [name, value] of rows) table.append(make('dt', name, TEXT.rows[name]), make('dd', name, String(value).replace('-', '−')));
+      panel.append(starRow(p.stars), make('p', '', TEXT.cut(p.cuts, p.cuts + p.skipped, time)), table);
+      if (isBest) panel.append(make('p', 'note', TEXT.newBest));
+      if (!after) panel.append(make('p', 'note', TEXT.allDone));
+    } else panel.append(make('p', '', TEXT.cut(p.cuts, p.cuts + p.skipped, time)));
+    if (level.stage && after) panel.append(button(TEXT.next, () => open(after), 'main'));
+    panel.append(button(TEXT.again, restart, level.stage && after ? '' : 'main'), button(TEXT.menu, toMenu));
+  }
+  panel.querySelector('.main').focus({ preventScroll: true });
 }
 
 function update(dt) {
+  if (screen === 'pause') return;
   clock += dt;
   if (started) {
     spare += dt;
@@ -1144,6 +1466,7 @@ function update(dt) {
       leaveTrail(dashing);
       player.events.forEach(react);
     }
+    if (screen === null && player.canRestart) show('result');
   }
   // The view turns with the ninja, but slowly, and holds still during a climb.
   if (started && (player.movement === 'run' || player.movement === 'jump')) look += (player.facing * CONFIG.camera.ahead - look) * (1 - Math.exp(-dt * CONFIG.camera.followLook));
@@ -1196,15 +1519,14 @@ function draw() {
   level.lanterns.forEach((spot, i) => { if (inView(spot.x)) drawLantern(spot, i <= player.lantern); });
   drawGate();
   drawCrease(); drawFlex();
-  drawTarget(); player.enemies.forEach(enemy => { if (inView(enemy.x)) drawEnemy(enemy); }); drawGhosts(); drawNinja();
+  drawTarget(); player.enemies.forEach(enemy => { if (inView(enemy.x)) drawEnemy(enemy); }); player.arrows.forEach(drawArrow); drawGhosts(); drawNinja();
   for (const b of blots) { g.fillStyle = b.color; g.globalAlpha = 1 - b.age / b.life; g.beginPath(); g.arc(X(b.x), Y(b.y), b.size, 0, 7); g.fill(); }
   g.globalAlpha = 1;
   g.setTransform(s, 0, 0, s, 0, 0);
   if (wipe > 0) { g.fillStyle = THEME.ink; g.globalAlpha = wipe; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1; }
   if (started && player.combo > 1) drawCombo();
   if (started && player.movement !== 'cleared') { if (touchMode) drawButtons(); else if (INPUT.mouseArrows) drawArrows(); }
-  if (!started) card('Ninja Rift', level === CHAIN ? TEXT.goalChain : level === COMBAT ? TEXT.goalCombat : TEXT.goal, touchMode ? TEXT.startTouch : TEXT.start);
-  else if (player.canRestart) card(TEXT.done, TEXT.result(player.cuts, player.enemies.length + 1, player.falls, (player.time - player.clearedTime).toFixed(1)), touchMode ? TEXT.againTouch : TEXT.again);
+  if (started && level.stage) drawStatus();
 }
 
 const inView = x => x > camera.x - 120 && x < camera.x + view.w + 120;
@@ -1259,8 +1581,35 @@ function drawCombo() {
   g.fillStyle = THEME.red; g.fillRect(26, 55, 88 * left, 4);
 }
 
+/// Hearts and score at the top, only in the stages. The name of the stage shows for the first moments.
+function drawStatus() {
+  const x = view.w / 2, text = String(player.points);
+  paper(x - 92, 14, 184, 36, THEME.torn);
+  for (let i = 0; i < CONFIG.hearts.most; i++) heart(x - 70 + i * 24, 32, i < player.hearts ? THEME.red : 'rgba(23,21,28,.18)');
+  g.textAlign = 'right'; g.fillStyle = THEME.ink; g.font = `700 24px ${FONT}`; g.fillText(text, x + 80, 40);
+  if (player.time > 2.4) return;
+  g.globalAlpha = Math.min(1, (2.4 - player.time) / 0.5);
+  const name = TEXT.stages[level.stage - 1];
+  g.font = `700 34px ${FONT}`; const w = g.measureText(name).width + 48;
+  paper(x - w / 2, 66, w, 50, THEME.torn);
+  g.textAlign = 'center'; g.fillStyle = THEME.ink; g.fillText(name, x, 102); g.globalAlpha = 1;
+}
+
+function heart(x, y, color) {
+  g.fillStyle = color; g.beginPath(); g.moveTo(x, y + 8); g.bezierCurveTo(x - 16, y - 3, x - 7, y - 13, x, y - 5); g.bezierCurveTo(x + 7, y - 13, x + 16, y - 3, x, y + 8); g.fill();
+}
+
+/// An arrow in flight, light at the edges so it stands out on every ground.
+function drawArrow({ x, y, way }) {
+  const at = (dx, dy = 0) => [X(x + dx * way), Y(y + dy)];
+  line([at(-16), at(12)], 6, THEME.torn); line([at(-16), at(12)], 3, THEME.ink);
+  fill([at(9, 6), at(19), at(9, -6)], THEME.red);
+  line([at(-18, 4), at(-13), at(-18, -4)], 2.5, THEME.red);
+}
+
 function drawSigns() {
-  const signs = level === CHAIN ? [] : level === COMBAT ? [[200, 0, TEXT.signDash, touchMode ? TEXT.attackTouch : TEXT.attackMouse]] : [
+  const role = name => [TEXT[name][0], TEXT[name][1]];
+  const signs = level === CHAIN || level.stage > 2 ? [] : level === STAGE2 ? [[450, 0, ...role('signSpear')], [1010, 0, ...role('signArcher')], [5010, 380, ...role('signShield')]] : level === COMBAT ? [[200, 0, TEXT.signDash, touchMode ? TEXT.attackTouch : TEXT.attackMouse]] : [
     [390, 0, TEXT.signAttack, touchMode ? TEXT.attackTouch : TEXT.attackMouse],
     [930, 0, TEXT.signWalls, touchMode ? TEXT.jumpTouch : TEXT.jumpMouse],
     [1640, 400, TEXT.signSlam, touchMode ? TEXT.slamTouch : TEXT.slamMouse],
@@ -1416,35 +1765,60 @@ function oni(g) {
   for (const fang of [-10, 3]) area([[fang, -66], [fang + 3.5, -66], [fang + 1.5, -58]], THEME.torn);
 }
 
-/// A guard, feet at (0, 0), looking left. Broad like the Oni, but plain: a wide straw hat and a half mask.
-function guard(g) {
+/// A guard, feet at (0, 0), looking left. All share the robe and half mask; the hat and the weapon tell the role.
+function guard(g, { role, hits }) {
   const area = (points, color) => { g.fillStyle = color; g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill(); };
   const stroke = (points, width, color) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
   area([[-23, 0], [-16, -34], [16, -34], [23, 0], [11, -5], [0, 0], [-11, -5]], THEME.robe);
   area([[-17, -30], [-20, -56], [20, -56], [17, -30]], THEME.robe);
-  area([[-14, -34], [14, -34], [12, -14], [-12, -14]], THEME.guard);
   stroke([[-17, -37], [17, -37]], 4, THEME.torn);
-  area([[-25, -28], [-36, -52], [-48, -72], [-66, -88], [-53, -68], [-42, -49], [-30, -26]], THEME.ink);
-  area([[-27, -31], [-37, -52], [-49, -71], [-62, -84], [-52, -68], [-41, -50], [-30, -30]], THEME.steel);
-  stroke([[-26, -46], [-30, -31], [-21, -26]], 7, THEME.robe); stroke([[-33, -29], [-23, -33]], 3, THEME.torn);
+  const armor = { sword: THEME.guard, spear: '#3f5a63', shield: '#6b5a2f', archer: '#5b2f45' }[role];
+  area([[-14, -34], [14, -34], [12, -14], [-12, -14]], armor);
+  if (role === 'sword' || role === 'shield') {
+    area([[-25, -28], [-36, -52], [-48, -72], [-66, -88], [-53, -68], [-42, -49], [-30, -26]], THEME.ink);
+    area([[-27, -31], [-37, -52], [-49, -71], [-62, -84], [-52, -68], [-41, -50], [-30, -30]], THEME.steel);
+    stroke([[-26, -46], [-30, -31], [-21, -26]], 7, THEME.robe); stroke([[-33, -29], [-23, -33]], 3, THEME.torn);
+  }
   for (const way of [-1, 1]) {
-    area([[way * 10, -61], [way * 35, -55], [way * 30, -40], [way * 15, -45]], THEME.guard);
+    area([[way * 10, -61], [way * 35, -55], [way * 30, -40], [way * 15, -45]], armor);
     stroke([[way * 35, -55], [way * 30, -40], [way * 15, -45]], 1.8, THEME.torn);
   }
   area([[-12, -62], [-13, -76], [10, -76], [9, -60], [-2, -55]], THEME.ink);
   area([[-13, -68], [5, -68], [2, -58], [-3, -55], [-9, -58]], THEME.red);
   stroke([[-11, -72], [-6, -71]], 2.6, THEME.torn); stroke([[0, -71], [4, -72]], 2.6, THEME.torn);
+  if (role === 'archer') {
+    // A hood with a red band, and the bow in front.
+    area([[-15, -72], [-12, -86], [0, -91], [11, -85], [15, -66], [10, -74], [-8, -76]], THEME.robe);
+    stroke([[-13, -78], [12, -77], [24, -70], [31, -73]], 3.5, THEME.red);
+    stroke([[-22, -76], [-35, -64], [-41, -46], [-35, -28], [-22, -16]], 7, THEME.torn); stroke([[-22, -76], [-35, -64], [-41, -46], [-35, -28], [-22, -16]], 4, THEME.ink);
+    stroke([[-22, -76], [-20, -46], [-22, -16]], 1.4, THEME.ink);
+    stroke([[-10, -52], [-26, -47], [-40, -46]], 6.5, THEME.robe);
+    return;
+  }
+  if (role === 'spear') {
+    area([[-22, -72], [-1, -108], [20, -72], [0, -77]], THEME.straw); stroke([[-22, -72], [0, -77], [20, -72]], 2, THEME.ink);
+    stroke([[34, -38], [-82, -46]], 7, THEME.torn); stroke([[34, -38], [-82, -46]], 4, '#5b3a22');
+    area([[-80, -54], [-106, -48], [-80, -39]], THEME.ink); area([[-82, -51], [-101, -47.6], [-82, -42]], THEME.steel);
+    stroke([[-20, -52], [-27, -43], [-33, -42]], 7, THEME.robe);
+    return;
+  }
   area([[-31, -73], [-4, -93], [2, -93], [28, -73], [12, -77], [-14, -77]], THEME.straw);
   stroke([[-31, -73], [-14, -77], [12, -77], [28, -73]], 2, THEME.ink); stroke([[-1, -92], [-10, -78]], 1.2, '#8a5a2b'); stroke([[0, -92], [9, -78]], 1.2, '#8a5a2b');
+  if (role === 'shield') {
+    // Whole, or only a torn rest at the bottom.
+    const shield = hits > 1 ? [[-50, -66], [-36, -72], [-20, -68], [-18, -14], [-34, -6], [-50, -12]] : [[-50, -30], [-42, -24], [-36, -34], [-28, -22], [-19, -28], [-18, -14], [-34, -6], [-50, -12]];
+    area(shield, THEME.torn); stroke([...shield, shield[0]], 3, THEME.ink);
+    if (hits > 1) { g.fillStyle = THEME.red; g.beginPath(); g.ellipse(-34, -39, 9, 13, 0, 0, 7); g.fill(); }
+  }
 }
 
 function drawEnemy(enemy) {
   if (!['step', 'standing', 'cut'].includes(enemy.phase)) return;
-  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = enemy.elite ? oni : guard;
+  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = g => guard(g, enemy);
   if (age > 0.7) return;
-  const warned = enemy.move === 'windup' ? Math.min(1, enemy.moveTime / 0.15) : 0, struck = enemy.move === 'strike';
+  const warned = enemy.move === 'windup' ? Math.min(1, enemy.moveTime / 0.15) : 0, struck = enemy.move === 'strike', isSpear = enemy.role === 'spear';
   // The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
-  const place = () => { g.translate(cx + enemy.facing * (struck ? 16 : -7 * warned), foot); g.scale(-enemy.facing, 1); g.rotate(struck ? -0.16 : 0.13 * warned); };
+  const place = () => { g.translate(cx + enemy.facing * (struck ? (enemy.role === 'archer' ? 0 : isSpear ? 34 : 16) : -7 * warned), foot); g.scale(-enemy.facing, 1); g.rotate(enemy.role === 'archer' || isSpear ? 0 : struck ? -0.16 : 0.13 * warned); };
   if (enemy.phase !== 'cut') {
     // Phase 4: out of the dark and forwards. The shadow lands when the step is complete.
     const step = entranceShares(enemy).step, size = 0.72 + 0.28 * step;
@@ -1457,7 +1831,11 @@ function drawEnemy(enemy) {
       fill([[cx - 13, top - 16], [cx + 13, top - 16], [cx + 11, top + 16], [cx - 11, top + 16]], THEME.torn);
       line([[cx, top - 10], [cx, top + 2]], 5, THEME.red); line([[cx, top + 9.5], [cx, top + 10]], 5.5, THEME.red);
     }
-    if (struck) {
+    if (struck && isSpear) {
+      // The thrust is one straight red wedge, as long as it reaches.
+      const f = enemy.facing;
+      fill([[cx + f * 30, foot - 52], [cx + f * CONFIG.roles.spear.strikeReach, foot - 45], [cx + f * 30, foot - 36]], THEME.red);
+    } else if (struck && enemy.role !== 'archer') {
       const arc = [], back = [];
       for (let i = 0; i <= 12; i++) {
         const turn = 2.4 - 1.9 * i / 12, thick = 16 * Math.sin(i / 12 * Math.PI);
@@ -1551,7 +1929,8 @@ function layoutButtons() {
   router.buttons = [
     { name: 'jump', x: view.w - 62, y: view.h - 66, radius: 38, reach: 50 },
     { name: 'attack', x: view.w - 158, y: view.h - 58, radius: 34, reach: 46 },
-    { name: 'restart', x: view.w - 34, y: 34, radius: 19, reach: 28 }
+    { name: 'restart', x: view.w - 34, y: 34, radius: 19, reach: 28 },
+    { name: 'pause', x: view.w - 92, y: 34, radius: 19, reach: 28 }
   ];
   router.arrows = [
     { way: -1, x: 58, y: view.h - 56, radius: 36, reach: 44 },
@@ -1569,6 +1948,7 @@ function drawButtons() {
     disc(b, 0.82);
     if (b.name === 'jump') line([[b.x - 13, b.y + 3], [b.x, b.y - 13], [b.x + 13, b.y + 3]], 6, THEME.ink), line([[b.x, b.y - 10], [b.x, b.y + 16]], 6, THEME.ink);
     else if (b.name === 'attack') line([[b.x - 13, b.y + 13], [b.x + 14, b.y - 14]], 5, THEME.red), line([[b.x - 13, b.y + 2], [b.x - 2, b.y + 13]], 5, THEME.ink);
+    else if (b.name === 'pause') line([[b.x - 5, b.y - 7], [b.x - 5, b.y + 7]], 4.5, THEME.ink), line([[b.x + 5, b.y - 7], [b.x + 5, b.y + 7]], 4.5, THEME.ink);
     else {
       g.strokeStyle = THEME.ink; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y, 8, -0.6, 4.2); g.stroke();
       fill([[b.x + 2, b.y - 7], [b.x + 12, b.y - 8], [b.x + 8, b.y + 2]], THEME.ink);
@@ -1586,16 +1966,6 @@ function drawArrows() {
     disc(a, router.pointed === a.way ? 1 : 0.7);
     line([[a.x - a.way * 5, a.y - 13], [a.x + a.way * 9, a.y], [a.x - a.way * 5, a.y + 13]], 6, router.pointed === a.way ? THEME.red : THEME.ink);
   }
-}
-
-function card(title, text, action) {
-  const w = Math.min(470, view.w - 40), x = (view.w - w) / 2, y = 62;
-  paper(x, y, w, 172, THEME.torn);
-  g.textAlign = 'center'; g.fillStyle = THEME.ink;
-  const fit = (string, size, weight) => { do g.font = `${weight} ${size}px ${FONT}`; while (g.measureText(string).width > w - 36 && size-- > 11); };
-  fit(title, 50, 700); g.fillText(title, view.w / 2, y + 62);
-  fit(text, 21, 600); g.fillText(text, view.w / 2, y + 100);
-  g.fillStyle = '#b02c1d'; fit(action, 22, 700); g.fillText(action, view.w / 2, y + 142);
 }
 
 // ---- Page --------------------------------------------------------------
@@ -1628,22 +1998,8 @@ function help() {
     const span = document.createElement('span'), b = document.createElement('b');
     b.textContent = name; span.append(b, ' ' + what); return span;
   }));
-  footer.append(levelSwitch(chosen => {
-    level = chosen;
-    player = new PlayerController(CONFIG, level);
-    started = false; router.clear(); resetEffects(); previous = { x: player.x, y: player.y }; layout();
-  }));
   if (touchMode) return;
   footer.append(option('mouse-arrows', TEXT.mouseOnly, INPUT.mouseArrows, on => { INPUT.mouseArrows = on; router.pointed = 0; }));
-}
-
-/// The three test levels. The focus goes back to the game, so the keys keep working.
-function levelSwitch(change) {
-  const list = document.createElement('select');
-  list.id = 'level'; list.setAttribute('aria-label', TEXT.levels.join(', '));
-  TEXT.levels.forEach((name, i) => list.append(new Option(name, i, false, LEVELS[i] === level)));
-  list.addEventListener('change', () => { change(LEVELS[list.value]); document.getElementById('level')?.blur(); });
-  return list;
 }
 
 function option(id, text, checked, change) {
@@ -1657,14 +2013,27 @@ function option(id, text, checked, change) {
 const KEYS = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (e.repeat) return; if (screen === 'pause') resume(); else pause(); return; }
+  if (screen !== null) { menuKey(e); return; }
   if (KEYS[e.code]) { router.keys.add(KEYS[e.code]); e.preventDefault(); return; }
-  if (!['Space', 'KeyS', 'ArrowDown', 'KeyR', 'Enter'].includes(e.code)) return;
+  if (!['Space', 'KeyS', 'ArrowDown', 'KeyR'].includes(e.code)) return;
   e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyR') { restart(); return; }
-  if (e.code === 'Space' || e.code === 'Enter') { if (!menuPress() && e.code === 'Space') router.press('jump'); }
+  if (e.code === 'Space') router.press('jump');
   else router.press('slam');
 });
+/// In a menu the arrow keys and A, D, W, S move between the buttons. Enter and Space press them, as everywhere.
+function menuKey(e) {
+  if (KEYS[e.code]) router.keys.add(KEYS[e.code]);
+  const way = { ArrowRight: 1, ArrowDown: 1, KeyD: 1, KeyS: 1, ArrowLeft: -1, ArrowUp: -1, KeyA: -1, KeyW: -1 }[e.code];
+  if (e.code === 'KeyR' && screen !== 'menu') { if (!e.repeat) restart(); return; }
+  if (!way) return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll('#screen button:not(:disabled)')], at = all.indexOf(document.activeElement);
+  all[(at + way + all.length) % all.length].focus();
+}
+addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('keyup', e => { if (KEYS[e.code]) router.keys.delete(KEYS[e.code]); });
 addEventListener('blur', () => { router.pointed = 0; router.keys.clear(); router.touches.clear(); });
 const spot = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / view.css, (e.clientY - r.top) / view.css]; };
@@ -1676,14 +2045,14 @@ canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   setMode(true);
   try { canvas.setPointerCapture(e.pointerId); } catch { /* The finger is already gone. */ }
-  if (!menuPress()) router.touchBegan(e.pointerId, ...spot(e), e.timeStamp / 1000);
+  if (screen === null) router.touchBegan(e.pointerId, ...spot(e), e.timeStamp / 1000);
 });
 let lastTouch = -1000;
 canvas.addEventListener('touchstart', e => { lastTouch = e.timeStamp; e.preventDefault(); }, { passive: false });
 canvas.addEventListener('mousedown', e => {
   if (e.timeStamp - lastTouch < 800) return;
   e.preventDefault(); focus();
-  if (menuPress()) return;
+  if (screen !== null) return;
   if (e.button === 0) router.press('attack');
   if (e.button === 2) router.press('jump');
 });
@@ -1700,6 +2069,7 @@ function frame(now) {
 resetEffects();
 const sizeWatch = new ResizeObserver(layout);
 sizeWatch.observe(canvas.parentElement);
+show('menu');
 requestAnimationFrame(frame);
 }
 </script>

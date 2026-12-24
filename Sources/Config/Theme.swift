@@ -21,7 +21,6 @@ enum Theme {
     static let cloakFold = UIColor(hex: 0x6F1D22)
     static let tunic = UIColor(hex: 0x454064)
     static let armor = UIColor(hex: 0x5B2F45)
-    static let guardArmor = UIColor(hex: 0x7A4A3A)
     static let inkRim = UIColor(hex: 0x6C6683)
     static let lanternLight = UIColor(hex: 0xFFD27A)
     static let lanternDark = UIColor(hex: 0x8F8696)
@@ -30,6 +29,16 @@ enum Theme {
     static let mane = UIColor(hex: 0xEFE6D6)
     static let paperEdge = UIColor(hex: 0xC9B48F)
     static let shadow = UIColor(hex: 0x190F1E)
+
+    /// Each role has its own color of armor.
+    static func guardArmor(_ role: EnemyRole) -> UIColor {
+        switch role {
+        case .sword: UIColor(hex: 0x7A4A3A)
+        case .spear: UIColor(hex: 0x3F5A63)
+        case .shield: UIColor(hex: 0x6B5A2F)
+        case .archer: armor
+        }
+    }
 
     static let boldFont = "AvenirNextCondensed-Bold"
     static let font = "AvenirNextCondensed-DemiBold"

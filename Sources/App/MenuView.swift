@@ -1,0 +1,227 @@
+import SwiftUI
+
+/// The paper sheet over the game: main menu, pause and result.
+struct MenuView: View {
+    @ObservedObject var model: GameModel
+
+    var body: some View {
+        if let screen = model.screen {
+            ZStack {
+                Color(uiColor: Theme.ink).opacity(0.5).ignoresSafeArea()
+                // Large text or a small screen can need more room than there is.
+                ViewThatFits(in: .vertical) {
+                    sheet(screen)
+                    ScrollView { sheet(screen) }
+                }
+                .padding(.vertical, 6)
+            }
+            .foregroundStyle(Color(uiColor: Theme.ink))
+            .accessibilityAddTraits(.isModal)
+        }
+    }
+
+    @ViewBuilder
+    private func sheet(_ screen: GameModel.Screen) -> some View {
+        Group {
+            switch screen {
+            case .menu: MainMenu(model: model).frame(maxWidth: 700)
+            case .pause: PauseMenu(model: model).frame(maxWidth: 340)
+            case .result:
+                if let result = model.result { ResultMenu(model: model, result: result).frame(maxWidth: 520) }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+        .background {
+            TornPaper().fill(Color(uiColor: Theme.torn)).shadow(color: Color(uiColor: Theme.shadow).opacity(0.4), radius: 1, y: 6)
+        }
+        .padding(.horizontal, 12)
+    }
+}
+
+private struct MainMenu: View {
+    @ObservedObject var model: GameModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(L10n.title).font(.paper(40, isBold: true)).accessibilityAddTraits(.isHeader)
+            Text(L10n.goal).font(.paper(19))
+            Button { model.pressMain() } label: {
+                Text("\(isFresh ? L10n.play : L10n.resumeGame): \(L10n.stageName(model.lastOpenStage.stage?.number ?? 1))")
+            }
+            .buttonStyle(PaperButton(isMain: true))
+            HStack(spacing: 8) {
+                ForEach(LevelLayout.stages.compactMap(\.stage), id: \.number) { stage in
+                    StageButton(number: stage.number, best: model.progress.best[stage.number]) {
+                        model.open(LevelLayout.stages[stage.number - 1])
+                    }
+                    .disabled(!model.progress.isOpen(stage.number))
+                }
+            }
+            HStack(spacing: 10) {
+                Text(L10n.practice).font(.paper(19))
+                Button(L10n.practiceChain) { model.open(.chainTest) }
+                Button(L10n.practiceCombat) { model.open(.combatTest) }
+            }
+            .buttonStyle(PaperButton())
+        }
+    }
+
+    private var isFresh: Bool { model.progress.best.isEmpty }
+}
+
+private struct StageButton: View {
+    let number: Int
+    let best: StageBest?
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 0) {
+                Text(L10n.stage(number)).font(.paper(15))
+                Text(L10n.stageName(number)).font(.paper(19, isBold: true))
+                    .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+                if isEnabled { Stars(count: best?.stars ?? 0, size: 17) } else { Text(L10n.locked).font(.paper(15)) }
+                if let best { Text(L10n.best(best.score)).font(.paper(15)) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 78)
+        }
+        .buttonStyle(PaperButton())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PauseMenu: View {
+    let model: GameModel
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(L10n.paused).font(.paper(34, isBold: true)).accessibilityAddTraits(.isHeader)
+            Button { model.resume() } label: { Text(L10n.resume).frame(maxWidth: .infinity) }
+                .buttonStyle(PaperButton(isMain: true))
+            Button { model.restart() } label: { Text(L10n.restart).frame(maxWidth: .infinity) }
+            Button { model.showMenu() } label: { Text(L10n.menu).frame(maxWidth: .infinity) }
+        }
+        .buttonStyle(PaperButton())
+    }
+}
+
+private struct ResultMenu: View {
+    let model: GameModel
+    let result: GameModel.Result
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Text(L10n.done).font(.paper(32, isBold: true)).accessibilityAddTraits(.isHeader)
+            if result.stage != nil { Stars(count: result.stars, size: 28) }
+            Text(L10n.cuts(result.cuts, of: result.enemies, seconds: result.time)).font(.paper(18))
+            if result.stage != nil { scores }
+            if result.isNewBest { Text(L10n.newBest).font(.paper(18)).foregroundStyle(Color(uiColor: Theme.deepRed)) }
+            if isLast { Text(L10n.allDone).font(.paper(18)) }
+            HStack(spacing: 8) {
+                if model.nextStage != nil {
+                    Button { model.pressMain() } label: { Text(L10n.next).frame(maxWidth: .infinity) }
+                        .buttonStyle(PaperButton(isMain: true))
+                }
+                Button { model.restart() } label: { Text(L10n.again).frame(maxWidth: .infinity) }
+                    .buttonStyle(PaperButton(isMain: model.nextStage == nil))
+                Button { model.showMenu() } label: { Text(L10n.menu).frame(maxWidth: .infinity) }
+                    .buttonStyle(PaperButton())
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private var isLast: Bool { result.stage?.number == LevelLayout.stages.count }
+
+    private var scores: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 28) {
+                row(L10n.rowPoints, result.points)
+                row(L10n.rowTime, result.timeBonus)
+            }
+            HStack(spacing: 28) {
+                row(L10n.rowUnhurt, result.unhurtBonus)
+                row(L10n.rowFalls, -result.fallCost)
+            }
+            Rectangle().frame(height: 2)
+            row(L10n.rowScore, result.score, size: 24)
+        }
+    }
+
+    private func row(_ name: String, _ value: Int, size: CGFloat = 18) -> some View {
+        HStack {
+            Text(name)
+            Spacer()
+            Text(value, format: .number.grouping(.never)).monospacedDigit()
+        }
+        .font(.paper(size, isBold: size > 20))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct Stars: View {
+    let count: Int
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<3, id: \.self) { index in
+                Image(systemName: "star.fill").foregroundStyle(Color(uiColor: index < count ? Theme.red : Theme.paperEdge))
+            }
+        }
+        .font(.system(size: size))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.stars(count))
+    }
+}
+
+private struct PaperButton: ButtonStyle {
+    var isMain = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.paper(isMain ? 22 : 18, isBold: isMain))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(Color(uiColor: isMain ? Theme.torn : Theme.ink))
+            .padding(.horizontal, isMain ? 18 : 10)
+            .frame(minHeight: 44)
+            .background(Color(uiColor: isMain ? Theme.red : Theme.top), in: RoundedRectangle(cornerRadius: 4))
+            .overlay { RoundedRectangle(cornerRadius: 4).stroke(Color(uiColor: Theme.ink), lineWidth: 2) }
+            .brightness(configuration.isPressed ? -0.08 : 0)
+            .opacity(isEnabled ? 1 : 0.45)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A sheet with slightly uneven edges, always the same ones.
+private struct TornPaper: Shape {
+    func path(in rect: CGRect) -> Path {
+        var random = PaperRandom(seed: 31)
+        func side(from start: CGPoint, to end: CGPoint) -> [CGPoint] {
+            let isLevel = abs(end.x - start.x) > abs(end.y - start.y)
+            return (0..<12).map { step in
+                let share = CGFloat(step) / 12, dent = random.next() * 3
+                let x = start.x + (end.x - start.x) * share, y = start.y + (end.y - start.y) * share
+                return isLevel ? CGPoint(x: x, y: y + (y < rect.midY ? dent : -dent)) : CGPoint(x: x + (x < rect.midX ? dent : -dent), y: y)
+            }
+        }
+        let corners = [
+            CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+            CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)
+        ]
+        var path = Path()
+        path.addLines(corners.indices.flatMap { side(from: corners[$0], to: corners[($0 + 1) % 4]) })
+        path.closeSubpath()
+        return path
+    }
+}
+
+private extension Font {
+    static func paper(_ size: CGFloat, isBold: Bool = false) -> Font {
+        .custom(isBold ? Theme.boldFont : Theme.font, size: size)
+    }
+}

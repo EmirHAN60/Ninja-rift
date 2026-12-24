@@ -1,6 +1,6 @@
 import Foundation
 
-/// The places of everything in a level. `LEVEL`, `COMBAT` and `CHAIN` in Web/index.html hold the same positions.
+/// The places of everything in a level. `LEVEL` to `STAGE4`, `COMBAT` and `CHAIN` in Web/index.html hold the same positions.
 struct LevelLayout {
     struct Solid {
         let left, bottom, right, top: Double
@@ -16,11 +16,20 @@ struct LevelLayout {
 
     struct EnemySpot {
         let x, y: Double
-        /// Wears the ornate Oni mask. The rules are the same for all enemies.
-        var isElite = false
+        var role = EnemyRole.sword
     }
 
-    let start: Spot
+    /// What makes a level a stage of the game: hearts, a score and a place in the menu.
+    struct Stage {
+        /// Counts from 1.
+        let number: Int
+        /// The time in seconds that still earns a time bonus.
+        let par: Double
+        /// The scores for the second and the third star.
+        let stars: [Int]
+    }
+
+    var start: Spot
     let solids: [Solid]
     let ink: [Ink]
     /// Passing a lantern lights it. A fall into the ink leads back to the last one.
@@ -36,22 +45,9 @@ struct LevelLayout {
     var isReady = false
     /// The view holds still around this place. Without a value it follows the ninja.
     var viewCenter: Double?
+    var stage: Stage?
 
-    /// The level the game opens with.
-    static var opening: LevelLayout {
-        var level = GameConfig.standard.test.opening
-        #if DEBUG
-        // For screenshots: `-level stage`, `-level combat` or `-level chain`.
-        if let name = UserDefaults.standard.string(forKey: "level") { level = GameConfig.Test.Level(rawValue: name) ?? level }
-        #endif
-        switch level {
-        case .chain: return chainTest
-        case .combat: return combatTest
-        case .stage: return firstStage
-        }
-    }
-
-    /// The first stage: climbs, jumps over ink, pillars, guards and the Oni in front of the gate.
+    /// The first stage: climbs, jumps over ink, pillars, guards and a gate.
     static let firstStage = LevelLayout(
         start: Spot(x: 80, y: 0),
         solids: [
@@ -78,7 +74,7 @@ struct LevelLayout {
             Solid(left: 8160, bottom: 440, right: 8400, top: 760),
             Solid(left: 8370, bottom: 910, right: 8400, top: 1560),
             Solid(left: 8520, bottom: 440, right: 9130, top: 1300),
-            // The last jumps, a guard and the Oni.
+            // The last jumps and two guards.
             Solid(left: 9270, bottom: 980, right: 9480, top: 1300),
             Solid(left: 9630, bottom: 980, right: 11400, top: 1300)
         ],
@@ -112,9 +108,10 @@ struct LevelLayout {
             EnemySpot(x: 7890, y: 760),
             EnemySpot(x: 8990, y: 1300),
             EnemySpot(x: 10090, y: 1300),
-            EnemySpot(x: 10370, y: 1300, isElite: true)
+            EnemySpot(x: 10370, y: 1300)
         ],
-        finish: Spot(x: 10740, y: 1300)
+        finish: Spot(x: 10740, y: 1300),
+        stage: Stage(number: 1, par: 90, stars: [2100, 2450])
     )
 
     /// The combat test: four enemies at different heights, a climb and a gate.

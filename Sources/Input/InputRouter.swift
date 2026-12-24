@@ -5,7 +5,7 @@ import Foundation
 /// Positions are in view units with y pointing down.
 final class InputRouter {
     enum Press {
-        case jump, attack, slam, restart
+        case jump, attack, slam, restart, pause
     }
 
     enum Key {
@@ -56,7 +56,7 @@ final class InputRouter {
 
     /// Returns this moment's input. A press is handed over once; steering lasts as long as it is held.
     func take() -> PlayerInput {
-        defer { presses.formIntersection([.restart]) }
+        defer { presses.formIntersection([.restart, .pause]) }
         return PlayerInput(
             steer: steer,
             jump: presses.contains(.jump),
@@ -65,8 +65,9 @@ final class InputRouter {
         )
     }
 
-    /// Whether the restart button was pressed since the last call.
+    /// Whether the restart or the pause button was pressed since the last call.
     func takeRestart() -> Bool { presses.remove(.restart) != nil }
+    func takePause() -> Bool { presses.remove(.pause) != nil }
 
     /// Where the steering thumb rests and how far it steers, for drawing.
     var thumb: (x: Double, y: Double, steer: Double)? {

@@ -1,8 +1,16 @@
 import SpriteKit
 
 /// Runs the rules, moves the view and shows what happened. The rules themselves are in `PlayerController`.
-final class TestLevelScene: SKScene {
+final class LevelScene: SKScene {
     let router: InputRouter
+    /// Called once the result can be shown, and when the pause button was pressed.
+    var onFinish: (PlayerController) -> Void = { _ in }
+    var onPause: () -> Void = {}
+    /// Pause: everything keeps still and nothing that was held goes on by itself.
+    var isHeld = false {
+        didSet { router.releaseAll() }
+    }
+    var isPlaying: Bool { hasStarted && player.movement != .cleared }
     private let player: PlayerController
     private let config: GameConfig
 
@@ -24,7 +32,7 @@ final class TestLevelScene: SKScene {
     private let thumbKnob = PaperArt.thumbKnob()
     private var buttons: [SKSpriteNode] = []
     private var arrows: [SKSpriteNode] = []
-    private var card: CardNode?
+    private let flying: [SKSpriteNode]
 
     private var viewWidth: CGFloat = 800
     private var restingThumb = CGPoint.zero
@@ -40,13 +48,15 @@ final class TestLevelScene: SKScene {
     /// How far it looks up during a climb, or down during a fall.
     private var lead: CGFloat = 0
     private let comboTag = ComboNode()
+    /// Hearts, score and name, only in a stage.
+    private let status: StatusNode?
     private var shake = (time: CGFloat(0), size: CGFloat(0))
 
     #if DEBUG
     private let demo = DemoPilot()
     #endif
 
-    init(config: GameConfig = .standard, level: LevelLayout = .opening, size: CGSize) {
+    init(config: GameConfig = .standard, level: LevelLayout, size: CGSize) {
         self.config = config
         router = InputRouter(config: config.input)
         player = PlayerController(config: config, level: level)
@@ -57,6 +67,8 @@ final class TestLevelScene: SKScene {
         tears = level.enemies.map(TearNode.init)
         lanterns = level.lanterns.map(LanternNode.init)
         inks = level.ink.map(InkNode.init)
+        flying = (0..<config.arrow.most).map { _ in PaperArt.flyingArrow() }
+        status = level.stage.map { StatusNode(name: L10n.stageName($0.number), hearts: config.hearts.most) }
         super.init(size: size)
         scaleMode = .resizeFill
         backgroundColor = Theme.skyLow
@@ -89,21 +101,30 @@ final class TestLevelScene: SKScene {
         if let finish = level.finish { place(PaperArt.gate(), at: pt(finish.x + 40, finish.y), Layer.gate) }
         if level.returnAfter != nil {
             place(SignNode(title: L10n.signDash, how: L10n.signAttackHow), at: pt(200, 0), Layer.sign)
-        } else if !level.isReady {
+        } else if level.stage?.number == 1 {
             place(SignNode(title: L10n.signAttack, how: L10n.signAttackHow), at: pt(390, 0), Layer.sign)
             place(SignNode(title: L10n.signWalls, how: L10n.signWallsHow), at: pt(930, 0), Layer.sign)
             place(SignNode(title: L10n.signSlam, how: L10n.signSlamHow), at: pt(1640, 400), Layer.sign)
             place(SignNode(title: L10n.signInk, how: L10n.signWallsHow), at: pt(2370, 400), Layer.sign)
+        } else if level.stage?.number == 2 {
+            place(SignNode(title: L10n.signSpear, how: L10n.signSpearHow), at: pt(450, 0), Layer.sign)
+            place(SignNode(title: L10n.signArcher, how: L10n.signArcherHow), at: pt(1010, 0), Layer.sign)
+            place(SignNode(title: L10n.signShield, how: L10n.signShieldHow), at: pt(5010, 380), Layer.sign)
         }
         if let target { place(target, at: target.position, Layer.target) }
         enemies.forEach { place($0, at: $0.position, Layer.target) }
         if !level.isReady { tears.forEach { place($0, at: $0.position, Layer.tear) } }
         lanterns.forEach { place($0, at: $0.position, Layer.lantern) }
         inks.forEach { place($0, at: $0.position, Layer.ink) }
+        flying.forEach { place($0, at: .zero, Layer.arrow) }
         place(ninja, at: .zero, Layer.ninja)
         place(effects, at: .zero, 0)
         comboTag.zPosition = Layer.buttons
         stage.addChild(comboTag)
+        if let status {
+            status.zPosition = Layer.buttons
+            stage.addChild(status)
+        }
         veil.anchorPoint = .zero
         veil.zPosition = Layer.veil
         veil.alpha = 0
@@ -141,7 +162,8 @@ final class TestLevelScene: SKScene {
         router.buttons = [
             InputRouter.Button(press: .jump, x: right - 62, y: bottom - 66, radius: 38, reach: 50),
             InputRouter.Button(press: .attack, x: right - 158, y: bottom - 58, radius: 34, reach: 46),
-            InputRouter.Button(press: .restart, x: right - 34, y: 34, radius: 19, reach: 28)
+            InputRouter.Button(press: .restart, x: right - 34, y: 34, radius: 19, reach: 28),
+            InputRouter.Button(press: .pause, x: right - 92, y: 34, radius: 19, reach: 28)
         ]
         let left = Double(insets.left / scale)
         router.arrows = config.input.mouseArrows ? [
@@ -149,6 +171,7 @@ final class TestLevelScene: SKScene {
             InputRouter.Arrow(way: 1, x: left + 158, y: bottom - 56, radius: 36, reach: 44)
         ] : []
         comboTag.position = pt(CGFloat(left) + 18, CGFloat(config.camera.viewHeight) - 18)
+        status?.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 14)
         restingThumb = pt(CGFloat(left) + 92, CGFloat(config.camera.viewHeight - bottom) + 60)
         buttons.forEach { $0.removeFromParent() }
         buttons = router.buttons.map { button in
@@ -167,30 +190,26 @@ final class TestLevelScene: SKScene {
             return node
         }
         placeCamera()
-        showCard()
+        hideOrShowControls()
     }
 
     // MARK: Start and restart
 
-    /// The first press starts the run, and a press after the finish starts the next one.
-    /// Returns whether the press was used up here.
-    func menuPress() -> Bool {
-        if !hasStarted {
-            startRun()
-            return true
-        }
-        guard player.movement == .cleared else { return false }
-        if player.canRestart { startRun() }
-        return true
-    }
-
     func startRun() {
         player.restart()
         hasStarted = true
+        if isHeld { isHeld = false }
         router.clearPresses()
         spareTime = 0
         resetView()
-        showCard()
+        hideOrShowControls()
+    }
+
+    /// Back to the still level behind the main menu.
+    func stopRun() {
+        startRun()
+        hasStarted = false
+        hideOrShowControls()
     }
 
     private func resetView() {
@@ -206,35 +225,11 @@ final class TestLevelScene: SKScene {
         placeCamera()
     }
 
-    private var goal: String {
-        if player.level.isReady { return L10n.goalChain }
-        return player.level.returnAfter == nil ? L10n.goal : L10n.goalCombat
-    }
-
-    private func showCard() {
-        card?.removeFromParent()
-        card = nil
-        let isDone = player.canRestart
-        let isPlaying = hasStarted && player.movement != .cleared
+    private func hideOrShowControls() {
         (buttons + arrows).forEach { $0.isHidden = !isPlaying }
         // The mouse arrows take the place of the thumb track.
         [thumbTrack, thumbKnob].forEach { $0.isHidden = !isPlaying || !arrows.isEmpty }
-        guard !hasStarted || isDone else { return }
-        let width = min(470, viewWidth - 40).rounded()
-        let node = hasStarted
-            ? CardNode(
-                title: L10n.done,
-                text: L10n.result(
-                    cuts: player.cuts, skipped: player.skipped, falls: player.falls,
-                    seconds: player.time - player.clearedTime
-                ),
-                action: L10n.again, width: width
-            )
-            : CardNode(title: L10n.title, text: goal, action: L10n.start, width: width)
-        node.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 148)
-        node.zPosition = Layer.card
-        stage.addChild(node)
-        card = node
+        status?.isHidden = !hasStarted
     }
 
     // MARK: Every frame
@@ -242,10 +237,15 @@ final class TestLevelScene: SKScene {
     override func update(_ currentTime: TimeInterval) {
         let elapsed = min(0.05, max(0, currentTime - (lastTime ?? currentTime)))
         lastTime = currentTime
+        guard !isHeld else { return }
         if hasStarted, router.takeRestart() { startRun() }
+        if router.takePause(), isPlaying {
+            onPause()
+            return
+        }
         #if DEBUG
         if demo.isActive {
-            demo.play(player, start: { _ = menuPress() }, advance: { advance(1.0 / 60, input: $0) })
+            demo.play(player, advance: { advance(1.0 / 60, input: $0) })
             return
         }
         #endif
@@ -271,7 +271,8 @@ final class TestLevelScene: SKScene {
                 ninja.leaveTrail(player, from: previous, wasDashing: wasDashing)
                 given = given.map { PlayerInput(steer: $0.steer) }
                 player.events.forEach(react)
-                if player.canRestart != couldRestart || (player.movement == .cleared) != wasCleared { showCard() }
+                if (player.movement == .cleared) != wasCleared { hideOrShowControls() }
+                if player.canRestart, !couldRestart { onFinish(player) }
             }
         }
         let share = hasStarted ? CGFloat(spareTime / config.tick) : 1
@@ -289,7 +290,15 @@ final class TestLevelScene: SKScene {
         for ink in inks where abs(ink.position.x - camera2D.x - viewWidth / 2) < viewWidth + 900 { ink.update(clock: clock) }
         veil.alpha = max(0, veil.alpha - step / 0.4)
         showControls()
+        for (index, node) in flying.enumerated() {
+            node.isHidden = index >= player.arrows.count
+            guard !node.isHidden else { continue }
+            let arrow = player.arrows[index]
+            node.position = pt(CGFloat(arrow.x), CGFloat(arrow.y))
+            node.xScale = CGFloat(arrow.way)
+        }
         comboTag.show(player)
+        status?.show(player)
         effects.update(step)
         moveCamera(step)
     }
@@ -330,6 +339,11 @@ final class TestLevelScene: SKScene {
             effects.blot(at: pt(x, y + 104), count: 5, speed: 80, color: Theme.torn)
         case .paperCurled:
             effects.blot(at: pt(x, y + 60), count: 14, speed: 150, color: Theme.torn)
+        case .shieldTorn:
+            effects.blot(at: pt(x - CGFloat(player.facing) * 20, y + 44), count: 18, speed: 220, color: Theme.torn)
+            startShake(config.camera.wallShake)
+        case .arrowCut:
+            effects.blot(at: pt(x, y), count: 7, speed: 150, color: Theme.straw)
         case .enemyCut:
             effects.blot(at: pt(x, y + 32), count: 24, speed: 260, color: Theme.ink)
         case .lanternLit:

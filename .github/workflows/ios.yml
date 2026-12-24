@@ -66,15 +66,24 @@ jobs:
           sleep 15
           shot 00-start
           number=1
-          for moment in attack slide bounce slam blade slit curl step enemy cut ink climb pillars edge fall oni finish; do
-            shot "$(printf %02d $number)-$moment" -level stage -demoUntil "$moment"
+          for moment in attack slide bounce slam blade slit curl step enemy cut ink climb pillars edge fall last finish; do
+            shot "$(printf %02d $number)-$moment" -level stage1 -demoUntil "$moment"
             number=$((number + 1))
           done
           for moment in second third fourth warning strike dash combo chain; do
             shot "combat-$moment" -level combat -demoUntil "$moment"
           done
           shot chain-test -level chain -demoUntil ready
-          shot finish-turkish -level stage -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR
+          shot stage2-spear -level stage2 -from 700,0 -demoUntil look
+          shot stage2-spear-hit -level stage2 -from 700,0 -demoUntil hit
+          shot stage2-archer -level stage2 -from 3990,380 -demoUntil arrow
+          shot stage2-shield -level stage2 -from 5010,380 -demoUntil look
+          shot stage2-shield-torn -level stage2 -from 5010,380 -demoUntil torn
+          shot stage3-pause -level stage3 -demoUntil pause
+          shot stage4-start -level stage4 -demoUntil ready
+          shot menu-after-finish
+          shot menu-turkish -AppleLanguages "(tr)" -AppleLocale tr_TR
+          shot finish-turkish -level stage1 -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR
 
       # Lets tools that can read logs, but not download artifacts, see the pictures.
       - name: Print small screenshots to the log
