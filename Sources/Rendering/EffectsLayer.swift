@@ -1,6 +1,6 @@
 import SpriteKit
 
-/// Ink blots, the bending wall, and the ink ring and folds of a ground slam. Short effects that never cover a ledge.
+/// Ink blots, the line of a cut, the bending wall, and the ink ring and folds of a ground slam. Short effects that never cover a ledge.
 final class EffectsLayer: SKNode {
     private struct Blot {
         let node: SKSpriteNode
@@ -27,12 +27,24 @@ final class EffectsLayer: SKNode {
     private let foldFan = SKShapeNode.stroke(Theme.torn, width: 1.8)
     private var fold: (x: CGFloat, y: CGFloat, solid: LevelLayout.Solid, age: CGFloat)?
 
+    private static let cutTime: CGFloat = 0.14
+    /// Lines of light through what was cut: a red rim and a bright core.
+    private let cutLines = (0..<4).map { _ in (rim: SKShapeNode.area(Theme.red), core: SKShapeNode.area(Theme.blade)) }
+    private var cuts: [(place: CGPoint, way: CGFloat, age: CGFloat)?] = Array(repeating: nil, count: 4)
+    private var nextCut = 0
+
     init(level: LevelLayout) {
         self.level = level
         super.init()
         for (order, node) in [flexArea, flexEdge, foldFan, ringInner, ringOuter, foldDark, foldLight].enumerated() {
             node.zPosition = Layer.fold + CGFloat(order) * 0.1
             addChild(node)
+        }
+        for line in cutLines {
+            line.rim.zPosition = Layer.blots - 1
+            line.core.zPosition = Layer.blots - 0.9
+            addChild(line.rim)
+            addChild(line.core)
         }
         reset()
     }
@@ -43,8 +55,10 @@ final class EffectsLayer: SKNode {
     func reset() {
         flex = nil
         fold = nil
+        cuts = cuts.map { _ in nil }
         showFlex()
         showFold()
+        showCuts()
     }
 
     // MARK: Start effects
@@ -66,6 +80,12 @@ final class EffectsLayer: SKNode {
                 node: node, velocity: CGVector(dx: cos(way) * pace, dy: sin(way) * pace), life: .random(in: 0.35...0.75)
             ))
         }
+    }
+
+    /// A thin line of light through what was hit, for a tenth of a second.
+    func cutLine(at place: CGPoint, way: CGFloat) {
+        cuts[nextCut] = (place, way, 0)
+        nextCut = (nextCut + 1) % cuts.count
     }
 
     /// The paper of the wall gives way for a moment.
@@ -103,8 +123,33 @@ final class EffectsLayer: SKNode {
         if let age = flex?.age, age > Self.flexTime { flex = nil }
         fold?.age += elapsed
         if let age = fold?.age, age > Self.foldTime { fold = nil }
+        for index in cuts.indices {
+            cuts[index]?.age += elapsed
+            if let age = cuts[index]?.age, age >= Self.cutTime { cuts[index] = nil }
+        }
+        showCuts()
         showFlex()
         showFold()
+    }
+
+    private func showCuts() {
+        for (line, cut) in zip(cutLines, cuts) {
+            line.rim.isHidden = cut == nil
+            line.core.isHidden = cut == nil
+            guard let cut else { continue }
+            let share = cut.age / Self.cutTime, long = 78 * (1 - pow(1 - min(1, share * 3), 2)), thick = 5 * (1 - share)
+            /// A long thin diamond along the slope of the cut.
+            func diamond(_ grow: CGFloat) -> CGPath {
+                let corners: [(CGFloat, CGFloat)] = [(-long - grow, 0), (0, thick + grow * 0.5), (long + grow, 0), (0, -thick - grow * 0.5)]
+                return .closed(corners.map { far, wide in
+                    pt(cut.place.x + cut.way * (far * 0.905 - wide * 0.47), cut.place.y + far * 0.425 + wide)
+                })
+            }
+            line.rim.path = diamond(5)
+            line.core.path = diamond(0)
+            line.rim.alpha = min(1, 2 * (1 - share))
+            line.core.alpha = line.rim.alpha
+        }
     }
 
     private func showFlex() {

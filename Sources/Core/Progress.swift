@@ -28,13 +28,16 @@ struct Progress: Codable, Equatable {
 
 /// Keeps the progress on this device.
 struct ProgressStore {
-    private static let key = "progress"
+    private static let key = "progress", soundKey = "isSoundOn"
     var defaults = UserDefaults.standard
 
     /// Data that cannot be read counts as a new game.
     func load() -> Progress {
         defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Progress.self, from: $0) } ?? Progress()
     }
+
+    var isSoundOn: Bool { defaults.object(forKey: Self.soundKey) as? Bool ?? true }
+    func saveSound(_ isOn: Bool) { defaults.set(isOn, forKey: Self.soundKey) }
 
     func save(_ progress: Progress) {
         guard let data = try? JSONEncoder().encode(progress) else { return }

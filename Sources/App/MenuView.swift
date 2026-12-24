@@ -3,8 +3,19 @@ import SwiftUI
 /// The paper sheet over the game: main menu, pause and result.
 struct MenuView: View {
     @ObservedObject var model: GameModel
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
     var body: some View {
+        ZStack {
+            sheets
+        }
+        .animation(isCalm ? nil : .easeOut(duration: 0.24), value: model.screen)
+        .environment(\.pressSound) { model.play(.press) }
+    }
+
+    /// A sheet rises into view. It leaves at once, so it never covers the first moments of play.
+    @ViewBuilder
+    private var sheets: some View {
         if let screen = model.screen {
             ZStack {
                 Color(uiColor: Theme.ink).opacity(0.5).ignoresSafeArea()
@@ -17,6 +28,7 @@ struct MenuView: View {
             }
             .foregroundStyle(Color(uiColor: Theme.ink))
             .accessibilityAddTraits(.isModal)
+            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 18)), removal: .identity))
         }
     }
 
@@ -63,6 +75,10 @@ private struct MainMenu: View {
                 Button(L10n.practiceChain) { model.open(.chainTest) }
                 Button(L10n.practiceCombat) { model.open(.combatTest) }
                 Button(L10n.practiceOni) { model.open(.oniStage) }
+                Button { model.switchSound() } label: {
+                    Image(systemName: model.isSoundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                }
+                .accessibilityLabel(L10n.sound(model.isSoundOn))
             }
             .buttonStyle(PaperButton())
         }
@@ -94,15 +110,16 @@ private struct StageButton: View {
 }
 
 private struct PauseMenu: View {
-    let model: GameModel
+    @ObservedObject var model: GameModel
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             Text(L10n.paused).font(.paper(34, isBold: true)).accessibilityAddTraits(.isHeader)
             Button { model.resume() } label: { Text(L10n.resume).frame(maxWidth: .infinity) }
                 .buttonStyle(PaperButton(isMain: true))
             Button { model.restart() } label: { Text(L10n.restart).frame(maxWidth: .infinity) }
             Button { model.showMenu() } label: { Text(L10n.menu).frame(maxWidth: .infinity) }
+            Button { model.switchSound() } label: { Text(L10n.sound(model.isSoundOn)).frame(maxWidth: .infinity) }
         }
         .buttonStyle(PaperButton())
     }
@@ -181,6 +198,7 @@ private struct Stars: View {
 private struct PaperButton: ButtonStyle {
     var isMain = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.pressSound) private var pressSound
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -195,6 +213,21 @@ private struct PaperButton: ButtonStyle {
             .brightness(configuration.isPressed ? -0.08 : 0)
             .opacity(isEnabled ? 1 : 0.45)
             .contentShape(Rectangle())
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                if isPressed { pressSound() }
+            }
+    }
+}
+
+private struct PressSoundKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+private extension EnvironmentValues {
+    /// What every button plays.
+    var pressSound: () -> Void {
+        get { self[PressSoundKey.self] }
+        set { self[PressSoundKey.self] = newValue }
     }
 }
 

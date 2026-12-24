@@ -1,12 +1,7 @@
 import UIKit
 
+/// Colors that are the same everywhere. What changes from stage to stage is in `StageTone`.
 enum Theme {
-    static let skyTop = UIColor(hex: 0xE9B98C)
-    static let skyLow = UIColor(hex: 0xF6E6C6)
-    static let sun = UIColor(hex: 0xD9472F)
-    static let ridges = [UIColor(hex: 0xC9A08F), UIColor(hex: 0x8F7F8F), UIColor(hex: 0x5A5F7D)]
-    static let face = UIColor(hex: 0x2F3C5C)
-    static let faceDeep = UIColor(hex: 0x222B45)
     static let top = UIColor(hex: 0xF8EED8)
     static let grip = UIColor(hex: 0xE0B35A)
     static let ink = UIColor(hex: 0x17151C)

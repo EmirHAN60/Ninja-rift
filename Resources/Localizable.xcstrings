@@ -698,6 +698,40 @@
         }
       }
     },
+    "sound.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound: off"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses: kapalı"
+          }
+        }
+      }
+    },
+    "sound.on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound: on"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses: açık"
+          }
+        }
+      }
+    },
     "stage" : {
       "extractionState" : "manual",
       "localizations" : {

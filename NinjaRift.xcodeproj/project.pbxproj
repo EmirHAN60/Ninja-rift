@@ -14,8 +14,12 @@
 		78315ED68E8C54BB7F2AAB28 /* MenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8519F7394FCAF6FDE08784E4 /* MenuView.swift */; };
 		5694D0CBB94B651B008A31D0 /* NinjaRiftApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */; };
 		57859E492663C5963141E873 /* TouchProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694624C7F76DA2E09869CE7E /* TouchProbe.swift */; };
+		94DF476F82408DCB0DC577E5 /* SoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AC130F8B6DC44B55DD6B3A /* SoundPlayer.swift */; };
+		5028DEECF8198BF48EFE8A03 /* SoundRecipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC95CE88CCC0B9761E7BB52D /* SoundRecipe.swift */; };
+		A827D8B4E61C2E68362465A7 /* SoundSynth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ECF74FB986A00C3DBDA508A /* SoundSynth.swift */; };
 		E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618517D5C2EFEA1FB54A746F /* GameConfig.swift */; };
 		70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE25972679464DB64F8EA8A /* LevelLayout.swift */; };
+		1D4F72F59FB8A92B35AD5044 /* StageTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 948BF8078B79AB95A0F9B6D2 /* StageTone.swift */; };
 		53C82CA7CD8C69984BF26060 /* Stages.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DB5A11D79792A0FC13AD41 /* Stages.swift */; };
 		943DECC19E6318B7A8962E79 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFB2B86B758D052086894A50 /* Theme.swift */; };
 		831FD409A049E10F63FC1EA4 /* PlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */; };
@@ -30,13 +34,16 @@
 		E1BDD9F45291FB876BFA3045 /* PaperArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A198A302BCE69979741111 /* PaperArt.swift */; };
 		81FD7BCD55DA6080C4B40B87 /* PaperText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9198235D9875E936C56108DF /* PaperText.swift */; };
 		7CABE0644D5341C7EA45215E /* PropNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E31B2FD2E285D9E2A44A590A /* PropNodes.swift */; };
+		37E6BFF61A4F62833CE2F0D9 /* Scenery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B84AF74BE1A1A88729D8912 /* Scenery.swift */; };
 		5EB094D6C3AE75B0874CAF9A /* ShapeTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */; };
 		B67F7DAAA5AD62B173720054 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 180019927AE4282F6762E6A4 /* Assets.xcassets */; };
 		3891482D5A2514016C61AC6C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */; };
+		D7F1972F78214FA10003A72A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CB7644DDC35D41EEF009AE7F /* PrivacyInfo.xcprivacy */; };
 		BEF3F98F9DB3B406EC37A0B8 /* CombatFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */; };
 		802DD4CAD97DB868511EB650 /* InputRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22FA17F8305716A593825CDC /* InputRouterTests.swift */; };
 		69F2E2A06BB1DD5B528B6CC2 /* OniTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32D4CB808BCC512D39366F5F /* OniTests.swift */; };
 		9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */; };
+		3F56E98D392C1B28C19B6305 /* PolishTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117791BDF2CA35B4BB7ABCDC /* PolishTests.swift */; };
 		1AE79458B6589FCB1E62DC74 /* StageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F3B0B4AC8324F9777716540 /* StageTests.swift */; };
 		FACEC85EE35812EC5CCAC9B3 /* recorded-runs.json in Resources */ = {isa = PBXBuildFile; fileRef = 1D041962697610FB747FFC69 /* recorded-runs.json */; };
 		C280DF951471D0580B0D200F /* Fingers.m in Sources */ = {isa = PBXBuildFile; fileRef = 62688D2EF616B50BF9F757AE /* Fingers.m */; };
@@ -68,8 +75,12 @@
 		8519F7394FCAF6FDE08784E4 /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuView.swift; sourceTree = "<group>"; };
 		056C5A6CF396F363306C2D01 /* NinjaRiftApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NinjaRiftApp.swift; sourceTree = "<group>"; };
 		694624C7F76DA2E09869CE7E /* TouchProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchProbe.swift; sourceTree = "<group>"; };
+		C0AC130F8B6DC44B55DD6B3A /* SoundPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundPlayer.swift; sourceTree = "<group>"; };
+		EC95CE88CCC0B9761E7BB52D /* SoundRecipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundRecipe.swift; sourceTree = "<group>"; };
+		5ECF74FB986A00C3DBDA508A /* SoundSynth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSynth.swift; sourceTree = "<group>"; };
 		618517D5C2EFEA1FB54A746F /* GameConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameConfig.swift; sourceTree = "<group>"; };
 		7EE25972679464DB64F8EA8A /* LevelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelLayout.swift; sourceTree = "<group>"; };
+		948BF8078B79AB95A0F9B6D2 /* StageTone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTone.swift; sourceTree = "<group>"; };
 		B9DB5A11D79792A0FC13AD41 /* Stages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stages.swift; sourceTree = "<group>"; };
 		CFB2B86B758D052086894A50 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		05FC5A207F0D1AAB5B9BE6CE /* PlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerController.swift; sourceTree = "<group>"; };
@@ -84,14 +95,17 @@
 		F4A198A302BCE69979741111 /* PaperArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperArt.swift; sourceTree = "<group>"; };
 		9198235D9875E936C56108DF /* PaperText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperText.swift; sourceTree = "<group>"; };
 		E31B2FD2E285D9E2A44A590A /* PropNodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropNodes.swift; sourceTree = "<group>"; };
+		9B84AF74BE1A1A88729D8912 /* Scenery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scenery.swift; sourceTree = "<group>"; };
 		FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeTools.swift; sourceTree = "<group>"; };
 		180019927AE4282F6762E6A4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		CB7644DDC35D41EEF009AE7F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A45E1B46A16405E5A6F41439 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		8F3A4DA01B5874D76A649AFA /* CombatFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CombatFlowTests.swift; sourceTree = "<group>"; };
 		22FA17F8305716A593825CDC /* InputRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouterTests.swift; sourceTree = "<group>"; };
 		32D4CB808BCC512D39366F5F /* OniTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OniTests.swift; sourceTree = "<group>"; };
 		BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControllerTests.swift; sourceTree = "<group>"; };
+		117791BDF2CA35B4BB7ABCDC /* PolishTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishTests.swift; sourceTree = "<group>"; };
 		5F3B0B4AC8324F9777716540 /* StageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTests.swift; sourceTree = "<group>"; };
 		1D041962697610FB747FFC69 /* recorded-runs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recorded-runs.json"; sourceTree = "<group>"; };
 		3EE6D61DDD8108172054E5A2 /* Fingers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Fingers.h; sourceTree = "<group>"; };
@@ -142,11 +156,22 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		ED9529179410DD096430005D /* Audio */ = {
+			isa = PBXGroup;
+			children = (
+				C0AC130F8B6DC44B55DD6B3A /* SoundPlayer.swift */,
+				EC95CE88CCC0B9761E7BB52D /* SoundRecipe.swift */,
+				5ECF74FB986A00C3DBDA508A /* SoundSynth.swift */,
+			);
+			path = Audio;
+			sourceTree = "<group>";
+		};
 		AAA8E3F34C989AF09CEBCFED /* Config */ = {
 			isa = PBXGroup;
 			children = (
 				618517D5C2EFEA1FB54A746F /* GameConfig.swift */,
 				7EE25972679464DB64F8EA8A /* LevelLayout.swift */,
+				948BF8078B79AB95A0F9B6D2 /* StageTone.swift */,
 				B9DB5A11D79792A0FC13AD41 /* Stages.swift */,
 				CFB2B86B758D052086894A50 /* Theme.swift */,
 			);
@@ -189,6 +214,7 @@
 				F4A198A302BCE69979741111 /* PaperArt.swift */,
 				9198235D9875E936C56108DF /* PaperText.swift */,
 				E31B2FD2E285D9E2A44A590A /* PropNodes.swift */,
+				9B84AF74BE1A1A88729D8912 /* Scenery.swift */,
 				FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */,
 			);
 			path = Rendering;
@@ -198,6 +224,7 @@
 			isa = PBXGroup;
 			children = (
 				04AD1E4C56FFF72E5D4B8190 /* App */,
+				ED9529179410DD096430005D /* Audio */,
 				AAA8E3F34C989AF09CEBCFED /* Config */,
 				9E280F92B75A29BAA4F3EC6E /* Core */,
 				56B0569A87AD89835F2DFCD5 /* Input */,
@@ -212,6 +239,7 @@
 			children = (
 				180019927AE4282F6762E6A4 /* Assets.xcassets */,
 				EF69B6CFCBE09099D88609F7 /* Localizable.xcstrings */,
+				CB7644DDC35D41EEF009AE7F /* PrivacyInfo.xcprivacy */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -231,6 +259,7 @@
 				22FA17F8305716A593825CDC /* InputRouterTests.swift */,
 				32D4CB808BCC512D39366F5F /* OniTests.swift */,
 				BA17D507673D93D8C4DA16ED /* PlayerControllerTests.swift */,
+				117791BDF2CA35B4BB7ABCDC /* PolishTests.swift */,
 				5F3B0B4AC8324F9777716540 /* StageTests.swift */,
 				1D041962697610FB747FFC69 /* recorded-runs.json */,
 			);
@@ -376,6 +405,7 @@
 			files = (
 				B67F7DAAA5AD62B173720054 /* Assets.xcassets in Resources */,
 				3891482D5A2514016C61AC6C /* Localizable.xcstrings in Resources */,
+				D7F1972F78214FA10003A72A /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -401,8 +431,12 @@
 				78315ED68E8C54BB7F2AAB28 /* MenuView.swift in Sources */,
 				5694D0CBB94B651B008A31D0 /* NinjaRiftApp.swift in Sources */,
 				57859E492663C5963141E873 /* TouchProbe.swift in Sources */,
+				94DF476F82408DCB0DC577E5 /* SoundPlayer.swift in Sources */,
+				5028DEECF8198BF48EFE8A03 /* SoundRecipe.swift in Sources */,
+				A827D8B4E61C2E68362465A7 /* SoundSynth.swift in Sources */,
 				E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */,
 				70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */,
+				1D4F72F59FB8A92B35AD5044 /* StageTone.swift in Sources */,
 				53C82CA7CD8C69984BF26060 /* Stages.swift in Sources */,
 				943DECC19E6318B7A8962E79 /* Theme.swift in Sources */,
 				831FD409A049E10F63FC1EA4 /* PlayerController.swift in Sources */,
@@ -417,6 +451,7 @@
 				E1BDD9F45291FB876BFA3045 /* PaperArt.swift in Sources */,
 				81FD7BCD55DA6080C4B40B87 /* PaperText.swift in Sources */,
 				7CABE0644D5341C7EA45215E /* PropNodes.swift in Sources */,
+				37E6BFF61A4F62833CE2F0D9 /* Scenery.swift in Sources */,
 				5EB094D6C3AE75B0874CAF9A /* ShapeTools.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -429,6 +464,7 @@
 				802DD4CAD97DB868511EB650 /* InputRouterTests.swift in Sources */,
 				69F2E2A06BB1DD5B528B6CC2 /* OniTests.swift in Sources */,
 				9600F0AC4D53A0320921D538 /* PlayerControllerTests.swift in Sources */,
+				3F56E98D392C1B28C19B6305 /* PolishTests.swift in Sources */,
 				1AE79458B6589FCB1E62DC74 /* StageTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

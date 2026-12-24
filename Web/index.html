@@ -31,6 +31,7 @@ button:hover{filter:brightness(1.06)}button:focus-visible{outline:4px solid #e0a
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:14px}
 dl{display:grid;grid-template-columns:1fr auto;gap:2px 20px;text-align:left;font-size:19px}dd{margin:0;text-align:right}dt.score,dd.score{font-size:26px;font-weight:700;border-top:2px solid #17151c}
 .note{color:#b02c1d}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}@media(prefers-reduced-motion:no-preference){section{animation:rise .24s cubic-bezier(.2,.8,.3,1)}}
 @media(max-height:760px){.result{max-width:640px;grid-template-columns:repeat(3,1fr);padding:12px 26px 16px}.result h2,.result .note,.result p,.result .stars,.result dl{grid-column:1/-1}.result .stars{font-size:28px}}
 @media(max-height:480px){#screen{padding:6px 12px}section{padding:8px 20px 10px}h1{font-size:32px}section p{font-size:17px}.menu .main{margin:6px 0;padding:5px 16px}.stages button{padding:4px 6px}.row{margin-top:7px}.pause{gap:6px}.result{gap:4px 8px}.result h2{font-size:24px}.result button{padding:4px 8px}.result .stars{font-size:22px}dl{font-size:17px;gap:0 14px;grid-template-columns:1fr auto 1fr auto}dt.score{grid-column:1/4}dt:nth-of-type(even):not(.score){padding-left:14px}}
 </style>
@@ -117,7 +118,7 @@ const CONFIG = {
   finish: { restartDelay: 0.5, braking: 420 },
   camera: {
     viewHeight: 420, ahead: 110, followLook: 2, lift: 105, headroom: 170, footroom: 20, roomBelow: 80, roomAbove: 50, followX: 5, followY: 7,
-    climbLead: 60, fallLead: 80, leadFollow: 5,
+    climbLead: 0, climbroom: 25, shaft: 300, fallLead: 80, leadFollow: 5,
     slamShake: 5, wallShake: 1.5, shakeTime: 0.18
   }
 };
@@ -1169,6 +1170,97 @@ class PlayerController {
   }
 }
 // ===== END OF RULES =====
+// ---- Sound -------------------------------------------------------------
+// Every sound is computed from layers, no recordings. `SoundRecipe` in Swift holds the same numbers.
+// A layer: kind, start, length, attack (s), frequency from and to (Hz), gain, resonance of the noise.
+const SOUNDS = {
+  slash1: { level: 0.34, layers: [['noise', 0, 0.14, 0.02, 2200, 5200, 1, 1.4]] },
+  slash2: { level: 0.34, layers: [['noise', 0, 0.14, 0.02, 5000, 2000, 1, 1.4]] },
+  slash3: { level: 0.34, layers: [['noise', 0, 0.11, 0.012, 3200, 6800, 1, 1.8]] },
+  slash4: { level: 0.46, layers: [['noise', 0, 0.22, 0.04, 1100, 4200, 1, 1.2], ['sine', 0, 0.16, 0.02, 190, 90, 0.45, 0]] },
+  dash: { level: 0.4, layers: [['noise', 0, 0.24, 0.05, 600, 2800, 1, 1.1], ['sine', 0, 0.12, 0.01, 240, 420, 0.2, 0]] },
+  cut: { level: 0.7, layers: [['noise', 0, 0.16, 0.002, 3900, 1300, 1, 0.8], ['triangle', 0, 0.09, 0.002, 520, 170, 0.45, 0], ['sine', 0, 0.16, 0.003, 150, 62, 0.8, 0]] },
+  straw: { level: 0.55, layers: [['noise', 0, 0.12, 0.002, 2600, 1500, 1, 0.8], ['triangle', 0, 0.08, 0.002, 330, 190, 0.6, 0]] },
+  shield: { level: 0.7, layers: [['noise', 0, 0.26, 0.004, 1900, 600, 1, 0.7], ['triangle', 0, 0.14, 0.002, 280, 110, 0.7, 0]] },
+  clang: { level: 0.4, layers: [['sine', 0, 0.38, 0.001, 2093, 2080, 0.5, 0], ['sine', 0, 0.3, 0.001, 3170, 3150, 0.4, 0], ['sine', 0, 0.2, 0.001, 4720, 4700, 0.3, 0], ['noise', 0, 0.04, 0.001, 5000, 3000, 0.7, 0.9]] },
+  arrow: { level: 0.38, layers: [['triangle', 0, 0.07, 0.001, 1300, 820, 0.8, 0], ['noise', 0, 0.06, 0.001, 3600, 2400, 0.8, 1]] },
+  jump: { level: 0.2, layers: [['noise', 0, 0.13, 0.02, 500, 1500, 1, 1.2], ['sine', 0, 0.1, 0.01, 260, 430, 0.5, 0]] },
+  wallJump: { level: 0.34, layers: [['sine', 0, 0.12, 0.002, 150, 60, 1, 0], ['noise', 0, 0.1, 0.002, 1100, 420, 0.8, 0.9]] },
+  land: { level: 0.2, layers: [['sine', 0, 0.08, 0.002, 120, 60, 1, 0], ['noise', 0, 0.07, 0.002, 500, 240, 0.8, 0.8]] },
+  dive: { level: 0.32, layers: [['noise', 0, 0.22, 0.03, 3200, 600, 1, 1.4]] },
+  slam: { level: 0.82, layers: [['sine', 0, 0.42, 0.002, 130, 38, 1, 0], ['noise', 0, 0.28, 0.002, 750, 160, 0.9, 0.7], ['noise', 0, 0.06, 0.001, 3200, 1100, 0.5, 0.8]] },
+  hurt: { level: 0.62, layers: [['triangle', 0, 0.22, 0.002, 230, 85, 1, 0], ['noise', 0, 0.16, 0.002, 1300, 450, 0.8, 0.8]] },
+  warn: { level: 0.46, layers: [['sine', 0, 0.06, 0.001, 1240, 1160, 1, 0], ['sine', 0.09, 0.08, 0.001, 1240, 1160, 1, 0], ['noise', 0, 0.02, 0.001, 2500, 2200, 0.5, 1]] },
+  strike: { level: 0.32, layers: [['noise', 0, 0.14, 0.015, 1500, 3600, 1, 1.2]] },
+  tear: { level: 0.24, layers: [['noise', 0, 0.3, 0.12, 1800, 4600, 1, 0.9]] },
+  lantern: { level: 0.4, layers: [['pluck', 0, 0.7, 0.002, 587.3, 587.3, 1, 0], ['pluck', 0.09, 0.8, 0.002, 880, 880, 0.9, 0]] },
+  gate: { level: 0.55, layers: [['pluck', 0, 1, 0.002, 293.7, 293.7, 1, 0], ['pluck', 0.12, 1, 0.002, 440, 440, 0.9, 0], ['pluck', 0.24, 1, 0.002, 587.3, 587.3, 0.9, 0], ['pluck', 0.36, 1.2, 0.002, 880, 880, 0.9, 0]] },
+  fall: { level: 0.5, layers: [['noise', 0, 0.42, 0.01, 520, 140, 1, 0.8], ['sine', 0, 0.3, 0.01, 210, 55, 0.8, 0]] },
+  roar: { level: 0.62, layers: [['triangle', 0, 0.95, 0.12, 98, 58, 1, 0], ['triangle', 0, 0.95, 0.12, 104, 55, 0.9, 0], ['noise', 0, 0.9, 0.1, 380, 170, 0.8, 1.2]] },
+  oniOpen: { level: 0.42, layers: [['sine', 0, 0.9, 0.003, 659.3, 659.3, 1, 0], ['sine', 0, 0.7, 0.003, 1322, 1322, 0.5, 0], ['sine', 0, 0.45, 0.003, 1980, 1980, 0.3, 0]] },
+  wave: { level: 0.36, layers: [['noise', 0, 0.42, 0.12, 260, 900, 1, 1]] },
+  press: { level: 0.26, layers: [['sine', 0, 0.05, 0.001, 720, 640, 1, 0], ['noise', 0, 0.02, 0.001, 1800, 1500, 0.4, 1]] },
+  // A koto note over each cut of a combo, one step higher every time.
+  ...Object.fromEntries([293.7, 349.2, 392, 440, 523.3, 587.3].map((f, i) => ['note' + (i + 1), { level: 0.22, layers: [['pluck', 0, 0.55, 0.002, f, f, 1, 0]] }]))
+};
+const SOUND_RATE = 32000, SOUND_MASTER = 0.75;
+
+/// The quiet bed under each stage: wind, and a few plucked notes (time, frequency, gain) or drums. It loops without a seam.
+const BEDS = [
+  { wind: [420, 0.5], beats: [], notes: [[0.5, 293.7, 1], [2, 440, 0.7], [3.5, 392, 0.8], [6.5, 349.2, 0.8], [8, 293.7, 0.7], [9.5, 220, 0.9]] },
+  { wind: [700, 0.6], beats: [], notes: [[0.5, 440, 0.8], [1.25, 493.9, 0.6], [2, 659.3, 0.8], [5, 587.3, 0.7], [5.75, 493.9, 0.6], [8.5, 329.6, 0.9]] },
+  { wind: [300, 0.9], beats: [], notes: [[1, 196, 1], [4, 233.1, 0.7], [4.75, 293.7, 0.6], [8, 174.6, 0.9]] },
+  { wind: [360, 0.45], beats: [[0, 0.5], [6, 0.5]], notes: [[1, 261.6, 0.8], [1.75, 311.1, 0.7], [2.5, 392, 0.8], [5.5, 523.3, 0.6], [7, 466.2, 0.7], [8.5, 392, 0.7], [10, 311.1, 0.7]] },
+  { wind: [220, 0.7], beats: [[0, 1], [0.75, 0.6], [1.5, 0.8], [3, 1], [4.5, 0.8], [6, 1], [6.75, 0.6], [7.5, 0.8], [9, 1], [10.5, 0.7], [11.25, 0.7]], notes: [[2.25, 146.8, 0.8], [5.25, 155.6, 0.8], [8.25, 146.8, 0.8]] }
+];
+const BED_TIME = 12, BED_LEVEL = 0.13;
+
+/// Adds one layer to the samples. Past the end it goes on at the start, for the loops.
+function addLayer(out, [kind, start, length, attack, from, to, gain, ring], seed) {
+  const r = random(seed), count = Math.floor(length * SOUND_RATE), first = Math.floor(start * SOUND_RATE);
+  let turn = 0, low = 0, band = 0;
+  for (let i = 0; i < count; i++) {
+    const t = i / SOUND_RATE, share = i / count, f = from * Math.pow(to / from, share);
+    const loud = Math.min(1, t / attack) * Math.pow(1 - share, kind === 'pluck' ? 3 : 2);
+    let value;
+    if (kind === 'noise') {
+      const k = 2 * Math.sin(Math.PI * f / SOUND_RATE), white = r() * 2 - 1;
+      low += k * band; const high = white - low - band / ring; band += k * high; value = band;
+    } else {
+      turn += f / SOUND_RATE; turn -= Math.floor(turn);
+      const wave = Math.sin(turn * 2 * Math.PI);
+      value = kind === 'sine' ? wave : kind === 'triangle' ? 4 * Math.abs(turn - 0.5) - 1
+        : wave + 0.5 * (1 - share) * Math.sin(turn * 4 * Math.PI) + 0.25 * (1 - share) ** 3 * Math.sin(turn * 6 * Math.PI);
+    }
+    out[(first + i) % out.length] += value * loud * gain;
+  }
+}
+function levelled(out, level) {
+  let peak = 0;
+  for (const v of out) peak = Math.max(peak, Math.abs(v));
+  for (let i = 0; i < out.length; i++) out[i] *= level / Math.max(peak, 1e-6);
+  return out;
+}
+function effectSamples(name) {
+  const { layers, level } = SOUNDS[name], out = new Float32Array(Math.ceil(Math.max(...layers.map(l => l[1] + l[2])) * SOUND_RATE));
+  layers.forEach((l, i) => addLayer(out, l, 11 + i));
+  return levelled(out, level);
+}
+function bedSamples(index) {
+  const { wind: [f, strength], beats, notes } = BEDS[index], count = BED_TIME * SOUND_RATE, out = new Float32Array(count), tail = SOUND_RATE;
+  const r = random(77 + index), k = 2 * Math.sin(Math.PI * f / SOUND_RATE);
+  let low = 0, band = 0;
+  for (let i = 0; i < count + tail; i++) {
+    low += k * band; const high = r() * 2 - 1 - low - band / 0.7; band += k * high;
+    const gust = 0.6 + 0.25 * Math.sin(2 * Math.PI * 2 * i / count) + 0.15 * Math.sin(2 * Math.PI * 5 * i / count);
+    // The last second runs over into the first one, so the loop has no seam.
+    const share = i < tail ? i / tail : i >= count ? 1 - (i - count) / tail : 1;
+    out[i % count] += band * gust * share * strength;
+  }
+  notes.forEach(([t, note, gain]) => addLayer(out, ['pluck', t, 1.8, 0.004, note, note, gain * 0.8, 0], 1));
+  beats.forEach(([t, gain]) => addLayer(out, ['sine', t, 0.5, 0.004, 82, 44, gain * 1.6, 0], 1));
+  return levelled(out, BED_LEVEL);
+}
 const TEXT = {
   en: {
     goal: 'Cut your way through the paper world to the red gate.',
@@ -1188,6 +1280,7 @@ const TEXT = {
     help: [['A / D', 'move'], ['Space', 'jump'], ['Left click', 'attack'], ['S', 'dive in the air'], ['R', 'restart'], ['Esc', 'pause']],
     mouseOnly: 'Mouse only: arrows to move, right click jumps',
     helpTouch: [['Left side', 'drag to move'], ['Arrow', 'jump'], ['Blade', 'attack'], ['Swipe down', 'dive']],
+    soundOn: 'Sound: on', soundOff: 'Sound: off',
     turn: 'Turn your phone sideways'
   },
   tr: {
@@ -1208,18 +1301,38 @@ const TEXT = {
     help: [['A / D', 'hareket'], ['Boşluk', 'zıpla'], ['Sol tık', 'saldır'], ['S', 'havada dal'], ['R', 'yeniden başla'], ['Esc', 'duraklat']],
     mouseOnly: 'Sadece fare: hareket için oklar, sağ tık zıplatır',
     helpTouch: [['Sol taraf', 'hareket için sürükle'], ['Ok', 'zıpla'], ['Kılıç', 'saldır'], ['Aşağı kaydır', 'dal']],
+    soundOn: 'Ses: açık', soundOff: 'Ses: kapalı',
     turn: 'Telefonunu yan çevir'
   }
 }[(navigator.language || 'en').toLowerCase().startsWith('tr') ? 'tr' : 'en'];
 
 const THEME = {
-  skyTop: '#e9b98c', skyLow: '#f6e6c6', sun: '#d9472f',
-  ridges: ['#c9a08f', '#8f7f8f', '#5a5f7d'],
-  face: '#2f3c5c', faceDeep: '#222b45', top: '#f8eed8', topEdge: '#17151c', grip: '#e0b35a',
+  topEdge: '#17151c', grip: '#e0b35a',
   ink: '#17151c', red: '#d1402f', torn: '#fff8e8', straw: '#d9ab5b',
   cloak: '#a62f2a', cloakFold: '#6f1d22', tunic: '#454064', steel: '#fffdf5',
   armor: '#5b2f45', guard: '#7a4a3a', robe: '#2b2436', gold: '#e0a83a', mane: '#efe6d6'
 };
+// The light of each stage: sky, sun (place, size, glow), hills from far to near, the blocks, the mist behind the
+// fighters (color and strength) and the afterimages. The mist and the hills stay light enough for dark figures.
+const TONES = [
+  // Paper Valley: a warm morning
+  { skyTop: '#e9b98c', skyLow: '#f6e6c6', sun: { color: '#d9472f', x: 0.68, y: 118, size: 62, glow: 0.35 },
+    ridges: ['#cfa694', '#9b8795', '#666a88'], rough: 0, face: '#2f3c5c', faceDeep: '#222b45', top: '#f8eed8', mist: ['#fbe3c0', 0.34], ghost: '#2f3c5c' },
+  // Crane Bridges: clear noon over water
+  { skyTop: '#7fbcc4', skyLow: '#eef4dd', sun: { color: '#fff6d8', x: 0.3, y: 92, size: 46, glow: 0.7 },
+    ridges: ['#b7d3c6', '#86b0aa', '#578a8e'], rough: 0, face: '#2b5560', faceDeep: '#1c3944', top: '#fbf6e2', mist: ['#eaf6e6', 0.32], ghost: '#1f5561' },
+  // Ink Steps: rain mist, almost without color
+  { skyTop: '#a3a5a8', skyLow: '#f1efea', sun: { color: '#c4483a', x: 0.76, y: 104, size: 34, glow: 0.12 },
+    ridges: ['#c9c8c6', '#a09fa1', '#77767c'], rough: 0.5, face: '#3b3a42', faceDeep: '#24232a', top: '#f7f5ef', mist: ['#f4f2ee', 0.42], ghost: '#3b3a42' },
+  // Lantern Tower: blue night, warm light from below
+  { skyTop: '#1f2c5a', skyLow: '#eea765', sun: { color: '#fbeec2', x: 0.22, y: 84, size: 38, glow: 0.45 },
+    ridges: ['#a07a92', '#8773a0', '#6b67a0'], rough: 0, face: '#252a55', faceDeep: '#171a38', top: '#ffe3ad', mist: ['#ffc98a', 0.4], ghost: '#2b2f6b' },
+  // The Oni's Gate: a red moon over ash
+  { skyTop: '#3d1424', skyLow: '#efa878', sun: { color: '#c22a22', x: 0.5, y: 150, size: 104, glow: 0.5 },
+    ridges: ['#bd8078', '#9c6a70', '#80596a'], rough: 1, face: '#3a2230', faceDeep: '#22131d', top: '#f3dcc4', mist: ['#f7c9a4', 0.36], ghost: '#5a1a2c' }
+];
+let tone = TONES[0];
+const toneOf = level => TONES[(level.stage || 1) - 1];
 const FONT = "'Barlow Condensed','Avenir Next Condensed',sans-serif";
 
 // ---- Input -------------------------------------------------------------
@@ -1299,9 +1412,14 @@ function fibres(g, x, y, width, height, seed, strength = 1) {
 const STRIP = { width: 1600, height: 520 };
 
 function ridgeSheet(index, scale) {
+  const kind = TONES.indexOf(tone);
   const { width: W, height: H } = STRIP, base = [265, 205, 150][index], r = random(40 + index);
   const waves = [2, 3, 5, 9].map((n, i) => ({ n: n + index, size: [34, 24, 13, 6][i], shift: r() * 6.28 }));
-  const at = x => base + waves.reduce((sum, w) => sum + Math.sin(x / W * 6.28318 * w.n + w.shift) * w.size, 0);
+  // Rough hills have sharp tops instead of round ones.
+  const at = x => base + waves.reduce((sum, w) => {
+    const wave = Math.sin(x / W * 6.28318 * w.n + w.shift);
+    return sum + (wave * (1 - tone.rough) + (1 - 2 * Math.abs(wave)) * tone.rough) * w.size;
+  }, 0);
   const edge = [];
   for (let x = 0; x <= W; x += 8) edge.push([x, at(x)]);
   const jag = edge.map((_, i) => i === 0 || i === edge.length - 1 ? 0 : r() * 4);
@@ -1313,10 +1431,26 @@ function ridgeSheet(index, scale) {
   return sheet(W, H, scale, g => {
     g.save(); g.shadowColor = 'rgba(40,20,30,.38)'; g.shadowBlur = 10 * scale; g.shadowOffsetY = -3 * scale;
     g.fillStyle = THEME.torn; trace(g, 2); g.fill(); g.restore();
-    g.fillStyle = THEME.ridges[index]; 
-    if (index === 1) pagoda(g, 520, H - at(520) + 14, 1);
-    if (index === 2) { pine(g, 260, H - at(260) + 8, 1.1); pine(g, 330, H - at(330) + 8, 0.8); pine(g, 1130, H - at(1130) + 8, 1.2); torii(g, 760, H - at(760) + 10, 74, 66, THEME.ridges[2]); }
-    g.fillStyle = THEME.ridges[index]; trace(g, 0); g.fill();
+    g.fillStyle = g.strokeStyle = tone.ridges[index];
+    const on = (x, sink = 8) => H - at(x) + sink;
+    if (kind === 0) {
+      if (index === 1) pagoda(g, 520, on(520, 14), 1);
+      if (index === 2) { pine(g, 260, on(260), 1.1); pine(g, 330, on(330), 0.8); pine(g, 1130, on(1130), 1.2); torii(g, 760, on(760, 10), 74, 66, tone.ridges[2]); }
+    } else if (kind === 1) {
+      if (index === 0) for (const [x, y, size] of [[300, 70, 1.1], [352, 92, 0.8], [408, 60, 0.9], [1120, 84, 1], [1178, 66, 0.75]]) crane(g, x, y, size, THEME.torn, tone.ridges[2]);
+      if (index === 1) { bridge(g, 420, on(420, 4), 150); bridge(g, 1180, on(1180, 4), 190); }
+      if (index === 2) { bridge(g, 820, on(820, 2), 230); pine(g, 210, on(210), 1); pine(g, 1420, on(1420), 0.9); }
+    } else if (kind === 2) {
+      if (index === 1) for (const x of [180, 214, 262, 890, 930, 986]) bamboo(g, x, on(x, 20), 190, 5);
+      if (index === 2) for (const x of [470, 512, 566, 1240, 1290, 1322]) bamboo(g, x, on(x, 20), 230, 8);
+    } else if (kind === 3) {
+      if (index === 1) { pagoda(g, 300, on(300, 14), 1.5); pagoda(g, 1050, on(1050, 14), 1.15); }
+      if (index === 2) { garland(g, 180, 560, H - 300); garland(g, 900, 1330, H - 330); pagoda(g, 740, on(740, 14), 0.9); }
+    } else {
+      if (index === 1) { bareTree(g, 330, on(330), 1.3); bareTree(g, 1240, on(1240), 1.1); }
+      if (index === 2) { torii(g, 600, on(600, 10), 90, 84, tone.ridges[2]); torii(g, 720, on(720, 10), 70, 64, tone.ridges[2]); bareTree(g, 150, on(150), 1); bareTree(g, 1080, on(1080), 1.2); }
+    }
+    g.fillStyle = tone.ridges[index]; trace(g, 0); g.fill();
     g.save(); trace(g, 0); g.clip(); fibres(g, 0, 0, W, H, 7 + index); g.restore();
   });
 }
@@ -1329,6 +1463,50 @@ function pagoda(g, x, y, s) {
     g.lineTo(x + w * 0.35, top - 10 * s); g.quadraticCurveTo(x + w * 0.5, top, x + w * 1.15, top + 5 * s); g.closePath(); g.fill();
   }
   g.fillRect(x - 1.5 * s, y - 142 * s, 3 * s, 36 * s);
+}
+
+/// A crane in flight: two wings, a long neck and dark wing tips.
+function crane(g, x, y, s, color, tips) {
+  const shape = (points, fill) => { g.fillStyle = fill; g.beginPath(); points.forEach(([a, b], i) => i ? g.lineTo(x + a * s, y + b * s) : g.moveTo(x + a * s, y + b * s)); g.closePath(); g.fill(); };
+  shape([[-22, 3], [-4, -3], [10, -2], [30, -9], [12, 3], [-6, 6]], color);
+  shape([[-6, 0], [-16, -26], [6, -3]], color); shape([[0, 0], [8, -22], [12, -2]], color);
+  shape([[-16, -26], [-11.5, -14], [-8, -16]], tips); shape([[8, -22], [6, -13], [9.6, -13]], tips);
+}
+
+/// An arched bridge with railing posts.
+function bridge(g, x, y, w) {
+  const h = w * 0.24;
+  g.beginPath(); g.moveTo(x - w / 2, y); g.quadraticCurveTo(x, y - h * 2, x + w / 2, y); g.lineTo(x + w / 2 - 12, y + 6); g.quadraticCurveTo(x, y - h * 1.5, x - w / 2 + 12, y + 6); g.closePath(); g.fill();
+  g.lineWidth = 3;
+  for (let i = 1; i < 8; i++) { const t = i / 8, px = x - w / 2 + w * t, py = y - 4 * h * t * (1 - t); g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px, py - 17); g.stroke(); }
+  g.beginPath(); g.moveTo(x - w / 2 + 8, y - 20); g.quadraticCurveTo(x, y - h * 2 - 15, x + w / 2 - 8, y - 20); g.stroke();
+}
+
+function bamboo(g, x, y, h, w) {
+  for (let i = 0; i < 6; i++) g.fillRect(x - w / 2 + i * 0.8, y - h / 6 * (i + 1) + 2, w, h / 6 - 2);
+  for (const [t, way] of [[0.55, 1], [0.7, -1], [0.85, 1], [0.98, -1], [1, 1]]) {
+    g.beginPath(); g.moveTo(x + 4, y - h * t); g.quadraticCurveTo(x + 4 + way * 20, y - h * t - 12, x + 4 + way * 44, y - h * t + 8); g.quadraticCurveTo(x + 4 + way * 18, y - h * t, x + 4, y - h * t + 5); g.fill();
+  }
+}
+
+/// Paper lanterns on a sagging line.
+function garland(g, from, to, y) {
+  const at = t => [from + (to - from) * t, y + 46 * Math.sin(t * Math.PI)];
+  g.fillRect(from - 3, y - 6, 6, 330); g.fillRect(to - 3, y - 6, 6, 330);
+  g.lineWidth = 2; g.beginPath(); for (let i = 0; i <= 20; i++) g.lineTo(...at(i / 20)); g.stroke();
+  for (let i = 1; i < 7; i++) {
+    const [x, top] = at(i / 7);
+    g.fillStyle = 'rgba(255,196,92,.28)'; g.beginPath(); g.arc(x, top + 17, 24, 0, 7); g.fill();
+    g.fillStyle = i % 2 ? '#ffd27a' : '#f08a4b'; g.beginPath(); g.ellipse(x, top + 17, 9, 12, 0, 0, 7); g.fill();
+    g.fillStyle = tone.ridges[2]; g.fillRect(x - 5, top + 3, 10, 3); g.fillRect(x - 5, top + 28, 10, 3);
+  }
+}
+
+function bareTree(g, x, y, s) {
+  g.lineCap = 'round';
+  for (const [w, points] of [[9, [[0, 4], [-4, -40], [6, -78]]], [6, [[-3, -38], [-26, -66], [-30, -98]]], [5, [[4, -70], [28, -98], [34, -128]]], [4, [[5, -76], [-6, -108], [-2, -138]]], [3, [[-26, -66], [-48, -76]]], [3, [[28, -98], [52, -104]]], [2.5, [[-6, -108], [-24, -126]]]]) {
+    g.lineWidth = w * s; g.beginPath(); points.forEach(([a, b]) => g.lineTo(x + a * s, y + b * s)); g.stroke();
+  }
 }
 
 function pine(g, x, y, s) {
@@ -1355,9 +1533,9 @@ function solidSheet(solid, seed, scale) {
   const image = sheet(w + pad * 2, h + pad * 2, scale, g => {
     g.translate(pad, pad);
     g.save(); g.shadowColor = 'rgba(25,15,30,.45)'; g.shadowBlur = 9 * scale; g.shadowOffsetX = 4 * scale; g.shadowOffsetY = 3 * scale;
-    g.fillStyle = THEME.face; g.fillRect(0, 0, w, h); g.restore();
+    g.fillStyle = tone.face; g.fillRect(0, 0, w, h); g.restore();
     const shade = g.createLinearGradient(0, 0, 0, Math.min(h, 420));
-    shade.addColorStop(0, THEME.face); shade.addColorStop(1, THEME.faceDeep);
+    shade.addColorStop(0, tone.face); shade.addColorStop(1, tone.faceDeep);
     g.fillStyle = shade; g.fillRect(0, 0, w, h);
     g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
     g.strokeStyle = 'rgba(248,238,216,.09)'; g.lineWidth = 1.5;
@@ -1376,7 +1554,7 @@ function solidSheet(solid, seed, scale) {
     }
     // The top: light paper with depth, and a dark line where the front begins.
     const r = random(seed + 5);
-    g.fillStyle = THEME.top; g.beginPath(); g.moveTo(-3, 8); g.lineTo(3, -7); g.lineTo(w - 3, -7); g.lineTo(w + 3, 8);
+    g.fillStyle = tone.top; g.beginPath(); g.moveTo(-3, 8); g.lineTo(3, -7); g.lineTo(w - 3, -7); g.lineTo(w + 3, 8);
     for (let x = w; x > 0; x -= 14) g.lineTo(x, 8 + r() * 2.5);
     g.closePath(); g.fill();
     g.strokeStyle = THEME.topEdge; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-3, 9.5); g.lineTo(w + 3, 9.5); g.stroke();
@@ -1447,22 +1625,39 @@ let started = false, view = { w: 800, h: CONFIG.camera.viewHeight, scale: 1 }, a
 let camera = { x: 0, y: 0 }, floorY = 0, shake = { time: 0, size: 0 }, spare = 0, last = 0, clock = 0;
 let previous = { x: player.x, y: player.y };
 let phase = 0, pose = POSES.stand(), cloak = [], blots = [], flex = null, crease = null;
-let cutTime = 0, look = 0, lead = 0, wipe = 0, ghosts = [], trail = 0;
+let cutTime = 0, look = 0, lead = 0, ghosts = [], trail = 0, cuts = [];
+const CUT_TIME = 0.14, CURTAIN_TIME = 0.4;
+// The curtain hides the jump of the view after a start or a fall. It covers at once and slides away: 1 is shut.
+let curtain = 0, hud = 0;
 // For each enemy: how long its tear is visible, and how far it has closed again.
 let tears = [];
 
 function resetEffects() {
-  flex = crease = null; cutTime = 0; resetTears(); phase = wipe = 0; ghosts = [];
+  flex = crease = null; cutTime = 0; resetTears(); phase = 0; ghosts = []; cuts = [];
   cloak = Array.from({ length: 5 }, () => [player.x, player.y + 42]);
 }
 function resetTears() { tears = player.enemies.map(() => ({ age: 0, closed: level.ready ? 1 : 0 })); }
-function placeCamera() { floorY = player.y; look = CONFIG.camera.ahead; lead = 0; camera = goalCamera(player); }
+function placeCamera() { floorY = player.y; shaft = null; look = CONFIG.camera.ahead; lead = 0; camera = goalCamera(player); }
+/// The middle of the shaft that the ninja climbs, as long as it climbs. Both walls stay in view and the view does not sway.
+let shaft = null;
+function findShaft(p) {
+  const climbs = p.movement === 'wallSlide' || p.movement === 'wallBounce';
+  if (!climbs) { if (p.grounded || p.movement === 'dash') shaft = null; return; }
+  const beside = level.solids.filter(s => s[1] < p.y + 60 && s[3] > p.y - 20);
+  const left = Math.max(...beside.filter(s => s[2] <= p.x).map(s => s[2])), right = Math.min(...beside.filter(s => s[0] >= p.x).map(s => s[0]));
+  if (right - left < CONFIG.camera.shaft) shaft = (left + right) / 2;
+}
 /// The view stays on the last floor during a jump, so ledges stay in sight. It climbs along with wall jumps and dashes,
 /// looks up during a climb and looks down during a long fall.
 function goalCamera(p) {
   const c = CONFIG.camera;
-  if (p.grounded || ['wallSlide', 'wallBounce', 'dash'].includes(p.movement)) floorY = p.y;
-  floorY = Math.min(Math.max(floorY, p.y - c.headroom), p.y + c.footroom);
+  findShaft(p);
+  // During a climb the view only goes up, so sliding down a little between two jumps does not rock it.
+  if (shaft !== null) floorY = Math.min(Math.max(floorY, p.y), p.y + c.climbroom);
+  else {
+    if (p.grounded || ['wallSlide', 'wallBounce', 'dash'].includes(p.movement)) floorY = p.y;
+    floorY = Math.min(Math.max(floorY, p.y - c.headroom), p.y + c.footroom);
+  }
   if (level.viewCenter !== undefined) return { x: level.viewCenter - view.w / 2, y: level.start.y - c.lift };
   if (level.viewRange) {
     // The arena stays in view: in its middle on a wide screen, otherwise never past its walls.
@@ -1470,7 +1665,7 @@ function goalCamera(p) {
     const x = right - left <= view.w ? (left + right - view.w) / 2 : Math.max(left, Math.min(right - view.w, p.x - view.w / 2 + look));
     return { x, y: level.start.y - c.lift };
   }
-  return { x: p.x - view.w / 2 + look, y: floorY - c.lift + lead };
+  return { x: (shaft ?? p.x + look) - view.w / 2, y: floorY - c.lift + lead };
 }
 function goalLead(p) {
   if (p.movement === 'wallSlide' || p.movement === 'wallBounce') return CONFIG.camera.climbLead;
@@ -1485,7 +1680,10 @@ function blot(x, y, count, speed, color, spread = 6.28, aim = 0) {
   if (blots.length > 160) blots.splice(0, blots.length - 160);
 }
 
+function cutLine(x, y) { cuts.push({ x, y, way: player.facing, age: 0 }); }
+
 function react(e) {
+  hear(e);
   const c = CONFIG.camera;
   switch (e.kind) {
     case 'jumped': blot(e.x, e.y + 2, 5, 70, THEME.torn, 2.4, 1.57); break;
@@ -1504,20 +1702,20 @@ function react(e) {
     case 'dashStopped': blot(e.x + player.facing * 13, e.y + 26, 8, 120, THEME.torn); shake = { time: c.shakeTime, size: c.wallShake }; break;
     case 'wasHit': blot(e.x, e.y + 30, 14, 200, THEME.red); shake = { time: c.shakeTime, size: c.wallShake * 2 }; break;
     case 'roundStarted': resetTears(); break;
-    case 'targetCut': cutTime = clock; blot(e.x, e.y + 34, 14, 200, THEME.straw); break;
+    case 'targetCut': cutTime = clock; cutLine(e.x, e.y + 38); blot(e.x, e.y + 34, 14, 200, THEME.straw); break;
     case 'shieldTorn': blot(e.x - player.facing * 20, e.y + 44, 18, 220, THEME.torn); shake = { time: c.shakeTime, size: c.wallShake }; break;
     case 'clanged': blot(e.x + (player.x < e.x ? -34 : 34), e.y + 50, 9, 210, THEME.steel); break;
-    case 'oniHit': blot(e.x, e.y + 50, 16, 230, THEME.ink); break;
+    case 'oniHit': cutLine(e.x, e.y + 56); blot(e.x, e.y + 50, 16, 230, THEME.ink); break;
     case 'oniRoared': blot(e.x, e.y + 60, 30, 300, THEME.gold); shake = { time: c.shakeTime * 3, size: c.slamShake }; break;
     case 'oniLanded': blot(e.x, e.y + 4, 22, 260, THEME.torn); shake = { time: c.shakeTime, size: c.slamShake }; break;
-    case 'arrowCut': blot(e.x, e.y, 7, 150, THEME.straw); break;
-    case 'enemyCut': blot(e.x, e.y + 32, 24, 260, THEME.ink); break;
+    case 'arrowCut': cutLine(e.x, e.y); blot(e.x, e.y, 7, 150, THEME.straw); break;
+    case 'enemyCut': cutLine(e.x, e.y + 45); blot(e.x, e.y + 32, 24, 260, THEME.ink); break;
     case 'bladeShown': case 'slitOpened': blot(e.x, e.y + 104, 5, 80, THEME.torn); break;
     case 'paperCurled': blot(e.x, e.y + 60, 14, 150, THEME.torn); break;
     case 'lanternLit': blot(e.x, e.y + 62, 12, 120, THEME.gold); break;
     case 'returned':
       // Back at the last lantern at once. A short veil of ink hides the jump of the view.
-      previous = { x: e.x, y: e.y }; cloak = cloak.map(() => [e.x, e.y + 42]); placeCamera(); wipe = 1;
+      previous = { x: e.x, y: e.y }; cloak = cloak.map(() => [e.x, e.y + 42]); placeCamera(); curtain = 1;
       blot(e.x, e.y + 20, 14, 150, THEME.ink); break;
     case 'stumbled': blot(e.x, e.y + 30, 10, 170, THEME.red); shake = { time: c.shakeTime, size: c.wallShake * 2 }; break;
     case 'cleared': for (let i = 0; i < 5; i++) blot(e.x + 20 + i * 14, e.y + 130, 6, 150, i % 2 ? THEME.red : THEME.torn, 3, 1.57); break;
@@ -1531,14 +1729,15 @@ function leaveTrail(wasDashing) {
   // A fall puts the ninja back at a lantern. That is not a path.
   if (!(dashing || wasDashing) || moved === 0 || player.events.some(e => e.kind === 'returned')) return;
   let at = d.trailSpacing - trail;
+  const picture = at <= moved ? ghostPicture(joints(pose, player.facing), player.facing) : null;
   for (; at <= moved; at += d.trailSpacing) {
-    ghosts.push({ x: previous.x + dx * at / moved, y: previous.y + dy * at / moved, facing: player.facing, joints: joints(pose, player.facing), age: 0 });
+    ghosts.push({ x: previous.x + dx * at / moved, y: previous.y + dy * at / moved, image: picture, age: 0 });
   }
   trail = moved - (at - d.trailSpacing);
   while (ghosts.length > d.trailMost) ghosts.shift();
 }
 
-function restart() { show(null); player.restart(); started = true; router.clear(); resetEffects(); placeCamera(); previous = { x: player.x, y: player.y }; }
+function restart() { show(null); player.restart(); started = true; curtain = 1; hud = 0; setBed();  router.clear(); resetEffects(); placeCamera(); previous = { x: player.x, y: player.y }; }
 
 // ---- Progress and menus ------------------------------------------------
 /// The best result of each stage. It stays in this browser, if the browser allows it.
@@ -1569,17 +1768,23 @@ function open(chosen) {
   restart();
 }
 
-function pause() { if (screen === null && player.movement !== 'cleared') show('pause'); }
+function pause() { if (screen === null && player.movement !== 'cleared') { curtain = 0; hud = 1; show('pause'); } }
 function resume() { if (screen === 'pause') { router.clear(); show(null); } }
-function toMenu() { started = false; player.restart(); router.clear(); resetEffects(); placeCamera(); show('menu'); }
+function toMenu() { started = false; curtain = 1; setBed(); player.restart(); router.clear(); resetEffects(); placeCamera(); show('menu'); }
 
 const make = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
-function button(text, press, className) { const node = make('button', className, text); node.addEventListener('click', press); return node; }
+function button(text, press, className) { const node = make('button', className, text); node.addEventListener('click', () => { play('press'); press(); }); return node; }
 /// Three stars drawn as text, with words for screen readers.
 function starRow(count) { const node = make('span', 'stars', '★★★'.slice(0, count)); node.append(make('i', '', '★★★'.slice(count))); node.setAttribute('role', 'img'); node.setAttribute('aria-label', TEXT.stars(count)); return node; }
 
+function soundButton() {
+  const node = button('', () => { setSound(!audio.isOn); name(); });
+  const name = () => { node.textContent = audio.isOn ? TEXT.soundOn : TEXT.soundOff; node.setAttribute('aria-pressed', audio.isOn); };
+  name(); return node;
+}
+
 function show(next) {
-  screen = next;
+  screen = next; hushBed();
   const layer = document.getElementById('screen');
   layer.hidden = next === null;
   layer.replaceChildren();
@@ -1599,10 +1804,10 @@ function show(next) {
     });
     const practice = make('div', 'row');
     practice.append(make('span', '', TEXT.practice), ...PRACTICE.map((l, i) => button(TEXT.practices[i], () => open(l))));
-    panel.append(list, practice);
+    panel.append(list, practice); practice.append(soundButton());
     if (!progress.saved) panel.append(make('p', 'note', TEXT.notSaved));
   } else if (next === 'pause') {
-    panel.append(make('h2', '', TEXT.paused), button(TEXT.resume, resume, 'main'), button(TEXT.restart, restart), button(TEXT.menu, toMenu));
+    panel.append(make('h2', '', TEXT.paused), button(TEXT.resume, resume, 'main'), button(TEXT.restart, restart), button(TEXT.menu, toMenu), soundButton());
   } else {
     const p = player, time = (p.time - p.clearedTime).toFixed(1), after = STAGES[STAGES.indexOf(level) + 1];
     panel.append(make('h2', '', TEXT.done));
@@ -1653,7 +1858,10 @@ function update(dt) {
   blots = blots.filter(b => b.age < b.life);
   for (const ghost of ghosts) ghost.age += dt;
   ghosts = ghosts.filter(ghost => ghost.age < CONFIG.dash.trailLife);
-  wipe = Math.max(0, wipe - dt / 0.4);
+  for (const cut of cuts) cut.age += dt;
+  cuts = cuts.filter(cut => cut.age < CUT_TIME);
+  curtain = Math.max(0, curtain - dt / CURTAIN_TIME);
+  hud = Math.max(0, Math.min(1, hud + (started && player.movement !== 'cleared' ? dt : -dt) / 0.25));
   player.enemies.forEach((enemy, i) => {
     if (enemy.phase !== 'hidden') tears[i].age += dt;
     if (enemy.phase === 'standing' || enemy.phase === 'cut') tears[i].closed = Math.min(1, tears[i].closed + dt / 0.5);
@@ -1681,6 +1889,7 @@ function draw() {
     if (x > 0) x -= STRIP.width;
     for (; x < view.w; x += STRIP.width) g.drawImage(image, x, view.h - STRIP.height + drop + 60, STRIP.width + 0.7, STRIP.height);
   });
+  g.globalAlpha = tone.mist[1]; g.drawImage(art.mist, 0, -4, view.w, view.h + 8); g.globalAlpha = 1;
   player.enemies.forEach((enemy, i) => { if (inView(enemy.x)) drawTear(enemy, tears[i]); });
   for (const b of art.solids) if (b.x < camera.x + view.w && b.x + b.w > camera.x) g.drawImage(b.image, X(b.x), Y(b.y), b.w, b.h);
   drawInk();
@@ -1688,14 +1897,28 @@ function draw() {
   level.lanterns.forEach((spot, i) => { if (inView(spot.x)) drawLantern(spot, i <= player.lantern); });
   drawGate();
   drawCrease(); drawFlex();
-  drawTarget(); player.enemies.forEach(enemy => { if (enemy.role === 'oni') drawOni(enemy); else if (inView(enemy.x)) drawEnemy(enemy); }); player.waves.forEach(drawWave); player.arrows.forEach(drawArrow); drawGhosts(); drawNinja();
+  drawTarget(); player.enemies.forEach(enemy => { if (enemy.role === 'oni') drawOni(enemy); else if (inView(enemy.x)) drawEnemy(enemy); }); player.waves.forEach(drawWave); player.arrows.forEach(drawArrow); drawGhosts(); drawNinja(); drawCuts();
   for (const b of blots) { g.fillStyle = b.color; g.globalAlpha = 1 - b.age / b.life; g.beginPath(); g.arc(X(b.x), Y(b.y), b.size, 0, 7); g.fill(); }
   g.globalAlpha = 1;
   g.setTransform(s, 0, 0, s, 0, 0);
-  if (wipe > 0) { g.fillStyle = THEME.ink; g.globalAlpha = wipe; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1; }
-  if (started && player.combo > 1) drawCombo();
-  if (started && player.movement !== 'cleared') { if (touchMode) drawButtons(); else if (INPUT.mouseArrows) drawArrows(); }
-  if (started && level.stage) { drawStatus(); drawOniBar(); }
+  // The display fades in at the start and out at the gate, and the curtain passes behind it.
+  drawCurtain();
+  if (hud === 0) return;
+  g.globalAlpha = hud;
+  if (player.combo > 1) drawCombo();
+  if (touchMode) drawButtons(); else if (INPUT.mouseArrows) drawArrows();
+  if (level.stage) { drawStatus(); drawOniBar(); }
+  g.globalAlpha = 1;
+}
+
+/// A sheet of ink paper with a torn edge that slides off to the right. With reduced motion it only fades.
+function drawCurtain() {
+  if (curtain === 0) return;
+  if (still.matches) { g.globalAlpha = curtain; g.fillStyle = THEME.ink; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1; return; }
+  const left = (view.w + 60) * (1 - curtain ** 2) - 30, r = random(21), edge = [];
+  for (let y = -10; y <= view.h + 10; y += 14) edge.push([left + (view.h - y) * 0.06 + r() * 9, y]);
+  const right = [[view.w + 60, view.h + 10], [view.w + 60, -10]];
+  fill([...edge.map(([x, y]) => [x - 7, y]), ...right], THEME.torn); fill([...edge, ...right], THEME.ink);
 }
 
 const inView = x => x > camera.x - 120 && x < camera.x + view.w + 120;
@@ -1726,16 +1949,35 @@ function drawLantern({ x, y }, lit) {
   fill([[cx - 21, foot - 74], [cx + 21, foot - 74], [cx + 8, foot - 86], [cx - 8, foot - 86]], lit ? THEME.red : THEME.ink);
 }
 
+const HOOD = [[-8, -8], [-11, 1], [-8, 8], [-1, 11.5], [6, 8], [12, 1.5], [6, 0], [5, -8]];
+const GHOST = { width: 90, height: 84, foot: 10 };
+/// One clean cut-out of the ninja in the color of the stage: a single shape, so no part darkens another.
+function ghostPicture(j, facing) {
+  return sheet(GHOST.width, GHOST.height, 2, g => {
+    const at = ([a, b]) => [GHOST.width / 2 + a, GHOST.height - GHOST.foot - b];
+    const trace = points => { g.beginPath(); points.forEach(p => g.lineTo(...at(p))); };
+    g.lineCap = g.lineJoin = 'round'; g.fillStyle = g.strokeStyle = tone.ghost;
+    for (const [width, part] of [[6.5, j.legs[0]], [6.5, j.legs[1]], [5, j.arms[0]], [5, j.arms[1]], [12, [j.hip, j.chest]]]) { g.lineWidth = width; trace(part); g.stroke(); }
+    g.lineWidth = 1.5; trace(HOOD.map(([a, b]) => [j.head[0] + a * facing, j.head[1] + b])); g.closePath(); g.fill(); g.stroke();
+  });
+}
+/// The path of a dash: the newest cut-outs are the clearest, the older ones dissolve.
 function drawGhosts() {
-  for (const { x, y, facing, joints: j, age } of ghosts) {
-    const at = ([a, b]) => [X(x + a), Y(y + b)];
-    g.globalAlpha = 0.42 * (1 - age / CONFIG.dash.trailLife);
-    // One path in one color, so the parts do not darken each other.
-    const parts = [...j.legs, ...j.arms, [j.hip, j.chest]].map(part => part.map(at)), head = at(j.head);
-    g.strokeStyle = THEME.ink; g.lineWidth = 8; g.beginPath();
-    for (const part of parts) part.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
-    g.moveTo(head[0], head[1]); g.lineTo(head[0] + 0.1 * facing, head[1]); g.stroke();
-    g.lineWidth = 17; g.beginPath(); g.moveTo(head[0], head[1]); g.lineTo(head[0] + 0.1, head[1]); g.stroke();
+  for (const { x, y, image, age } of ghosts) {
+    g.globalAlpha = 0.5 * (1 - age / CONFIG.dash.trailLife) ** 1.5;
+    g.drawImage(image, X(x) - GHOST.width / 2, Y(y) - GHOST.height + GHOST.foot, GHOST.width, GHOST.height);
+  }
+  g.globalAlpha = 1;
+}
+
+/// A cut leaves a thin line of light through what it hit, for a tenth of a second.
+function drawCuts() {
+  for (const { x, y, way, age } of cuts) {
+    const t = age / CUT_TIME, long = 78 * (1 - (1 - Math.min(1, t * 3)) ** 2), thick = 5 * (1 - t), slope = 0.47;
+    const at = (far, wide) => [X(x) + way * far * 0.905 + wide * slope, Y(y) - far * 0.425 + wide];
+    const blade = grow => [at(-long - grow, 0), at(0, -thick - grow * 0.5), at(long + grow, 0), at(0, thick + grow * 0.5)];
+    g.globalAlpha = Math.min(1, 2 * (1 - t));
+    fill(blade(5), THEME.red); fill(blade(0), THEME.steel);
   }
   g.globalAlpha = 1;
 }
@@ -1757,11 +1999,11 @@ function drawStatus() {
   for (let i = 0; i < CONFIG.hearts.most; i++) heart(x - 70 + i * 24, 32, i < player.hearts ? THEME.red : 'rgba(23,21,28,.18)');
   g.textAlign = 'right'; g.fillStyle = THEME.ink; g.font = `700 24px ${FONT}`; g.fillText(text, x + 80, 40);
   if (player.time > 2.4 || player.oni?.phase === 'standing') return;
-  g.globalAlpha = Math.min(1, (2.4 - player.time) / 0.5);
+  g.globalAlpha = hud * Math.min(1, (2.4 - player.time) / 0.5);
   const name = TEXT.stages[level.stage - 1];
   g.font = `700 34px ${FONT}`; const w = g.measureText(name).width + 48;
   paper(x - w / 2, 66, w, 50, THEME.torn);
-  g.textAlign = 'center'; g.fillStyle = THEME.ink; g.fillText(name, x, 102); g.globalAlpha = 1;
+  g.textAlign = 'center'; g.fillStyle = THEME.ink; g.fillText(name, x, 102); g.globalAlpha = hud;
 }
 
 /// What is left of the Oni, in its three parts.
@@ -1999,9 +2241,25 @@ function guard(g, { role, hits }) {
   }
 }
 
+const FIGURES = {}, FIGURE = { width: 230, height: 140, foot: 8 };
+/// The picture of a guard or the Oni with a light paper rim, so it stands out in every light. Each is drawn once.
+function figurePicture(role, hits) {
+  const isTorn = role === 'shield' && hits < 2, key = role + (isTorn ? '-torn' : '');
+  if (FIGURES[key]) return FIGURES[key];
+  const { width, height, foot } = FIGURE, scale = 3;
+  const plain = sheet(width, height, scale, g => { g.translate(width / 2, height - foot); if (role === 'oni') { g.scale(1.12, 1.12); oni(g); } else guard(g, { role, hits: isTorn ? 1 : 2 }); });
+  const rim = sheet(width, height, scale, g => { g.drawImage(plain, 0, 0, width, height); g.globalCompositeOperation = 'source-in'; g.fillStyle = THEME.torn; g.fillRect(0, 0, width, height); });
+  return FIGURES[key] = sheet(width, height, scale, g => {
+    const wide = role === 'oni' ? 2.6 : 2;
+    for (let i = 0; i < 16; i++) g.drawImage(rim, Math.cos(i / 8 * Math.PI) * wide, Math.sin(i / 8 * Math.PI) * wide, width, height);
+    g.drawImage(plain, 0, 0, width, height);
+  });
+}
+const drawFigure = (g, role, hits) => g.drawImage(figurePicture(role, hits), -FIGURE.width / 2, FIGURE.foot - FIGURE.height, FIGURE.width, FIGURE.height);
+
 function drawEnemy(enemy) {
   if (!['step', 'standing', 'cut'].includes(enemy.phase)) return;
-  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = g => enemy.role === 'oni' ? (g.scale(1.12, 1.12), oni(g)) : guard(g, enemy);
+  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = g => drawFigure(g, enemy.role, enemy.hits);
   if (age > 0.7) return;
   const warned = enemy.move === 'windup' ? Math.min(1, enemy.moveTime / 0.15) : 0, struck = enemy.move === 'strike', isSpear = enemy.role === 'spear';
   // The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
@@ -2048,7 +2306,7 @@ function drawEnemy(enemy) {
 function drawOni(o) {
   if (!['step', 'standing'].includes(o.phase)) { drawEnemy(o); return; }
   const rules = CONFIG.oni, cx = X(o.x), floor = Y(o.y), foot = floor - player.heightOf(o), f = o.facing;
-  const step = entranceShares(o).step, size = (0.72 + 0.28 * step) * 1.12, t = o.moveTime;
+  const step = entranceShares(o).step, size = 0.72 + 0.28 * step, t = o.moveTime;
   const warned = o.move === 'windup' ? Math.min(1, t / 0.2) : 0, beat = 0.5 + 0.5 * Math.sin(t * 22), red = `rgba(209,64,47,${0.3 + 0.3 * beat})`;
   if (o.attack === 'leap' && (warned || o.move === 'air')) {
     g.fillStyle = red; g.beginPath(); g.ellipse(X(o.goal), floor + 2, rules.leap.reach, 9, 0, 0, 7); g.fill();
@@ -2076,7 +2334,7 @@ function drawOni(o) {
     if (left > 0) { g.strokeStyle = THEME.gold; g.lineWidth = 4; g.stroke(); }
   }
   g.save(); g.translate(cx + f * push - f * 12 * (1 - step), foot - 9 * (1 - step)); g.scale(-f, 1); g.rotate(turn); g.scale(size, size * low);
-  g.globalAlpha = Math.min(1, step * 3); oni(g); g.restore();
+  g.globalAlpha = Math.min(1, step * 3); drawFigure(g, 'oni', 2); g.restore();
   if (warned) {
     const top = foot - 146;
     fill([[cx - 15, top - 18], [cx + 15, top - 18], [cx + 13, top + 18], [cx - 13, top + 18]], THEME.torn);
@@ -2117,6 +2375,9 @@ function drawNinja() {
     const drag = Math.min(1, Math.abs(player.vx) / CONFIG.run.speed), lift = Math.max(-1, Math.min(1, player.vy / 500));
     const goal = [cloak[i - 1][0] - f * (2.2 + 4 * drag), cloak[i - 1][1] - 5.5 + 3.6 * drag - lift * 3 + Math.sin(clock * 9 + i) * 0.5 * drag];
     cloak[i] = [cloak[i][0] + (goal[0] - cloak[i][0]) * 0.5, cloak[i][1] + (goal[1] - cloak[i][1]) * 0.5];
+    // Cloth does not stretch: at dash speed it streams behind instead of turning into a long bar.
+    const dx = cloak[i][0] - cloak[i - 1][0], dy = cloak[i][1] - cloak[i - 1][1], far = Math.hypot(dx, dy);
+    if (far > 10) cloak[i] = [cloak[i - 1][0] + dx * 10 / far, cloak[i - 1][1] + dy * 10 / far];
   }
   const cloth = (from, wide) => {
     const one = [], two = [];
@@ -2138,9 +2399,10 @@ function drawNinja() {
     at([hand[0] + (Math.sin(swing) * far + Math.cos(swing) * wide) * f, hand[1] - Math.cos(swing) * far + Math.sin(swing) * wide]));
   line(along(-7, 3), 4.5, THEME.ink); line([...steel, steel[0]], 3.4, THEME.ink); fill(steel, THEME.steel); line(along(3.4, 4.2), 7, THEME.gold);
   const skirt = near(j.hip, [[-7, 5], [7, 5], [10, -8], [2, -5], [-4, -11], [-10, -8]]);
-  const hood = near(j.head, [[-8, -8], [-11, 1], [-8, 8], [-1, 11.5], [6, 8], [12, 1.5], [6, 0], [5, -8]]);
+  const hood = near(j.head, HOOD);
   // A light paper rim keeps the silhouette readable on dark paper.
-  for (const [grow, color] of [[3.2, THEME.torn], [0, THEME.ink]]) {
+  for (const [grow, color] of [[4, THEME.torn], [0, THEME.ink]]) {
+    if (grow) line(j.arms[0].map(at), 5 + grow, color);
     line(j.arms[1].map(at), 5 + grow, color);
     line(j.legs[1].map(at), 6.5 + grow, color);
     line([at(j.hip), at(j.chest)], 12 + grow, color);
@@ -2155,13 +2417,20 @@ function drawNinja() {
   line(j.arms[0].map(at), 5, THEME.ink);
   if (striking) {
     if (swung > 0.15 && t < 0.9 && (player.movement !== 'dash' || player.passing)) {
-      const outer = [], inner = [], centre = [X(px), Y(py + 34)], fade = Math.min(1, Math.max(0, (0.9 - t) / 0.4));
-      for (let i = 0; i <= 16; i++) {
-        const k = i / 16 * swung, turn = look.from + (look.to - look.from) * k, thick = look.thick * Math.sin(i / 16 * Math.PI) * fade;
-        outer.push([centre[0] + Math.sin(turn) * look.wide * f, centre[1] + Math.cos(turn) * look.tall]);
-        inner.push([centre[0] + Math.sin(turn) * (look.wide - thick) * f, centre[1] + Math.cos(turn) * (look.tall - thick)]);
-      }
-      g.globalAlpha = fade; fill([...outer, ...inner.reverse()], THEME.torn); line(outer, 2, THEME.ink); g.globalAlpha = 1;
+      const centre = [X(px), Y(py + 34)], fade = Math.min(1, Math.max(0, (0.9 - t) / 0.4)), steps = 28;
+      // A crescent with two sharp ends, thickest close behind the sword. `from` and `to` are shares of its thickness.
+      const crescent = (from, to) => {
+        const outer = [], inner = [];
+        for (let i = 0; i <= steps; i++) {
+          const k = i / steps, turn = look.from + (look.to - look.from) * k * swung, thick = look.thick * Math.sin(Math.PI * k ** 1.7) * fade;
+          const at = far => [centre[0] + Math.sin(turn) * (look.wide + far) * f, centre[1] + Math.cos(turn) * (look.tall + far)];
+          outer.push(at(thick * from)); inner.push(at(-thick * to));
+        }
+        return [...outer, ...inner.reverse()];
+      };
+      g.globalAlpha = fade;
+      fill(crescent(0.16, 1.1), THEME.ink); fill(crescent(0, 1), THEME.torn); fill(crescent(-0.62, 0.86), player.slash === 3 ? THEME.gold : THEME.red);
+      g.globalAlpha = 1;
     }
   }
 }
@@ -2220,16 +2489,25 @@ function layout() {
   canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
   view = { h: CONFIG.camera.viewHeight, w: CONFIG.camera.viewHeight * shape, scale: canvas.height / CONFIG.camera.viewHeight, css: height / CONFIG.camera.viewHeight };
   const scale = Math.min(2, Math.max(1, view.scale));
+  tone = toneOf(level);
   if (!art || art.scale !== scale || art.level !== level) art = {
     scale, level,
     ridges: [0, 1, 2].map(i => ridgeSheet(i, Math.min(1.5, scale))),
     solids: level.solids.map((s, i) => solidSheet(s, 20 + i, scale))
   };
   art.sky = sheet(view.w, view.h, scale, g => {
-    const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0, THEME.skyTop); c.addColorStop(0.75, THEME.skyLow);
+    const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0, tone.skyTop); c.addColorStop(0.75, tone.skyLow);
     g.fillStyle = c; g.fillRect(0, 0, view.w, view.h);
-    g.fillStyle = THEME.sun; g.beginPath(); g.arc(view.w * 0.68, 118, 62, 0, 7); g.fill();
+    const { color, x, y, size, glow } = tone.sun, cx = view.w * x, light = g.createRadialGradient(cx, y, size, cx, y, size * 3.4);
+    light.addColorStop(0, color); light.addColorStop(1, color + '00');
+    g.globalAlpha = glow; g.fillStyle = light; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1;
+    g.fillStyle = color; g.beginPath(); g.arc(cx, y, size, 0, 7); g.fill();
     fibres(g, 0, 0, view.w, view.h, 3, 1.5);
+  });
+  // Mist between the hills and the level: the fighters always stand in front of a lighter ground.
+  art.mist = sheet(4, view.h, 1, g => {
+    const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0.3, tone.mist[0] + '00'); c.addColorStop(0.72, tone.mist[0]); c.addColorStop(1, tone.mist[0]);
+    g.fillStyle = c; g.fillRect(0, 0, 4, view.h);
   });
   layoutButtons(); placeCamera(); help();
 }
@@ -2251,6 +2529,68 @@ function option(id, text, checked, change) {
   label.append(box, ' ' + text);
   return label;
 }
+
+// ---- Playing the sounds ------------------------------------------------
+const audio = { context: null, buffers: {}, isOn: true, last: {}, bed: null, bedIndex: -1 };
+try { audio.isOn = localStorage.getItem('ninja-rift-sound') !== 'off'; } catch { /* Stays on. */ }
+
+/// Browsers allow sound only after a press, so everything is prepared then.
+function wakeSound() {
+  if (audio.context) { if (audio.context.state === 'suspended' && !document.hidden) audio.context.resume().catch(() => {}); return; }
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (!Context) return;
+  try {
+    const c = audio.context = new Context(), wrap = samples => { const b = c.createBuffer(1, samples.length, SOUND_RATE); b.copyToChannel(samples, 0); return b; };
+    audio.out = c.createGain(); audio.out.gain.value = audio.isOn ? SOUND_MASTER : 0; audio.out.connect(c.destination);
+    for (const name in SOUNDS) audio.buffers[name] = wrap(effectSamples(name));
+    audio.wrap = wrap;
+    setBed();
+  } catch { audio.context = null; }
+}
+/// The same sound never starts twice within a few hundredths of a second, so many at once do not add up.
+function play(name) {
+  const c = audio.context;
+  if (!c || !audio.isOn || !audio.buffers[name] || c.currentTime - (audio.last[name] ?? -1) < 0.045) return;
+  audio.last[name] = c.currentTime;
+  const source = c.createBufferSource();
+  source.buffer = audio.buffers[name]; source.connect(audio.out); source.start();
+}
+/// The bed of the open stage. It stays the same after a restart.
+function setBed() {
+  const c = audio.context, index = TONES.indexOf(toneOf(level));
+  if (!c) return;
+  if (audio.bedIndex !== index) {
+    if (audio.bed) { const { source, gain } = audio.bed; gain.gain.setTargetAtTime(0, c.currentTime, 0.2); source.stop(c.currentTime + 1); }
+    const source = c.createBufferSource(), gain = c.createGain();
+    source.buffer = audio.wrap(bedSamples(index)); source.loop = true;
+    gain.gain.value = 0; source.connect(gain); gain.connect(audio.out); source.start();
+    audio.bed = { source, gain }; audio.bedIndex = index;
+  }
+  hushBed();
+}
+/// Full while playing, half as loud under a menu.
+function hushBed() { if (audio.bed) audio.bed.gain.gain.setTargetAtTime(screen === null ? 1 : 0.5, audio.context.currentTime, 0.3); }
+function setSound(isOn) {
+  audio.isOn = isOn;
+  if (audio.context) audio.out.gain.value = isOn ? SOUND_MASTER : 0;
+  try { localStorage.setItem('ninja-rift-sound', isOn ? 'on' : 'off'); } catch { /* Lasts until the page closes. */ }
+}
+/// Which sound belongs to an event. Sounds of guards far outside the view stay silent.
+function hear(e) {
+  switch (e.kind) {
+    case 'attacked': play(player.movement === 'dash' ? 'dash' : 'slash' + (player.slash + 1)); break;
+    case 'enemyCut': case 'oniHit': play('cut'); play('note' + Math.max(1, Math.min(6, player.combo))); break;
+    case 'enemyStruck': play(player.oni?.attack === 'wave' && player.oni.phase === 'standing' ? 'wave' : 'strike'); break;
+    default: if (HEARD[e.kind] && inView(e.x)) play(HEARD[e.kind]);
+  }
+}
+const HEARD = {
+  jumped: 'jump', wallJumped: 'wallJump', landed: 'land', slamStarted: 'dive', slamLanded: 'slam', targetCut: 'straw', shieldTorn: 'shield', arrowCut: 'arrow',
+  clanged: 'clang', dashStopped: 'land', wasHit: 'hurt', stumbled: 'hurt', enemyWarned: 'warn', bladeShown: 'tear', paperCurled: 'tear', lanternLit: 'lantern',
+  fell: 'fall', cleared: 'gate', oniRoared: 'roar', oniLanded: 'slam', oniOpened: 'oniOpen'
+};
+for (const name of ['pointerdown', 'keydown', 'touchend']) addEventListener(name, wakeSound, { capture: true, passive: true });
+addEventListener('visibilitychange', () => { if (document.hidden) audio.context?.suspend().catch(() => {}); else wakeSound(); });
 
 const KEYS = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
 addEventListener('keydown', e => {

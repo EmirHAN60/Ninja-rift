@@ -17,13 +17,17 @@ final class GameModel: ObservableObject {
     }
 
     /// Nothing while the level is being played.
-    @Published private(set) var screen: Screen? = .menu
+    @Published private(set) var screen: Screen? = .menu {
+        didSet { tuneBed() }
+    }
     @Published private(set) var progress: Progress
     @Published private(set) var result: Result?
     private(set) var level: LevelLayout
     /// The view that shows the level.
     weak var view: GameSKView?
 
+    @Published private(set) var isSoundOn: Bool
+    private let sounds = SoundPlayer()
     private let store: ProgressStore
 
     init(store: ProgressStore = ProgressStore()) {
@@ -31,6 +35,8 @@ final class GameModel: ObservableObject {
         let progress = store.load()
         self.progress = progress
         level = Self.currentStage(progress)
+        isSoundOn = store.isSoundOn
+        sounds.isOn = store.isSoundOn
     }
 
     /// The first stage that is not done yet.
@@ -45,7 +51,32 @@ final class GameModel: ObservableObject {
         return LevelLayout.stages[number]
     }
 
+    // MARK: Sound
+
+    /// Computes the sounds and starts the audio. The app calls it once.
+    func prepareSound() {
+        tuneBed()
+        sounds.prepare()
+    }
+
+    func play(_ sound: Sound) { sounds.play(sound) }
+
+    func switchSound() {
+        isSoundOn.toggle()
+        sounds.isOn = isSoundOn
+        store.saveSound(isSoundOn)
+        sounds.play(.press)
+    }
+
+    private func tuneBed() { sounds.setBed((level.stage?.number ?? 1) - 1, isQuiet: screen != nil) }
+
     // MARK: What the buttons do
+
+    /// The app came to the front or left it. A run waits in the pause menu.
+    func setAwake(_ isAwake: Bool) {
+        if !isAwake { pause() }
+        sounds.setAwake(isAwake)
+    }
 
     func open(_ level: LevelLayout) {
         self.level = level

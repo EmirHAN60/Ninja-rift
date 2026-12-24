@@ -9,25 +9,60 @@ enum PaperArt {
 
     // MARK: Backdrop
 
-    static func sky(size: CGSize) -> SKSpriteNode {
+    static func sky(_ tone: StageTone, size: CGSize) -> SKSpriteNode {
         sprite(size: size, scale: 2, opaque: true) { context in
-            fillGradient(context, CGRect(origin: .zero, size: size), Theme.skyTop, Theme.skyLow, length: size.height * 0.75)
-            fillCircle(context, pt(size.width * 0.68, 118), 62, Theme.sun)
+            fillGradient(context, CGRect(origin: .zero, size: size), tone.skyTop, tone.skyLow, length: size.height * 0.75)
+            let sun = tone.sun, middle = pt(size.width * sun.x, sun.y)
+            let light = [sun.color.faded(sun.glow).cgColor, sun.color.faded(0).cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: light, locations: [0, 1]) {
+                context.drawRadialGradient(
+                    gradient, startCenter: middle, startRadius: sun.size, endCenter: middle, endRadius: sun.size * 3.4, options: []
+                )
+            }
+            fillCircle(context, middle, sun.size, sun.color)
             fibres(context, CGRect(origin: .zero, size: size), seed: 3, strength: 1.5)
         }
     }
 
+    /// Mist between the hills and the level, so the fighters always stand in front of a lighter ground.
+    static func mist(_ tone: StageTone, height: CGFloat) -> SKSpriteNode {
+        let node = sprite(size: CGSize(width: 4, height: height), scale: 1) { context in
+            let colors = [tone.mist.faded(0).cgColor, tone.mist.cgColor] as CFArray
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.3, 0.72]) else { return }
+            context.drawLinearGradient(gradient, start: .zero, end: pt(0, height), options: .drawsAfterEndLocation)
+        }
+        node.alpha = tone.mistStrength
+        return node
+    }
+
+    /// A sheet of ink paper with a torn left edge. It hides the jump of the view at a start and after a fall.
+    static func curtain(size: CGSize) -> SKSpriteNode {
+        sprite(size: size, scale: 2) { context in
+            var random = PaperRandom(seed: 21)
+            let low = size.height + 14
+            var edge: [CGPoint] = []
+            for y in stride(from: 0, through: low, by: 14) { edge.append(pt(8 + (low - y) * 0.06 + random.next() * 9, y)) }
+            let right = [pt(size.width, size.height + 14), pt(size.width, 0)]
+            fill(context, edge.map { pt($0.x - 7, $0.y) } + right, Theme.torn)
+            fill(context, edge + right, Theme.ink)
+        }
+    }
+
     /// One layer of torn paper hills. Its left and right ends fit together.
-    static func ridge(_ index: Int) -> SKTexture {
+    static func ridge(_ index: Int, _ tone: StageTone) -> SKTexture {
         let width = stripSize.width, height = stripSize.height
         let base: CGFloat = [265, 205, 150][index]
-        let color = Theme.ridges[index]
+        let color = tone.ridges[index]
         var random = PaperRandom(seed: UInt64(40 + index))
         let waves = zip([2, 3, 5, 9], [34, 24, 13, 6]).map { count, size in
             (count: CGFloat(count + index), size: CGFloat(size), shift: random.next() * 2 * .pi)
         }
         func level(_ x: CGFloat) -> CGFloat {
-            base + waves.reduce(0) { $0 + sin(x / width * 2 * .pi * $1.count + $1.shift) * $1.size }
+            // Rough hills have sharp tops instead of round ones.
+            base + waves.reduce(0) { sum, part in
+                let wave = sin(x / width * 2 * .pi * part.count + part.shift)
+                return sum + (wave * (1 - tone.rough) + (1 - 2 * abs(wave)) * tone.rough) * part.size
+            }
         }
         let steps = Int(width / 8)
         let edge = (0...steps).map { pt(CGFloat($0) * 8, level(CGFloat($0) * 8)) }
@@ -45,44 +80,13 @@ enum PaperArt {
             context.setShadow(offset: CGSize(width: 0, height: -3), blur: 10, color: Theme.shadow.faded(0.4).cgColor)
             fill(context, outline(torn: true), Theme.torn)
             context.restoreGState()
-            if index == 1 { pagoda(context, foot: pt(520, height - level(520) + 14), color) }
-            if index == 2 {
-                for (x, size) in [(260.0, 1.1), (330.0, 0.8), (1130.0, 1.2)] as [(CGFloat, CGFloat)] {
-                    pine(context, foot: pt(x, height - level(x) + 8), size, color)
-                }
-                torii(context, foot: pt(760, height - level(760) + 10), width: 74, height: 66, color)
-            }
+            Scenery.draw(tone, layer: index, in: context) { x, sink in pt(x, height - level(x) + sink) }
             fill(context, outline(torn: false), color)
             context.saveGState()
             context.addLines(between: outline(torn: false))
             context.clip()
             fibres(context, CGRect(origin: .zero, size: stripSize), seed: UInt64(7 + index), strength: 1)
             context.restoreGState()
-        }
-    }
-
-    private static func pagoda(_ context: CGContext, foot: CGPoint, _ color: UIColor) {
-        context.setFillColor(color.cgColor)
-        for floor in 0..<4 {
-            let half = 46 - CGFloat(floor) * 8
-            let top = foot.y - CGFloat(floor + 1) * 26
-            context.fill(CGRect(x: foot.x - half * 0.55, y: top, width: half * 1.1, height: 28))
-            context.move(to: pt(foot.x - half * 1.15, top + 5))
-            context.addQuadCurve(to: pt(foot.x - half * 0.35, top - 10), control: pt(foot.x - half * 0.5, top))
-            context.addLine(to: pt(foot.x + half * 0.35, top - 10))
-            context.addQuadCurve(to: pt(foot.x + half * 1.15, top + 5), control: pt(foot.x + half * 0.5, top))
-            context.fillPath()
-        }
-        context.fill(CGRect(x: foot.x - 1.5, y: foot.y - 142, width: 3, height: 36))
-    }
-
-    private static func pine(_ context: CGContext, foot: CGPoint, _ size: CGFloat, _ color: UIColor) {
-        context.setFillColor(color.cgColor)
-        context.fill(CGRect(x: foot.x - 3 * size, y: foot.y - 70 * size, width: 6 * size, height: 76 * size))
-        for (dx, dy, half) in [(-14, -48, 30), (16, -62, 28), (-6, -82, 32), (4, -100, 20)] as [(CGFloat, CGFloat, CGFloat)] {
-            context.fillEllipse(in: CGRect(
-                x: foot.x + (dx - half) * size, y: foot.y + (dy - 9) * size, width: half * 2 * size, height: 18 * size
-            ))
         }
     }
 
@@ -102,19 +106,21 @@ enum PaperArt {
     // MARK: Level
 
     /// Cut-paper blocks, placed in the level. Wide ones come in slices that fit into a texture.
-    static func solid(_ solid: LevelLayout.Solid, bordersInk: Bool, seed: UInt64) -> SKNode {
+    static func solid(_ solid: LevelLayout.Solid, _ tone: StageTone, bordersInk: Bool, seed: UInt64) -> SKNode {
         let node = SKNode()
         let slice = 800.0
         var left = solid.left
         while left < solid.right {
             let right = min(left + slice, solid.right)
-            node.addChild(solidSlice(solid, from: left, to: right, bordersInk: bordersInk, seed: seed + UInt64(node.children.count) * 13))
+            node.addChild(solidSlice(solid, tone, from: left, to: right, bordersInk: bordersInk, seed: seed + UInt64(node.children.count) * 13))
             left = right
         }
         return node
     }
 
-    private static func solidSlice(_ solid: LevelLayout.Solid, from: Double, to: Double, bordersInk: Bool, seed: UInt64) -> SKSpriteNode {
+    private static func solidSlice(
+        _ solid: LevelLayout.Solid, _ tone: StageTone, from: Double, to: Double, bordersInk: Bool, seed: UInt64
+    ) -> SKSpriteNode {
         let isFirst = from == solid.left, isLast = to == solid.right
         let pad: CGFloat = 16
         let width = CGFloat(to - from), height = CGFloat(solid.top - max(solid.bottom, drawnFrom))
@@ -127,10 +133,10 @@ enum PaperArt {
             let front = CGRect(x: 0, y: 0, width: width, height: height)
             context.saveGState()
             context.setShadow(offset: CGSize(width: 4, height: 3), blur: 9, color: Theme.shadow.faded(0.45).cgColor)
-            context.setFillColor(Theme.face.cgColor)
+            context.setFillColor(tone.face.cgColor)
             context.fill(front)
             context.restoreGState()
-            fillGradient(context, front, Theme.face, Theme.faceDeep, length: min(height, 420))
+            fillGradient(context, front, tone.face, tone.faceDeep, length: min(height, 420))
             context.saveGState()
             context.clip(to: front)
             waves(context, front, offset: CGFloat((from - solid.left).truncatingRemainder(dividingBy: 30)))
@@ -139,7 +145,7 @@ enum PaperArt {
             // Sides that can be gripped carry a gold edge with notches.
             if isFirst, solid.left > 0 { grip(context, x: 0, height: height) }
             if isLast, isFloating || bordersInk { grip(context, x: width - 6, height: height) }
-            topFace(context, width: width, isFirst: isFirst, isLast: isLast, seed: seed + 5)
+            topFace(context, tone.top, width: width, isFirst: isFirst, isLast: isLast, seed: seed + 5)
             if isFloating {
                 var random = PaperRandom(seed: seed + 9)
                 var points = [pt(0, height - 1)]
@@ -174,11 +180,13 @@ enum PaperArt {
     }
 
     /// Light paper with depth, and a dark line where the front begins.
-    private static func topFace(_ context: CGContext, width: CGFloat, isFirst: Bool, isLast: Bool, seed: UInt64) {
+    private static func topFace(
+        _ context: CGContext, _ color: UIColor, width: CGFloat, isFirst: Bool, isLast: Bool, seed: UInt64
+    ) {
         var random = PaperRandom(seed: seed)
         var points = [pt(isFirst ? -3 : 0, 8), pt(isFirst ? 3 : 0, -7), pt(isLast ? width - 3 : width, -7), pt(isLast ? width + 3 : width, 8)]
         for x in stride(from: width - 14, to: 0, by: -14) { points.append(pt(x, 8 + random.next() * 2.5)) }
-        fill(context, points, Theme.top)
+        fill(context, points, color)
         line(context, [pt(isFirst ? -3 : 0, 9.5), pt(isLast ? width + 3 : width, 9.5)], Theme.ink, width: 1.6)
     }
 
@@ -249,18 +257,31 @@ enum PaperArt {
     static func enemyTextures(_ role: EnemyRole, isTorn: Bool) -> [SKTexture] {
         let key = role.rawValue + (isTorn ? "-torn" : "")
         if let known = enemyTextures[key] { return known }
+        let plain = image(size: enemySize, scale: 3) { context in
+            context.translateBy(x: enemySize.width / 2, y: enemySize.height - 8)
+            if role == .oni {
+                context.scaleBy(x: 1.12, y: 1.12)
+                oni(context)
+            } else {
+                paperGuard(context, role, isTorn: isTorn)
+            }
+        }
+        let rim = plain.withTintColor(Theme.torn, renderingMode: .alwaysOriginal), wide: CGFloat = role == .oni ? 2.6 : 2
+        // A light paper rim, so the enemies stand out in every light.
+        let rimmed = image(size: enemySize, scale: 3) { _ in
+            for step in 0..<16 {
+                let turn = CGFloat(step) / 8 * .pi
+                rim.draw(at: pt(cos(turn) * wide, sin(turn) * wide))
+            }
+            plain.draw(at: .zero)
+        }
         let halves = [true, false].map { isUpper in
             texture(size: enemySize, scale: 3) { context in
                 context.translateBy(x: enemySize.width / 2, y: enemySize.height - 8)
                 let far: CGFloat = isUpper ? -160 : 160
                 context.addLines(between: [pt(-120, -17), pt(120, -73), pt(120, far), pt(-120, far)])
                 context.clip()
-                if role == .oni {
-                    context.scaleBy(x: 1.12, y: 1.12)
-                    oni(context)
-                } else {
-                    paperGuard(context, role, isTorn: isTorn)
-                }
+                rimmed.draw(at: pt(-enemySize.width / 2, 8 - enemySize.height))
             }
         }
         enemyTextures[key] = halves
@@ -550,10 +571,14 @@ enum PaperArt {
     private static func texture(
         size: CGSize, scale: CGFloat, opaque: Bool = false, draw: (CGContext) -> Void
     ) -> SKTexture {
+        SKTexture(image: image(size: size, scale: scale, opaque: opaque, draw: draw))
+    }
+
+    private static func image(size: CGSize, scale: CGFloat, opaque: Bool = false, draw: (CGContext) -> Void) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = opaque
-        return SKTexture(image: UIGraphicsImageRenderer(size: size, format: format).image { draw($0.cgContext) })
+        return UIGraphicsImageRenderer(size: size, format: format).image { draw($0.cgContext) }
     }
 
     private static func fibres(_ context: CGContext, _ box: CGRect, seed: UInt64, strength: CGFloat) {
@@ -573,18 +598,18 @@ enum PaperArt {
         }
     }
 
-    private static func fill(_ context: CGContext, _ points: [CGPoint], _ color: UIColor) {
+    static func fill(_ context: CGContext, _ points: [CGPoint], _ color: UIColor) {
         context.setFillColor(color.cgColor)
         context.addLines(between: points)
         context.fillPath()
     }
 
-    private static func fillCircle(_ context: CGContext, _ center: CGPoint, _ radius: CGFloat, _ color: UIColor) {
+    static func fillCircle(_ context: CGContext, _ center: CGPoint, _ radius: CGFloat, _ color: UIColor) {
         context.setFillColor(color.cgColor)
         context.fillEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
     }
 
-    private static func line(_ context: CGContext, _ points: [CGPoint], _ color: UIColor, width: CGFloat) {
+    static func line(_ context: CGContext, _ points: [CGPoint], _ color: UIColor, width: CGFloat) {
         context.setStrokeColor(color.cgColor)
         context.setLineWidth(width)
         context.setLineCap(.round)

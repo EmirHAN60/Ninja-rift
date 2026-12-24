@@ -43,6 +43,7 @@ enum L10n {
     static var rowFalls: String { text("row.falls") }
     static var rowScore: String { text("row.score") }
 
+    static func sound(_ isOn: Bool) -> String { text(isOn ? "sound.on" : "sound.off") }
     static func stage(_ number: Int) -> String { String(format: text("stage"), number) }
     static func stageName(_ number: Int) -> String { text("stage.\(number)") }
     static func best(_ score: Int) -> String { String(format: text("best"), score) }

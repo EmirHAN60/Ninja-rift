@@ -52,10 +52,14 @@ final class GameSKView: SKView {
 
     /// Puts a level on the screen, ready to start.
     func present(_ layout: LevelLayout) {
+        // The old level goes first, so its pictures and the new ones are never in memory together.
+        levelScene = nil
+        presentScene(nil)
         let new = LevelScene(level: layout, size: bounds.size)
         new.arrange(size: bounds.size, insets: window?.safeAreaInsets ?? safeAreaInsets)
         new.onFinish = { [weak model] in model?.finish($0) }
         new.onPause = { [weak model] in model?.pause() }
+        new.onSound = { [weak model] in model?.play($0) }
         levelScene = new
         presentScene(new)
     }

@@ -366,8 +366,12 @@ struct GameConfig {
         var roomAbove = 50.0
         var followX = 5.0
         var followY = 7.0
-        /// The view looks up during a climb and down during a long fall.
-        var climbLead = 60.0
+        /// How far the view looks up during a climb. It stays over the middle of a shaft up to this wide,
+        /// and holds still while the ninja slides down less than `climbroom` between two jumps.
+        var climbLead = 0.0
+        var shaft = 300.0
+        var climbroom = 25.0
+        /// How far the view looks down during a long fall.
         var fallLead = 80.0
         var leadFollow = 5.0
         var slamShake = 5.0

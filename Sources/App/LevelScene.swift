@@ -6,14 +6,22 @@ final class LevelScene: SKScene {
     /// Called once the result can be shown, and when the pause button was pressed.
     var onFinish: (PlayerController) -> Void = { _ in }
     var onPause: () -> Void = {}
+    var onSound: (Sound) -> Void = { _ in }
     /// Pause: everything keeps still and nothing that was held goes on by itself.
     var isHeld = false {
-        didSet { router.releaseAll() }
+        didSet {
+            router.releaseAll()
+            // A pause right after the start does not leave the curtain half open.
+            if isHeld { curtainShare = 0 }
+            showCurtain()
+        }
     }
     var isPlaying: Bool { hasStarted && player.movement != .cleared }
     private let player: PlayerController
     #if DEBUG
     let probe = TouchProbe()
+    /// For the tests: every place is still a real number.
+    var isIntact: Bool { player.x.isFinite && player.y.isFinite && camera2D.x.isFinite && camera2D.y.isFinite }
     #endif
     private let config: GameConfig
 
@@ -27,8 +35,13 @@ final class LevelScene: SKScene {
     private let tears: [TearNode]
     private let lanterns: [LanternNode]
     private let inks: [InkNode]
-    /// A short veil of ink that hides the jump of the view after a fall.
-    private let veil = SKSpriteNode(color: Theme.ink, size: .zero)
+    private let tone: StageTone
+    /// Covers the view at once at a start and after a fall, and slides away: 1 is shut.
+    private var curtain: SKSpriteNode?
+    private var curtainShare: CGFloat = 0
+    /// Everything that is fixed to the screen. It fades in at the start and out at the gate.
+    private let display = SKNode()
+    private var mist: SKSpriteNode?
     private var sky: SKSpriteNode?
     private var ridges: [[SKSpriteNode]] = []
     private let thumbTrack = PaperArt.thumbTrack()
@@ -50,6 +63,8 @@ final class LevelScene: SKScene {
     private var look: CGFloat = 0
     /// How far it looks up during a climb, or down during a fall.
     private var lead: CGFloat = 0
+    /// The middle of the shaft that the ninja climbs, as long as it climbs.
+    private var shaft: CGFloat?
     private let comboTag = ComboNode()
     /// Hearts, score and name, only in a stage.
     private let status: StatusNode?
@@ -66,7 +81,8 @@ final class LevelScene: SKScene {
         self.config = config
         router = InputRouter(config: config.input)
         player = PlayerController(config: config, level: level)
-        ninja = NinjaNode(ghosts: config.dash.trailMost)
+        tone = .of(level)
+        ninja = NinjaNode(ghosts: config.dash.trailMost, color: tone.ghost)
         effects = EffectsLayer(level: level)
         target = level.target.map(TargetNode.init)
         enemies = level.enemies.map { $0.role == .oni ? OniNode(at: $0) : EnemyNode(at: $0) }
@@ -78,7 +94,7 @@ final class LevelScene: SKScene {
         status = level.stage.map { StatusNode(name: L10n.stageName($0.number), hearts: config.hearts.most) }
         super.init(size: size)
         scaleMode = .resizeFill
-        backgroundColor = Theme.skyLow
+        backgroundColor = tone.skyLow
         build(level)
         resetView()
     }
@@ -92,7 +108,7 @@ final class LevelScene: SKScene {
         addChild(stage)
         stage.addChild(world)
         ridges = (0..<3).map { index in
-            let texture = PaperArt.ridge(index)
+            let texture = PaperArt.ridge(index, tone)
             return (0..<2).map { _ in
                 let node = SKSpriteNode(texture: texture, size: PaperArt.stripSize)
                 node.anchorPoint = CGPoint(x: 0, y: 0)
@@ -103,7 +119,7 @@ final class LevelScene: SKScene {
         }
         for (index, solid) in level.solids.enumerated() {
             let bordersInk = level.ink.contains { $0.left <= solid.right && solid.right < $0.right }
-            place(PaperArt.solid(solid, bordersInk: bordersInk, seed: UInt64(20 + index)), at: .zero, Layer.solid)
+            place(PaperArt.solid(solid, tone, bordersInk: bordersInk, seed: UInt64(20 + index)), at: .zero, Layer.solid)
         }
         if let finish = level.finish {
             place(PaperArt.gate(), at: pt(finish.x + 40, finish.y), Layer.gate)
@@ -132,22 +148,15 @@ final class LevelScene: SKScene {
         flying.forEach { place($0, at: .zero, Layer.arrow) }
         place(ninja, at: .zero, Layer.ninja)
         place(effects, at: .zero, 0)
-        comboTag.zPosition = Layer.buttons
-        stage.addChild(comboTag)
-        if let status {
-            status.zPosition = Layer.buttons
-            stage.addChild(status)
-        }
-        oniBar.zPosition = Layer.buttons
-        stage.addChild(oniBar)
-        veil.anchorPoint = .zero
-        veil.zPosition = Layer.veil
-        veil.alpha = 0
-        stage.addChild(veil)
-        thumbTrack.zPosition = Layer.buttons
-        thumbKnob.zPosition = Layer.buttons + 0.1
-        stage.addChild(thumbTrack)
-        stage.addChild(thumbKnob)
+        display.zPosition = Layer.buttons
+        display.alpha = 0
+        stage.addChild(display)
+        display.addChild(comboTag)
+        if let status { display.addChild(status) }
+        display.addChild(oniBar)
+        thumbKnob.zPosition = 0.1
+        display.addChild(thumbTrack)
+        display.addChild(thumbKnob)
     }
 
     private func place(_ node: SKNode, at position: CGPoint, _ layer: CGFloat) {
@@ -164,49 +173,66 @@ final class LevelScene: SKScene {
         viewWidth = size.width / scale
 
         sky?.removeFromParent()
-        let newSky = PaperArt.sky(size: CGSize(width: viewWidth.rounded(.up), height: CGFloat(config.camera.viewHeight)))
+        let newSky = PaperArt.sky(tone, size: CGSize(width: viewWidth.rounded(.up), height: CGFloat(config.camera.viewHeight)))
         newSky.position = pt(0, CGFloat(config.camera.viewHeight))
         newSky.zPosition = Layer.sky
         stage.addChild(newSky)
         sky = newSky
-        veil.size = newSky.size
+
+        mist?.removeFromParent()
+        let newMist = PaperArt.mist(tone, height: CGFloat(config.camera.viewHeight))
+        newMist.size.width = viewWidth
+        // A little higher than the view, so a shake never shows its edge.
+        newMist.yScale = 1.02
+        newMist.position = pt(0, CGFloat(config.camera.viewHeight) + 4)
+        newMist.zPosition = Layer.mist
+        stage.addChild(newMist)
+        mist = newMist
+
+        curtain?.removeFromParent()
+        let newCurtain = PaperArt.curtain(size: CGSize(width: viewWidth.rounded(.up) + 60, height: CGFloat(config.camera.viewHeight)))
+        newCurtain.zPosition = Layer.veil
+        stage.addChild(newCurtain)
+        curtain = newCurtain
+        showCurtain()
 
         let right = Double(viewWidth - insets.right / scale)
         let bottom = config.camera.viewHeight - Double(insets.bottom / scale) / 2
+        let top = Double(insets.top / scale)
         router.viewWidth = Double(viewWidth)
         router.buttons = [
             InputRouter.Button(press: .jump, x: right - 62, y: bottom - 66, radius: 38, reach: 50),
             InputRouter.Button(press: .attack, x: right - 158, y: bottom - 58, radius: 34, reach: 46),
-            InputRouter.Button(press: .restart, x: right - 34, y: 34, radius: 19, reach: 28),
-            InputRouter.Button(press: .pause, x: right - 92, y: 34, radius: 19, reach: 28)
+            InputRouter.Button(press: .restart, x: right - 34, y: top + 34, radius: 19, reach: 28),
+            InputRouter.Button(press: .pause, x: right - 92, y: top + 34, radius: 19, reach: 28)
         ]
         let left = Double(insets.left / scale)
         router.arrows = config.input.mouseArrows ? [
             InputRouter.Arrow(way: -1, x: left + 58, y: bottom - 56, radius: 36, reach: 44),
             InputRouter.Arrow(way: 1, x: left + 158, y: bottom - 56, radius: 36, reach: 44)
         ] : []
-        comboTag.position = pt(CGFloat(left) + 18, CGFloat(config.camera.viewHeight) - 18)
-        status?.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 14)
-        oniBar.position = pt(viewWidth / 2, CGFloat(config.camera.viewHeight) - 56)
+        let high = CGFloat(config.camera.viewHeight - top)
+        comboTag.position = pt(CGFloat(left) + 18, high - 18)
+        status?.position = pt(viewWidth / 2, high - 14)
+        oniBar.position = pt(viewWidth / 2, high - 56)
         restingThumb = pt(CGFloat(left) + 92, CGFloat(config.camera.viewHeight - bottom) + 60)
         buttons.forEach { $0.removeFromParent() }
         buttons = router.buttons.map { button in
             let node = PaperArt.button(button.press, radius: CGFloat(button.radius))
             node.position = pt(CGFloat(button.x), CGFloat(config.camera.viewHeight - button.y))
-            node.zPosition = Layer.buttons
-            stage.addChild(node)
+            display.addChild(node)
             return node
         }
         arrows.forEach { $0.removeFromParent() }
         arrows = router.arrows.map { arrow in
             let node = PaperArt.arrow(way: CGFloat(arrow.way), radius: CGFloat(arrow.radius))
             node.position = pt(CGFloat(arrow.x), CGFloat(config.camera.viewHeight - arrow.y))
-            node.zPosition = Layer.buttons
-            stage.addChild(node)
+            display.addChild(node)
             return node
         }
+        // The mouse arrows take the place of the thumb track.
+        [thumbTrack, thumbKnob].forEach { $0.isHidden = !arrows.isEmpty }
         placeCamera()
-        hideOrShowControls()
     }
 
     // MARK: Start and restart
@@ -218,14 +244,15 @@ final class LevelScene: SKScene {
         router.clearPresses()
         spareTime = 0
         resetView()
-        hideOrShowControls()
+        curtainShare = 1
+        showCurtain()
+        display.alpha = 0
     }
 
     /// Back to the still level behind the main menu.
     func stopRun() {
         startRun()
         hasStarted = false
-        hideOrShowControls()
     }
 
     private func resetView() {
@@ -234,18 +261,20 @@ final class LevelScene: SKScene {
         enemies.forEach { $0.reset() }
         tears.forEach { $0.reset() }
         lanterns.forEach { $0.setLit(false) }
-        veil.alpha = 0
         effects.reset()
         ninja.reset(at: previous)
         shake = (0, 0)
         placeCamera()
     }
 
-    private func hideOrShowControls() {
-        (buttons + arrows).forEach { $0.isHidden = !isPlaying }
-        // The mouse arrows take the place of the thumb track.
-        [thumbTrack, thumbKnob].forEach { $0.isHidden = !isPlaying || !arrows.isEmpty }
-        status?.isHidden = !hasStarted
+    /// With reduced motion the curtain only fades.
+    private func showCurtain() {
+        guard let curtain else { return }
+        curtain.isHidden = curtainShare == 0
+        let isCalm = UIAccessibility.isReduceMotionEnabled
+        let open = isCalm ? 0 : 1 - curtainShare * curtainShare
+        curtain.alpha = isCalm ? curtainShare : 1
+        curtain.position = pt((viewWidth + 60) * open - 50, CGFloat(config.camera.viewHeight))
     }
 
     // MARK: Every frame
@@ -262,6 +291,7 @@ final class LevelScene: SKScene {
         #if DEBUG
         if demo.isActive {
             demo.play(player, advance: { advance(1.0 / 60, input: $0) })
+            if demo.endsInPause { onPause() }
             return
         }
         #endif
@@ -276,7 +306,6 @@ final class LevelScene: SKScene {
             while spareTime >= config.tick {
                 spareTime -= config.tick
                 let couldRestart = player.canRestart
-                let wasCleared = player.movement == .cleared
                 previous = pt(player.x, player.y)
                 player.visible = VisibleArea(
                     left: Double(camera2D.x), right: Double(camera2D.x + viewWidth),
@@ -291,7 +320,6 @@ final class LevelScene: SKScene {
                 ninja.leaveTrail(player, from: previous, wasDashing: wasDashing)
                 given = given.map { PlayerInput(steer: $0.steer) }
                 player.events.forEach(react)
-                if (player.movement == .cleared) != wasCleared { hideOrShowControls() }
                 if player.canRestart, !couldRestart { onFinish(player) }
             }
         }
@@ -308,7 +336,9 @@ final class LevelScene: SKScene {
             tears[index].update(enemy, times: config.entrance, elapsed: step)
         }
         for ink in inks where abs(ink.position.x - camera2D.x - viewWidth / 2) < viewWidth + 900 { ink.update(clock: clock) }
-        veil.alpha = max(0, veil.alpha - step / 0.4)
+        curtainShare = max(0, curtainShare - step / 0.4)
+        showCurtain()
+        display.alpha = max(0, min(1, display.alpha + (isPlaying ? step : -step) / 0.25))
         showControls()
         for (index, node) in flying.enumerated() {
             node.isHidden = index >= player.arrows.count
@@ -345,6 +375,7 @@ final class LevelScene: SKScene {
         #if DEBUG
         demo.note(event)
         #endif
+        hear(event)
         let x = CGFloat(event.x), y = CGFloat(event.y), side = CGFloat(event.side), up = CGFloat.pi / 2
         switch event.kind {
         case .jumped:
@@ -363,6 +394,7 @@ final class LevelScene: SKScene {
             startShake(config.camera.slamShake)
         case .targetCut:
             target?.cut()
+            effects.cutLine(at: pt(x, y + 38), way: CGFloat(player.facing))
             effects.blot(at: pt(x, y + 34), count: 14, speed: 200, color: Theme.straw)
         case .bladeShown, .slitOpened:
             effects.blot(at: pt(x, y + 104), count: 5, speed: 80, color: Theme.torn)
@@ -374,6 +406,7 @@ final class LevelScene: SKScene {
         case .clanged:
             effects.blot(at: pt(x + (player.x < event.x ? -34 : 34), y + 50), count: 9, speed: 210, color: Theme.blade)
         case .oniHit:
+            effects.cutLine(at: pt(x, y + 56), way: CGFloat(player.facing))
             effects.blot(at: pt(x, y + 50), count: 16, speed: 230, color: Theme.ink)
         case .oniRoared:
             effects.blot(at: pt(x, y + 60), count: 30, speed: 300, color: Theme.gold)
@@ -382,8 +415,10 @@ final class LevelScene: SKScene {
             effects.blot(at: pt(x, y + 4), count: 22, speed: 260, color: Theme.torn)
             startShake(config.camera.slamShake)
         case .arrowCut:
+            effects.cutLine(at: pt(x, y), way: CGFloat(player.facing))
             effects.blot(at: pt(x, y), count: 7, speed: 150, color: Theme.straw)
         case .enemyCut:
+            effects.cutLine(at: pt(x, y + 45), way: CGFloat(player.facing))
             effects.blot(at: pt(x, y + 32), count: 24, speed: 260, color: Theme.ink)
         case .lanternLit:
             if player.lantern >= 0 { lanterns[player.lantern].setLit(true) }
@@ -392,7 +427,8 @@ final class LevelScene: SKScene {
             previous = pt(x, y)
             ninja.reset(at: previous)
             placeCamera()
-            veil.alpha = 1
+            curtainShare = 1
+            showCurtain()
             effects.blot(at: pt(x, y + 20), count: 14, speed: 150, color: Theme.ink)
         case .dashed:
             effects.blot(at: pt(x, y + 20), count: 7, speed: 130, color: Theme.ink, spread: 1.4, aim: player.facing > 0 ? .pi : 0)
@@ -422,6 +458,39 @@ final class LevelScene: SKScene {
         }
     }
 
+    /// Which sound belongs to an event. Guards far outside the view stay silent.
+    private func hear(_ event: PlayerEvent) {
+        let slashes = [Sound.slash1, .slash2, .slash3, .slash4], notes = [Sound.note1, .note2, .note3, .note4, .note5, .note6]
+        let sound: Sound
+        switch event.kind {
+        case .attacked: sound = player.movement == .dash ? .dash : slashes[min(player.slash, 3)]
+        case .enemyCut, .oniHit:
+            onSound(notes[max(1, min(6, player.combo)) - 1])
+            sound = .cut
+        case .enemyStruck: sound = player.oni.map { $0.phase == .standing && $0.attack == .wave } ?? false ? .wave : .strike
+        case .jumped: sound = .jump
+        case .wallJumped: sound = .wallJump
+        case .landed, .dashStopped: sound = .land
+        case .slamStarted: sound = .dive
+        case .slamLanded, .oniLanded: sound = .slam
+        case .targetCut: sound = .straw
+        case .shieldTorn: sound = .shield
+        case .arrowCut: sound = .arrow
+        case .clanged: sound = .clang
+        case .wasHit, .stumbled: sound = .hurt
+        case .enemyWarned: sound = .warn
+        case .bladeShown, .paperCurled: sound = .tear
+        case .lanternLit: sound = .lantern
+        case .fell: sound = .fall
+        case .cleared: sound = .gate
+        case .oniRoared: sound = .roar
+        case .oniOpened: sound = .oniOpen
+        case .wallTouched, .wallLeft, .slitOpened, .enemyStepped, .enemyReady, .dashed, .dashEnded, .roundStarted, .returned: return
+        }
+        let x = CGFloat(event.x) - camera2D.x
+        if x > -120, x < viewWidth + 120 { onSound(sound) }
+    }
+
     private func startShake(_ size: Double) {
         shake = (CGFloat(config.camera.shakeTime), CGFloat(size))
     }
@@ -430,17 +499,35 @@ final class LevelScene: SKScene {
 
     private func placeCamera() {
         floorY = CGFloat(player.y)
+        shaft = nil
         look = CGFloat(config.camera.ahead)
         lead = 0
         camera2D = cameraGoal()
         applyCamera(jolt: 0)
     }
 
+    /// Both walls stay in view during a climb, and the view does not sway from side to side.
+    private func findShaft() {
+        guard player.movement == .wallSlide || player.movement == .wallBounce else {
+            if player.isGrounded || player.movement == .dash { shaft = nil }
+            return
+        }
+        let beside = player.level.solids.filter { $0.bottom < player.y + 60 && $0.top > player.y - 20 }
+        let left = beside.map(\.right).filter { $0 <= player.x }.max(), right = beside.map(\.left).filter { $0 >= player.x }.min()
+        if let left, let right, right - left < config.camera.shaft { shaft = CGFloat(left + right) / 2 }
+    }
+
     /// The view stays on the last floor during a jump, so ledges stay in sight, and climbs along with wall jumps and dashes.
     private func cameraGoal() -> CGPoint {
         let y = CGFloat(player.y)
-        if player.isGrounded || [.wallSlide, .wallBounce, .dash].contains(player.movement) { floorY = y }
-        floorY = min(max(floorY, y - CGFloat(config.camera.headroom)), y + CGFloat(config.camera.footroom))
+        findShaft()
+        if shaft != nil {
+            // During a climb the view only goes up, so sliding down a little between two jumps does not rock it.
+            floorY = min(max(floorY, y), y + CGFloat(config.camera.climbroom))
+        } else {
+            if player.isGrounded || [.wallSlide, .wallBounce, .dash].contains(player.movement) { floorY = y }
+            floorY = min(max(floorY, y - CGFloat(config.camera.headroom)), y + CGFloat(config.camera.footroom))
+        }
         if let center = player.level.viewCenter {
             return pt(CGFloat(center) - viewWidth / 2, CGFloat(player.level.start.y - config.camera.lift))
         }
@@ -453,7 +540,7 @@ final class LevelScene: SKScene {
             return pt(x, CGFloat(player.level.start.y - config.camera.lift))
         }
         return pt(
-            CGFloat(player.x) - viewWidth / 2 + look,
+            (shaft ?? CGFloat(player.x) + look) - viewWidth / 2,
             floorY - CGFloat(config.camera.lift) + lead
         )
     }

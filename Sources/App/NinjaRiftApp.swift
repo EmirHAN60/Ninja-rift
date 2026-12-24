@@ -16,8 +16,9 @@ struct NinjaRiftApp: App {
             // A swipe down near an edge should dive, not open a system panel.
             .defersSystemGestures(on: .all)
             .onChange(of: phase) { _, new in
-                if new != .active { model.pause() }
+                model.setAwake(new == .active)
             }
+            .task { model.prepareSound() }
         }
     }
 }

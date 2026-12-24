@@ -24,6 +24,7 @@ final class DemoPilot {
     private var marks: [String: Int] = [:]
 
     var isActive: Bool { moment != nil }
+    var endsInPause: Bool { moment == .pause && isDone }
 
     /// Remembers when something happened first. One frame can hold several steps, so the scene reports every event.
     func note(_ event: PlayerEvent) {
@@ -40,7 +41,6 @@ final class DemoPilot {
             level.start = LevelLayout.Spot(x: from[0], y: from[1])
         }
         model.open(level)
-        if UserDefaults.standard.string(forKey: "demoUntil") == "pause" { model.pause() }
     }
 
     /// Runs the whole way to the moment within one frame.
@@ -152,12 +152,12 @@ final class DemoPilot {
         case .climb: player.x > 4710 && player.wallJumps > 8
         case .pillars: player.x > 6240
         case .edge: player.enemies[4].phase == .standing && player.x > 7230
-        case .fall: since(.returned, 10)
+        case .fall: since(.returned, 30)
         case .look: since(.enemyWarned, 12)
         case .torn: since(.shieldTorn, 10)
         case .arrow: since(.enemyStruck, 14)
         case .hit: since(.wasHit, 3)
-        case .pause: true
+        case .pause: frame > 40
         case .sweep: player.oni.map { $0.move == .windup && $0.attack == .sweep && $0.moveTime > 0.4 } ?? false
         case .sweepHit: player.oni.map { $0.move == .strike && $0.attack == .sweep && $0.moveTime > 0.05 } ?? false
         case .leap: player.oni.map { $0.move == .air && $0.moveTime > 0.3 } ?? false
@@ -174,7 +174,7 @@ final class DemoPilot {
         case .strike: since(.enemyStruck, 1)
         case .dash: since(.dashed, 5)
         case .combo: player.combo >= 3
-        case .ready: frame > 10
+        case .ready: frame > 40
         case .chain: player.enemies.filter { $0.phase == .cut }.count >= 3 && player.movement == .dash
         }
     }

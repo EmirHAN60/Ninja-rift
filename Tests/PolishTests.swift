@@ -1,0 +1,120 @@
+import SpriteKit
+import XCTest
+@testable import NinjaRift
+
+/// Sound, light, and a rough life for the app: many starts, pauses and random fingers.
+@MainActor
+final class PolishTests: XCTestCase {
+    // MARK: Sound
+
+    /// The average strength of each sound in the browser version.
+    private let browserStrength: [Sound: Double] = [
+        .slash1: 0.06094, .slash2: 0.06443, .slash3: 0.07834, .slash4: 0.10369, .dash: 0.08380,
+        .cut: 0.11439, .straw: 0.09539, .shield: 0.11361, .clang: 0.05123, .arrow: 0.06719,
+        .jump: 0.05036, .wallJump: 0.09385, .land: 0.05751, .dive: 0.04576, .slam: 0.19294,
+        .hurt: 0.13663, .warn: 0.11190, .strike: 0.05993, .tear: 0.05412, .lantern: 0.07701,
+        .gate: 0.10188, .fall: 0.10781, .roar: 0.14838, .oniOpen: 0.10389, .wave: 0.06869,
+        .press: 0.07483, .note1: 0.04744, .note2: 0.04738, .note3: 0.04726, .note4: 0.04743,
+        .note5: 0.04726, .note6: 0.04759
+    ]
+
+    func testSoundsMatchTheBrowserVersion() throws {
+        for sound in Sound.allCases {
+            let samples = SoundSynth.samples(for: sound), level = try XCTUnwrap(SoundRecipe.all[sound]).level
+            XCTAssertTrue(samples.allSatisfy(\.isFinite), sound.rawValue)
+            XCTAssertEqual(Double(samples.map(abs).max() ?? 0), level, accuracy: 0.001, sound.rawValue)
+            XCTAssertLessThan(abs(samples.last ?? 1), 0.01, "\(sound.rawValue) ends without a click")
+            XCTAssertEqual(strength(samples), try XCTUnwrap(browserStrength[sound]), accuracy: 0.002, sound.rawValue)
+        }
+    }
+
+    func testBedsAreQuietAndLoop() {
+        XCTAssertEqual(SoundBed.all.count, LevelLayout.stages.count)
+        for (index, bed) in SoundBed.all.enumerated() {
+            let samples = SoundSynth.samples(for: bed, seed: UInt64(77 + index))
+            XCTAssertEqual(Double(samples.map(abs).max() ?? 0), SoundBed.level, accuracy: 0.001)
+            XCTAssertLessThan(abs(samples[0] - samples[samples.count - 1]), 0.02, "No seam")
+        }
+    }
+
+    private func strength(_ samples: [Float]) -> Double {
+        sqrt(samples.reduce(0) { $0 + Double($1) * Double($1) } / Double(max(1, samples.count)))
+    }
+
+    // MARK: Light
+
+    /// Dark figures need a much lighter ground: the nearest hills behind the mist, in every stage.
+    func testFiguresStandOutInEveryStage() {
+        XCTAssertEqual(StageTone.all.count, LevelLayout.stages.count)
+        for tone in StageTone.all {
+            for ridge in tone.ridges {
+                let ground = zip(parts(ridge), parts(tone.mist)).map { $0 + ($1 - $0) * Double(tone.mistStrength) }
+                for figure in [Theme.ink, Theme.robe] {
+                    XCTAssertGreaterThan(contrast(ground, parts(figure)), 3, "\(tone.scenery)")
+                }
+            }
+            XCTAssertGreaterThan(contrast(parts(tone.top), parts(tone.face)), 5, "The floor stands out from the block")
+        }
+    }
+
+    private func parts(_ color: UIColor) -> [Double] {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        return [red, green, blue].map { Double($0) }
+    }
+
+    /// The contrast of the web accessibility rules, from 1 to 21.
+    private func contrast(_ one: [Double], _ two: [Double]) -> Double {
+        func light(_ color: [Double]) -> Double {
+            let linear = color.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        let lights = [light(one), light(two)].sorted()
+        return (lights[1] + 0.05) / (lights[0] + 0.05)
+    }
+
+    // MARK: A rough life
+
+    func testEveryLevelOpensQuicklyAndSurvivesRandomFingers() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "rough"))
+        defaults.removePersistentDomain(forName: "rough")
+        let model = GameModel(store: ProgressStore(defaults: defaults))
+        let view = GameSKView(model: model)
+        view.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+        view.layoutIfNeeded()
+        var random = PaperRandom(seed: 5), clock: TimeInterval = 100
+        for level in LevelLayout.stages + [.chainTest, .combatTest] {
+            let start = Date()
+            model.open(level)
+            print("PROBE open \(level.stage?.number ?? 0): \(String(format: "%.2f", Date().timeIntervalSince(start))) s")
+            XCTAssertLessThan(Date().timeIntervalSince(start), 8)
+            for frame in 0..<1500 {
+                let scene = try XCTUnwrap(view.levelScene)
+                clock += 1.0 / 60
+                let finger = Int(random.next() * 3), place = (x: Double(random.next()) * 900, y: Double(random.next()) * 420)
+                switch random.next() {
+                case ..<0.06: scene.router.touchBegan(finger, x: place.x, y: place.y, time: clock)
+                case ..<0.3: scene.router.touchMoved(finger, x: place.x, y: place.y, time: clock)
+                case ..<0.34: scene.router.touchEnded(finger)
+                case ..<0.37: scene.router.touchBegan(9, x: 750, y: 360, time: clock)
+                default: break
+                }
+                scene.update(clock)
+                if frame % 400 == 399 { model.setAwake(false); model.setAwake(true) }
+                if model.screen == .pause { model.resume() } else if model.screen == .result { model.restart() }
+                XCTAssertTrue(scene.isIntact, "Nothing runs away")
+            }
+            model.restart()
+            model.showMenu()
+        }
+    }
+
+    func testSoundSwitchIsRemembered() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "sound"))
+        defaults.removePersistentDomain(forName: "sound")
+        let model = GameModel(store: ProgressStore(defaults: defaults))
+        XCTAssertTrue(model.isSoundOn)
+        model.switchSound()
+        XCTAssertFalse(GameModel(store: ProgressStore(defaults: defaults)).isSoundOn)
+    }
+}
