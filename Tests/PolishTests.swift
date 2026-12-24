@@ -84,10 +84,12 @@ final class PolishTests: XCTestCase {
         view.layoutIfNeeded()
         var random = PaperRandom(seed: 5), clock: TimeInterval = 100
         for level in LevelLayout.stages + [.chainTest, .combatTest] {
-            let start = Date()
+            // Work of the main thread, not time on the clock: GitHub's Macs are shared, and some stand still for half a minute.
+            let start = Date(), work = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             model.open(level)
-            print("PROBE open \(level.stage?.number ?? 0): \(String(format: "%.2f", Date().timeIntervalSince(start))) s")
-            XCTAssertLessThan(Date().timeIntervalSince(start), 8)
+            let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - work) / 1e9
+            print("PROBE open \(level.stage?.number ?? 0): \(String(format: "%.2f s of work, %.2f s on the clock", seconds, Date().timeIntervalSince(start)))")
+            XCTAssertLessThan(seconds, 8)
             for frame in 0..<1500 {
                 let scene = try XCTUnwrap(view.levelScene)
                 clock += 1.0 / 60
