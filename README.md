@@ -33,6 +33,8 @@ Whatever their number, only one guard attacks at a time, with 0.35 s between two
 
 The fight has three parts of nine hits, with openings of 1.4, 1.25 and 1.1 s. Each finished part gives a heart back, and losing all hearts repeats only the current part. All of it is in `GameConfig.Oni`.
 
+**Light and sound.** Every stage has its own light, hills and scenery: morning, day, dusk, night, and a red evening for the Oni. All sounds and the quiet background of each stage are computed in the app, so there are no sound files. They can be switched off in the main menu and in the pause menu, and the choice is remembered.
+
 ## Open and run it
 
 You need a Mac with Xcode 16 or newer. Nothing has to be generated or downloaded.
@@ -74,9 +76,14 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Sources/App/LevelScene.swift` | The scene: game loop, camera, effects, start and restart |
 | `Sources/App/GameView.swift` | Passes iOS touches, keys and mouse to the router |
 | `Sources/App/DemoPilot.swift` | Debug builds only: plays to a chosen moment for screenshots |
+| `Sources/Config/StageTone.swift` | Light and colors of each stage |
+| `Sources/Audio/` | Sound recipes, how they are computed, and playing them |
+| `Sources/App/TouchProbe.swift` | Debug builds only: reports to the finger tests what the game received |
+| `Resources/PrivacyInfo.xcprivacy` | Apple's privacy file: nothing collected, no tracking |
 | `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
 | `Tests/` | Rules, input, the combat flow, stages, scoring, saving, the Oni, and 59 runs recorded from the browser version |
+| `UITests/` | Real screen touches, several at once, for layout, movement, dash, wall jumps and slam. They use a private part of Apple's test tools, which never goes into the app |
 | `Web/index.html` | The same game for the browser |
 
 `GameConfig.swift`, `LevelLayout.swift` and `Stages.swift` hold the same numbers as `CONFIG`, `LEVEL` to `STAGE5`, `COMBAT` and `CHAIN` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again.
@@ -103,7 +110,7 @@ From below the enemy's floor, the dash rises beside the edge first and then goes
 
 **Combo and enemy attacks.** The gate counts every guard once per run, also when a new round has brought it back, and names the ones never cut as skipped. Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing sword guard attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time, with 0.35 s between two attacks. A hit pushes and slows the ninja, and costs a heart in the stages.
 
-**Camera.** It follows climbs and dashes, looks 60 points up during a climb and 80 points down during a long fall. There are always at least 80 points below the feet and 50 above the head.
+**Camera.** It follows climbs and dashes and looks 80 points down during a long fall. Between two climbing walls it rests on the middle of the shaft and rises without swinging from side to side. There are always at least 80 points below the feet and 50 above the head.
 
 **Afterimages.** Ink copies lie on the real path of the dash, one every 24 points, placed by the rules' fixed steps and not by the frame rate.
 
