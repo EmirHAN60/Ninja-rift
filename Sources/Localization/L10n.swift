@@ -70,12 +70,13 @@ enum L10n {
     static var rift: String { text("rift") }
     static var riftOver: String { text("rift.over") }
     static var endRun: String { text("rift.end") }
-    static var rowWave: String { text("row.wave") }
+    static var rowDistance: String { text("row.distance") }
     static var rowKills: String { text("row.kills") }
     static var ultimateReady: String { text("ultimate.ready") }
-    static func riftBest(_ wave: Int) -> String { String(format: text("rift.best"), wave) }
-    static func wave(_ number: Int) -> String { String(format: text("wave"), number) }
-    static func waveTag(_ number: Int, left: Int) -> String { String(format: text("wave.tag"), number, left) }
+    static func riftBest(_ metres: Int) -> String { String(format: text("rift.best"), metres) }
+    static func depth(_ number: Int) -> String { String(format: text("depth"), number) }
+    static func runTag(_ metres: Int, depth: Int) -> String { String(format: text("run.tag"), metres, depth) }
+    static func postTag(_ left: Int) -> String { String(format: text("post.tag"), left) }
 
     static func gems(_ amount: Int) -> String { String(format: text("gems"), amount) }
     static func gemsEarned(_ amount: Int) -> String { String(format: text("gems.earned"), amount) }

@@ -58,19 +58,19 @@ final class ComboNode: SKNode {
         let text = String(player.combo)
         if count.text != text { count.text = text }
         word.position = pt(18 + count.frame.width, -30)
-        bar.xScale = max(0.001, CGFloat(player.comboTime / player.config.combo.timeout))
+        bar.xScale = max(0.001, CGFloat(min(1, player.comboTime / player.config.combo.timeout)))
     }
 }
 
-/// Hearts and score at the top, and the name of the stage for the first moments, or the wave of Endless mode. (0, 0) is the middle of its top edge.
+/// Hearts and score at the top, and the name of the stage for the first moments, or the distance of Endless mode. (0, 0) is the middle of its top edge.
 final class StatusNode: SKNode {
     private let hearts: [SKSpriteNode]
     private let score = SKLabelNode("0", font: Theme.boldFont, size: 24, color: Theme.ink)
     private let banner = SKNode()
-    private let waveTag = SKNode()
-    private let waveLabel = SKLabelNode("", font: Theme.font, size: 18, color: Theme.ink)
+    private let runTag = SKNode()
+    private let runLabel = SKLabelNode("", font: Theme.font, size: 18, color: Theme.ink)
 
-    /// Without a name it shows the wave.
+    /// Without a name it shows the distance.
     init(name: String?, hearts count: Int) {
         hearts = (0..<count).map { _ in PaperArt.heart() }
         super.init()
@@ -86,13 +86,13 @@ final class StatusNode: SKNode {
         score.position = pt(80, -26)
         score.zPosition = 1
         addChild(score)
-        waveTag.position = pt(0, -56)
-        waveTag.addChild(PaperArt.card(width: 184, height: 25))
-        waveLabel.position = pt(0, -6)
-        waveLabel.zPosition = 1
-        waveTag.addChild(waveLabel)
-        waveTag.isHidden = true
-        addChild(waveTag)
+        runTag.position = pt(0, -56)
+        runTag.addChild(PaperArt.card(width: 210, height: 25))
+        runLabel.position = pt(0, -6)
+        runLabel.zPosition = 1
+        runTag.addChild(runLabel)
+        runTag.isHidden = true
+        addChild(runTag)
         guard let name else { return }
         let label = SKLabelNode(name, font: Theme.boldFont, size: 34, color: Theme.ink)
         label.position = pt(0, -12)
@@ -108,12 +108,13 @@ final class StatusNode: SKNode {
 
     func show(_ player: PlayerController) {
         for (index, heart) in hearts.enumerated() { heart.alpha = index < player.hearts ? 1 : 0.2 }
-        let text = String(player.points)
+        let text = String(player.level.isEndless ? player.runScore : player.points)
         if score.text != text { score.text = text }
         if player.level.isEndless {
-            waveTag.isHidden = player.wave == 0
-            let text = L10n.waveTag(player.wave, left: player.waveGuards)
-            if waveLabel.text != text { waveLabel.text = text }
+            runTag.isHidden = false
+            let left = player.postGuards
+            let text = left > 0 ? L10n.postTag(left) : L10n.runTag(player.metres, depth: player.wave)
+            if runLabel.text != text { runLabel.text = text }
         }
         banner.alpha = player.oni?.phase == .standing ? 0 : max(0, min(1, (2.4 - CGFloat(player.time)) / 0.5))
     }

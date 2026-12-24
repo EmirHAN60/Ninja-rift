@@ -9,13 +9,14 @@ final class PolishTests: XCTestCase {
 
     /// The average strength of each sound in the browser version.
     private let browserStrength: [Sound: Double] = [
-        .slash1: 0.06094, .slash2: 0.06443, .slash3: 0.07834, .slash4: 0.10369, .dash: 0.08380,
-        .cut: 0.11439, .straw: 0.09539, .shield: 0.11361, .clang: 0.05123, .arrow: 0.06719,
-        .jump: 0.05036, .wallJump: 0.09385, .land: 0.05751, .dive: 0.04576, .slam: 0.19294,
-        .hurt: 0.13663, .warn: 0.11190, .strike: 0.05993, .tear: 0.05412, .lantern: 0.07701,
-        .gate: 0.10188, .fall: 0.10781, .roar: 0.14838, .oniOpen: 0.10389, .wave: 0.06869,
-        .press: 0.07483, .note1: 0.04744, .note2: 0.04738, .note3: 0.04726, .note4: 0.04743,
-        .note5: 0.04726, .note6: 0.04759
+        .slash1: 0.05104, .slash2: 0.07616, .slash3: 0.05164, .slash4: 0.09224, .dash: 0.04934,
+        .cut: 0.20140, .wallCut: 0.15814, .straw: 0.12496, .shield: 0.14435, .clang: 0.09036,
+        .arrow: 0.06207, .jump: 0.05036, .wallJump: 0.09385, .land: 0.05751, .dive: 0.04576,
+        .slam: 0.39824, .hurt: 0.22310, .warn: 0.11190, .strike: 0.05067, .tear: 0.05412,
+        .lantern: 0.07701, .gate: 0.10188, .fall: 0.10781, .roar: 0.14838, .oniOpen: 0.10389,
+        .wave: 0.06869, .drum: 0.19390, .stormReady: 0.07480, .stormDraw: 0.12153, .storm: 0.22472,
+        .press: 0.07483, .note1: 0.05242, .note2: 0.05257, .note3: 0.05270, .note4: 0.05275,
+        .note5: 0.05113, .note6: 0.05220, .note7: 0.05029, .note8: 0.05004
     ]
 
     func testSoundsMatchTheBrowserVersion() throws {

@@ -30,8 +30,9 @@ struct LevelLayout {
     }
 
     var start: Spot
-    let solids: [Solid]
-    let ink: [Ink]
+    /// Endless mode changes both while it runs.
+    var solids: [Solid]
+    var ink: [Ink]
     /// Passing a lantern lights it. A fall into the ink leads back to the last one.
     let lanterns: [Spot]
     let target: Spot?
@@ -50,9 +51,8 @@ struct LevelLayout {
     var viewRange: ClosedRange<Double>?
     /// Guards walk, and dash slashes draw an ink arc. The practice levels stay without both.
     var moves = false
-    /// Endless mode: waves of guards step out at these places.
+    /// Endless mode: the level grows out of `RiftSection.all` while the ninja runs.
     var isEndless = false
-    var spots: [Spot] = []
 
     /// The practice levels have no hearts to lose.
     var hasHearts: Bool { stage != nil || isEndless }
@@ -180,27 +180,9 @@ struct LevelLayout {
         viewCenter: 340
     )
 
-    /// Endless mode: one wide hall between two walls to climb, two shelves to fight on, a high one to dive from,
-    /// and the places where the paper can tear open.
+    /// Endless mode begins with nothing but a place to start.
     static let rift = LevelLayout(
-        start: Spot(x: 700, y: 0),
-        solids: [
-            Solid(left: -600, bottom: -400, right: 0, top: 1200),
-            Solid(left: 0, bottom: -400, right: 1400, top: 0),
-            Solid(left: 1400, bottom: -400, right: 2000, top: 1200),
-            Solid(left: 220, bottom: 95, right: 460, top: 108),
-            Solid(left: 940, bottom: 95, right: 1180, top: 108),
-            Solid(left: 580, bottom: 200, right: 820, top: 213)
-        ],
-        ink: [],
-        lanterns: [],
-        target: nil,
-        enemies: [],
-        finish: nil,
-        viewRange: -100...1500,
-        moves: true,
-        isEndless: true,
-        spots: [90, 200, 320, 440, 560, 700, 840, 960, 1080, 1200, 1310].map { Spot(x: $0, y: 0) }
-            + [290, 390, 1010, 1110].map { Spot(x: $0, y: 108) }
+        start: Spot(x: 120, y: 0), solids: [], ink: [], lanterns: [], target: nil, enemies: [], finish: nil,
+        below: 130, moves: true, isEndless: true
     )
 }

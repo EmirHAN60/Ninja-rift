@@ -2,7 +2,7 @@
 
 A side-on ninja game for iPhone (iOS 17+, landscape), written in Swift and SpriteKit. The world is a layered Japanese paper diorama, drawn entirely in code.
 
-**Cut your way through the paper world to the red gate.** The main menu leads to the stages. Each one opens when the one before it is done, and the best score, time and stars are saved on the device. **Endless Rift**, also in the main menu, is an optional mode with waves that never stop. Practice is always open: the **chain test** (four guards close together, all ready at once), the **combat run** and the **Oni fight** (the same as stage 5).
+**Cut your way through the paper world to the red gate.** The main menu leads to the stages. Each one opens when the one before it is done, and the best score, time and stars are saved on the device. **Endless Rift**, also in the main menu, is an optional run that never ends. Practice is always open: the **chain test** (four guards close together, all ready at once), the **combat run** and the **Oni fight** (the same as stage 5).
 
 | Stage | What it brings |
 | --- | --- |
@@ -27,7 +27,11 @@ In the stages only one guard attacks at a time, whatever their number, with 0.35
 
 **The ultimate (ink storm).** Every cut guard fills the ring by a tenth, and so does every hit on the Oni. Full, press E or tap the ring: the world stands still for 0.48 s, and everyone on the screen up to 420 points ahead, 110 behind and 170 above or below is cut. With nobody in reach it stays ready. On the Oni it breaks the guard and lands one hit. Its own cuts do not fill the ring, and movement goes on exactly as it was before.
 
-**Endless Rift.** One hall with three shelves. The first wave has 5 guards and every later one 2 more, up to 25, with 4 to 9 of them out at once. Spears join in wave 2, archers in 3, shields in 4. Later waves walk faster and rest less, two guards may attack from wave 3 and three from wave 7, but their warnings always begin 0.35 s apart. Warnings keep their full length up to wave 8 and never fall below 70 % of it. Every third wave gives a heart back, and without hearts the run is over. Best wave, cuts and score are saved. It gives no gems and shows no ads, except the chosen video to stand up once.
+**The wall cut.** A slash from a wall, or within 0.35 s after leaving one, throws a longer and sharper stroke. On the spot it reaches 150 points away from the wall, and as part of a dash 110 points farther than the ink arc. It cuts everyone it meets once, not through paper, and shields only tear. Its cuts fill the ring twice as fast and the combo lasts 8 s instead of 5. The dash itself is the same as ever, and the practice levels do not have it. All of it is in `GameConfig.WallCut`.
+
+**Endless Rift.** A run to the right through sections that follow each other without end: fields, pools, shelves, climbs, towers, ledges, steps, drops and tunnels, 11 in all (`RiftSection.swift`). Every fourth one is a guard post. Its paper screen tears open with the last cut, gives a heart and 100 points times the depth, and makes the guards after it a little harder: more of them, less rest, faster steps. Archers and shields join at depth 2. Two guards may attack from depth 3 and three from depth 6, but their warnings always begin 0.35 s apart, keep their full length up to depth 6 and never fall below 70 % of it. Falling into the ink costs a heart and leads back to the start of the section, and without hearts the run is over. Every metre (40 points of the world) is worth 2 points. Best distance, cuts and score are saved. It gives no gems and shows no ads, except the chosen video to stand up once.
+
+**Sound.** All sounds are computed. In one frame at most 4 start, the most important first, with only the highest note of the chain; 12 play at once, and a limiter holds back their peaks (`SoundMix`, `SoundPlayer`).
 
 **Numbers beside a cut guard** (×2, ×3 …) show the combo. At most four are visible, one after the other, and they stay below the hearts and score.
 
@@ -120,7 +124,8 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | Path | What it holds |
 | --- | --- |
 | `Sources/Config/GameConfig.swift` | Every movement, wall, slam, slash, dash, combo, enemy, camera and touch value |
-| `Sources/Config/LevelLayout.swift` | Positions in the first stage, the combat run, the chain test and Endless Rift |
+| `Sources/Config/LevelLayout.swift` | Positions in the first stage, the combat run and the chain test |
+| `Sources/Config/RiftSection.swift` | The sections of Endless Rift |
 | `Sources/Config/Stages.swift` | Positions in stages 2 to 5 |
 | `Sources/Core/PlayerStates.swift` | `MovementState`, `ActionState`, `EnemyState`, input and events |
 | `Sources/Core/PlayerController.swift` | The rules, with no drawing code |
@@ -140,13 +145,13 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Sources/Audio/` | Sound recipes, how they are computed, and playing them |
 | `Sources/App/TouchProbe.swift` | Debug builds only: reports to the finger tests what the game received |
 | `Resources/PrivacyInfo.xcprivacy` | Apple's privacy file: nothing collected, no tracking |
-| `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects; `StormNodes.swift` has the ink arc, the ultimate, its ring and the combo numbers |
+| `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects; `SectionLayer.swift` has the paper of Endless Rift; `StormNodes.swift` has the ink arc, the ultimate, its ring and the combo numbers |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
-| `Tests/` | Rules, input, the combat flow, stages, scoring, saving, the Oni, walking guards, the ultimate, Endless Rift, and 77 runs recorded from the browser version |
+| `Tests/` | Rules, input, the combat flow, stages, scoring, saving, the Oni, walking guards, the wall cut, the ultimate, Endless Rift, the choice of sounds, and 77 runs recorded from the browser version |
 | `UITests/` | Real screen touches, several at once, for layout, movement, dash, wall jumps and slam. They use a private part of Apple's test tools, which never goes into the app |
 | `Web/index.html` | The same game for the browser |
 
-`GameConfig.swift`, `LevelLayout.swift` and `Stages.swift` hold the same numbers as `CONFIG`, `LEVEL` to `STAGE5`, `COMBAT`, `CHAIN` and `RIFT` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again. 59 of the runs come from the combat that was approved by hand, before guards walked. They are replayed on the stages as they were then and must never change.
+`GameConfig.swift`, `LevelLayout.swift`, `RiftSection.swift` and `Stages.swift` hold the same numbers as `CONFIG`, `LEVEL` to `STAGE5`, `COMBAT`, `CHAIN` and `SECTIONS` in `Web/index.html`. After a change to one, `testRecordedBrowserRunsMatch` fails until both agree and the runs are recorded again. 59 of the runs come from the combat that was approved by hand, before guards walked. They are replayed on the stages as they were then and must never change.
 
 ## Rules
 
@@ -168,7 +173,7 @@ From below the enemy's floor, the dash rises beside the edge first and then goes
 
 **Dash collisions.** Any solid stops the dash in the same step, and the ninja can be steered again at once. A jump pressed during the dash waits; at a wall it becomes a wall jump in that same step. A slam interrupts a dash in the air.
 
-**Combo and enemy attacks.** The gate counts every guard once per run, also when a new round has brought it back, and names the ones never cut as skipped. Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing sword guard attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time (more in later Endless waves), with 0.35 s between two attacks. A hit pushes and slows the ninja, and costs a heart in the stages.
+**Combo and enemy attacks.** The gate counts every guard once per run, also when a new round has brought it back, and names the ones never cut as skipped. Every cut adds a hit; the combo ends after 5 s without one, after a fall, or when an enemy hits. A standing sword guard attacks a ninja within 80 points: 0.55 s of warning, a 0.14 s strike, then a rest. Only one enemy attacks at a time (more deep in Endless Rift), with 0.35 s between two attacks. A hit pushes and slows the ninja, and costs a heart in the stages.
 
 **Camera.** It follows climbs and dashes and looks 80 points down during a long fall. Between two climbing walls it rests on the middle of the shaft and rises without swinging from side to side. There are always at least 80 points below the feet and 50 above the head.
 
@@ -206,7 +211,7 @@ In the chain test first: hold D and click three times, then jump back and click 
 **Checked in the browser version only:**
 
 - The approved combat is unchanged: all 59 runs recorded before guards walked play out identically on the old stages.
-- Simulated players finish all four stages and the Oni. In Endless Rift, slow and medium ones last to about wave 9 to 12, very fast ones much longer.
+- Simulated players finish all four stages and the Oni. In Endless Rift, slow ones reach about 170 to 1900 metres; quick ones were still running after 8 minutes and 2000 to 3000 metres.
 - Walking guards never overlap, leave their floor or walk while they attack, with six simulated players in every level.
 - Menus, pause, results, saved and broken progress, shop, numbers and the ring on a desktop and a phone size, with keyboard, mouse and emulated touch in Chromium.
 

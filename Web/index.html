@@ -1612,7 +1612,7 @@ function addLayer(out, [kind, start, length, attack, from, to, gain, ring], seed
     let value;
     if (kind === 'noise') {
       // Above this the filter would run away.
-      const k = 2 * Math.sin(Math.PI * Math.min(f, 6200) / SOUND_RATE), white = r() * 2 - 1;
+      const k = Math.min(2 * Math.sin(Math.PI * f / SOUND_RATE), 0.9 * (Math.sqrt(1 / ring ** 2 + 4) - 1 / ring)), white = r() * 2 - 1;
       low += k * band; const high = white - low - band / ring; band += k * high; value = band;
     } else {
       turn += f / SOUND_RATE; turn -= Math.floor(turn);

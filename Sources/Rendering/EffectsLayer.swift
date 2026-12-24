@@ -15,7 +15,8 @@ final class EffectsLayer: SKNode {
     private static let flexTime: CGFloat = 0.24
     private static let foldTime: CGFloat = 0.5
 
-    private let level: LevelLayout
+    /// The blocks of Endless mode change on the way.
+    var level: LevelLayout
     private var blots: [Blot] = []
     private var spare: [SKSpriteNode] = []
 

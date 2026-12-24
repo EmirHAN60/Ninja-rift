@@ -119,12 +119,13 @@ enum PaperArt {
     }
 
     private static func solidSlice(
-        _ solid: LevelLayout.Solid, _ tone: StageTone, from: Double, to: Double, bordersInk: Bool, seed: UInt64
+        _ solid: LevelLayout.Solid, _ tone: StageTone, from: Double, to: Double, bordersInk: Bool, seed: UInt64,
+        drawnFrom: Double = PaperArt.drawnFrom, hangs: Bool = false
     ) -> SKSpriteNode {
         let isFirst = from == solid.left, isLast = to == solid.right
         let pad: CGFloat = 16
         let width = CGFloat(to - from), height = CGFloat(solid.top - max(solid.bottom, drawnFrom))
-        let isFloating = solid.right - solid.left < 60 || solid.top - solid.bottom < 60
+        let isFloating = solid.right - solid.left < 60 || solid.top - solid.bottom < 60 || hangs
         // Slices meet without a gap, so only the outer ends get room for the shadow and the slanted top.
         let padLeft = isFirst ? pad : 0, padRight = isLast ? pad : 0
         let size = CGSize(width: width + padLeft + padRight, height: height + pad * 2)
@@ -156,6 +157,66 @@ enum PaperArt {
         }
         node.position = CGPoint(x: from - Double(padLeft), y: solid.top + Double(pad))
         return node
+    }
+
+    /// The pictures from which every block of Endless mode is cut, so that nothing is drawn during the run.
+    enum Part: CaseIterable {
+        case ground, ceiling, wall, shelf, door
+
+        var size: CGSize {
+            switch self {
+            case .ground: CGSize(width: 1080, height: 520)
+            case .ceiling: CGSize(width: 420, height: 360)
+            case .wall, .door: CGSize(width: 30, height: 510)
+            case .shelf: CGSize(width: 300, height: 13)
+            }
+        }
+
+        init(_ solid: LevelLayout.Solid) {
+            let height = solid.top - solid.bottom
+            self = solid.right - solid.left <= 60 ? .wall : height < 60 ? .shelf : height == 360 ? .ceiling : .ground
+        }
+    }
+
+    /// The room around a part for its shadow and its slanted top.
+    static let partPad: CGFloat = 16
+
+    static func part(_ part: Part, _ tone: StageTone) -> SKTexture {
+        let size = part.size
+        if part == .door { return door(size) }
+        // The ground has no gold edge of its own: `SectionLayer` adds it where nothing lies against the side.
+        let left = part == .ground ? 0.0 : 1.0
+        let solid = LevelLayout.Solid(left: left, bottom: -Double(size.height), right: left + Double(size.width), top: 0)
+        let node = solidSlice(
+            solid, tone, from: solid.left, to: solid.right, bordersInk: false, seed: 20 + UInt64(size.height),
+            drawnFrom: solid.bottom, hangs: part == .ceiling
+        )
+        return node.texture ?? SKTexture()
+    }
+
+    static let gripSize = CGSize(width: 6, height: 520)
+    static let gripTexture = texture(size: gripSize, scale: 2) { grip($0, x: 0, height: gripSize.height) }
+
+    /// The screen of a guard post: light paper in a dark frame, with red seals.
+    private static func door(_ size: CGSize) -> SKTexture {
+        texture(size: CGSize(width: size.width + partPad * 2, height: size.height + partPad * 2), scale: 2) { context in
+            context.translateBy(x: partPad, y: partPad)
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 4, height: 0), blur: 9, color: Theme.shadow.faded(0.45).cgColor)
+            context.setFillColor(Theme.ink.cgColor)
+            context.fill(CGRect(origin: .zero, size: size))
+            context.restoreGState()
+            let paper = CGRect(x: 4, y: 0, width: size.width - 8, height: size.height)
+            context.setFillColor(Theme.torn.cgColor)
+            context.fill(paper)
+            fibres(context, paper, seed: 9, strength: 1.4)
+            context.setFillColor(Theme.ink.cgColor)
+            for y in stride(from: 26, to: size.height, by: 52) { context.fill(CGRect(x: 4, y: y, width: size.width - 8, height: 3)) }
+            context.setFillColor(Theme.red.cgColor)
+            for y in [size.height - 52, size.height - 260] {
+                context.fillEllipse(in: CGRect(x: size.width / 2 - 9, y: y - 9, width: 18, height: 18))
+            }
+        }
     }
 
     private static func waves(_ context: CGContext, _ box: CGRect, offset: CGFloat) {

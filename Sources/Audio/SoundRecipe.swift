@@ -4,15 +4,55 @@ import Foundation
 enum Sound: String, CaseIterable {
     case slash1, slash2, slash3, slash4, dash, cut, straw, shield, clang, arrow
     case jump, wallJump, land, dive, slam, hurt, warn, strike, tear, lantern, gate, fall, roar, oniOpen, wave, press
-    case drum, stormReady, stormDraw, storm
-    /// A koto note over each cut of a combo, one step higher every time.
-    case note1, note2, note3, note4, note5, note6
+    case drum, stormReady, stormDraw, storm, wallCut
+    /// A ringing blade over each cut of a combo, one step higher every time.
+    case note1, note2, note3, note4, note5, note6, note7, note8
+
+    static let notes = [Sound.note1, .note2, .note3, .note4, .note5, .note6, .note7, .note8]
+
+    /// What matters most sounds first. Warnings come before cuts: they can save a life.
+    var weight: Int {
+        switch self {
+        case .storm: 9
+        case .warn, .hurt, .roar: 8
+        case .slam, .stormDraw: 7
+        case .stormReady, .wallCut: 6
+        case .clang, .shield, .cut, .oniOpen, .gate: 5
+        case .drum, .straw, .arrow, .note1, .note2, .note3, .note4, .note5, .note6, .note7, .note8: 4
+        default: 2
+        }
+    }
+}
+
+/// What happens when many sounds meet in one frame. `SOUND_LIMITS` in Web/index.html holds the same numbers.
+enum SoundMix {
+    /// How many new sounds one frame may start, and how many play at once.
+    static let starts = 4
+    static let voices = 12
+    /// The same sound never starts twice within this time.
+    static let gap = 0.045
+
+    /// The few that matter most, with only the highest note of the chain among them.
+    static func choose(_ asked: Set<Sound>) -> [Sound] {
+        let top = Sound.notes.last(where: asked.contains)
+        let left = asked.filter { !Sound.notes.contains($0) || $0 == top }
+        return Array(left.sorted { ($0.weight, $1.rawValue) > ($1.weight, $0.rawValue) }.prefix(starts))
+    }
+
+    /// Which voice plays a new sound: a free one, or else the oldest of the least important ones, or none if all matter more.
+    static func voice(for sound: Sound, among playing: [(weight: Int, start: Double, end: Double)], at now: Double) -> Int? {
+        if let free = playing.firstIndex(where: { $0.end <= now }) { return free }
+        let oldest = playing.indices.min { (playing[$0].weight, playing[$0].start) < (playing[$1].weight, playing[$1].start) }
+        return oldest.flatMap { playing[$0].weight > sound.weight ? nil : $0 }
+    }
 }
 
 /// How each sound is made. `SOUNDS` and `BEDS` in Web/index.html hold the same numbers.
 struct SoundRecipe {
     enum Kind {
         case sine, triangle, noise, pluck
+        /// Rings like struck steel.
+        case metal
     }
 
     struct Layer {
@@ -37,48 +77,71 @@ struct SoundRecipe {
 
     /// The highest peak. This is the balance of the mix.
     let level: Double
+    /// Pushes the sum against a soft ceiling, which makes it denser and harder.
+    var drive: Double?
     let layers: [Layer]
 
     static let all: [Sound: SoundRecipe] = [
-        .slash1: SoundRecipe(level: 0.34, layers: [
-            Layer(.noise, start: 0, length: 0.14, attack: 0.02, from: 2200, to: 5200, gain: 1, ring: 1.4)
+        .slash1: SoundRecipe(level: 0.42, layers: [
+            Layer(.noise, start: 0, length: 0.025, attack: 0.0005, from: 7500, to: 5000, gain: 0.9, ring: 1),
+            Layer(.noise, start: 0.004, length: 0.11, attack: 0.006, from: 3000, to: 7600, gain: 0.8, ring: 1.7),
+            Layer(.metal, start: 0, length: 0.12, attack: 0.001, from: 1500, to: 1500, gain: 0.14)
         ]),
-        .slash2: SoundRecipe(level: 0.34, layers: [
-            Layer(.noise, start: 0, length: 0.14, attack: 0.02, from: 5000, to: 2000, gain: 1, ring: 1.4)
+        .slash2: SoundRecipe(level: 0.42, layers: [
+            Layer(.noise, start: 0, length: 0.025, attack: 0.0005, from: 8000, to: 5000, gain: 0.9, ring: 1),
+            Layer(.noise, start: 0.004, length: 0.11, attack: 0.006, from: 7200, to: 2600, gain: 0.8, ring: 1.7),
+            Layer(.metal, start: 0, length: 0.12, attack: 0.001, from: 1680, to: 1680, gain: 0.14)
         ]),
-        .slash3: SoundRecipe(level: 0.34, layers: [
-            Layer(.noise, start: 0, length: 0.11, attack: 0.012, from: 3200, to: 6800, gain: 1, ring: 1.8)
+        .slash3: SoundRecipe(level: 0.44, layers: [
+            Layer(.noise, start: 0, length: 0.02, attack: 0.0005, from: 8500, to: 6000, gain: 1, ring: 1),
+            Layer(.noise, start: 0.003, length: 0.09, attack: 0.004, from: 4200, to: 9000, gain: 0.8, ring: 2),
+            Layer(.metal, start: 0, length: 0.14, attack: 0.001, from: 1880, to: 1880, gain: 0.16)
         ]),
-        .slash4: SoundRecipe(level: 0.46, layers: [
-            Layer(.noise, start: 0, length: 0.22, attack: 0.04, from: 1100, to: 4200, gain: 1, ring: 1.2),
-            Layer(.sine, start: 0, length: 0.16, attack: 0.02, from: 190, to: 90, gain: 0.45)
+        .slash4: SoundRecipe(level: 0.56, drive: 1.6, layers: [
+            Layer(.noise, start: 0, length: 0.03, attack: 0.0005, from: 7000, to: 3500, gain: 1, ring: 0.9),
+            Layer(.noise, start: 0.004, length: 0.19, attack: 0.012, from: 1500, to: 6500, gain: 0.9, ring: 1.3),
+            Layer(.sine, start: 0, length: 0.14, attack: 0.003, from: 230, to: 80, gain: 0.6),
+            Layer(.metal, start: 0, length: 0.2, attack: 0.001, from: 1250, to: 1250, gain: 0.16)
         ]),
-        .dash: SoundRecipe(level: 0.4, layers: [
-            Layer(.noise, start: 0, length: 0.24, attack: 0.05, from: 600, to: 2800, gain: 1, ring: 1.1),
-            Layer(.sine, start: 0, length: 0.12, attack: 0.01, from: 240, to: 420, gain: 0.2)
+        .dash: SoundRecipe(level: 0.48, layers: [
+            Layer(.noise, start: 0, length: 0.03, attack: 0.0005, from: 6500, to: 4000, gain: 0.8, ring: 1),
+            Layer(.noise, start: 0.005, length: 0.18, attack: 0.012, from: 1200, to: 6200, gain: 1, ring: 1.4),
+            Layer(.sine, start: 0, length: 0.1, attack: 0.004, from: 300, to: 120, gain: 0.35)
         ]),
-        .cut: SoundRecipe(level: 0.7, layers: [
-            Layer(.noise, start: 0, length: 0.16, attack: 0.002, from: 3900, to: 1300, gain: 1, ring: 0.8),
-            Layer(.triangle, start: 0, length: 0.09, attack: 0.002, from: 520, to: 170, gain: 0.45),
-            Layer(.sine, start: 0, length: 0.16, attack: 0.003, from: 150, to: 62, gain: 0.8)
+        .cut: SoundRecipe(level: 0.84, drive: 2.2, layers: [
+            Layer(.noise, start: 0, length: 0.022, attack: 0.0005, from: 8500, to: 5000, gain: 1, ring: 0.9),
+            Layer(.noise, start: 0.003, length: 0.12, attack: 0.001, from: 4300, to: 900, gain: 0.85, ring: 0.7),
+            Layer(.triangle, start: 0, length: 0.06, attack: 0.001, from: 640, to: 140, gain: 0.55),
+            Layer(.sine, start: 0, length: 0.15, attack: 0.002, from: 180, to: 50, gain: 0.95),
+            Layer(.metal, start: 0, length: 0.16, attack: 0.001, from: 1150, to: 1150, gain: 0.16)
         ]),
-        .straw: SoundRecipe(level: 0.55, layers: [
-            Layer(.noise, start: 0, length: 0.12, attack: 0.002, from: 2600, to: 1500, gain: 1, ring: 0.8),
-            Layer(.triangle, start: 0, length: 0.08, attack: 0.002, from: 330, to: 190, gain: 0.6)
+        .wallCut: SoundRecipe(level: 0.8, drive: 1.8, layers: [
+            Layer(.noise, start: 0, length: 0.03, attack: 0.0005, from: 9000, to: 5500, gain: 1, ring: 0.9),
+            Layer(.noise, start: 0.004, length: 0.24, attack: 0.006, from: 8500, to: 1400, gain: 0.9, ring: 1.3),
+            Layer(.metal, start: 0, length: 0.36, attack: 0.001, from: 880, to: 860, gain: 0.3),
+            Layer(.sine, start: 0, length: 0.18, attack: 0.002, from: 210, to: 58, gain: 0.8)
         ]),
-        .shield: SoundRecipe(level: 0.7, layers: [
-            Layer(.noise, start: 0, length: 0.26, attack: 0.004, from: 1900, to: 600, gain: 1, ring: 0.7),
-            Layer(.triangle, start: 0, length: 0.14, attack: 0.002, from: 280, to: 110, gain: 0.7)
+        .straw: SoundRecipe(level: 0.66, drive: 1.6, layers: [
+            Layer(.noise, start: 0, length: 0.02, attack: 0.0005, from: 6500, to: 4000, gain: 0.9, ring: 0.9),
+            Layer(.noise, start: 0.002, length: 0.1, attack: 0.001, from: 2800, to: 1300, gain: 1, ring: 0.8),
+            Layer(.triangle, start: 0, length: 0.07, attack: 0.001, from: 360, to: 170, gain: 0.6)
         ]),
-        .clang: SoundRecipe(level: 0.4, layers: [
-            Layer(.sine, start: 0, length: 0.38, attack: 0.001, from: 2093, to: 2080, gain: 0.5),
-            Layer(.sine, start: 0, length: 0.3, attack: 0.001, from: 3170, to: 3150, gain: 0.4),
-            Layer(.sine, start: 0, length: 0.2, attack: 0.001, from: 4720, to: 4700, gain: 0.3),
-            Layer(.noise, start: 0, length: 0.04, attack: 0.001, from: 5000, to: 3000, gain: 0.7, ring: 0.9)
+        .shield: SoundRecipe(level: 0.8, drive: 1.9, layers: [
+            Layer(.noise, start: 0, length: 0.025, attack: 0.0005, from: 5000, to: 2600, gain: 1, ring: 0.8),
+            Layer(.noise, start: 0.004, length: 0.2, attack: 0.002, from: 2000, to: 500, gain: 0.8, ring: 0.7),
+            Layer(.triangle, start: 0, length: 0.12, attack: 0.001, from: 300, to: 95, gain: 0.8),
+            Layer(.metal, start: 0, length: 0.3, attack: 0.001, from: 430, to: 425, gain: 0.35)
         ]),
-        .arrow: SoundRecipe(level: 0.38, layers: [
-            Layer(.triangle, start: 0, length: 0.07, attack: 0.001, from: 1300, to: 820, gain: 0.8),
-            Layer(.noise, start: 0, length: 0.06, attack: 0.001, from: 3600, to: 2400, gain: 0.8, ring: 1)
+        .clang: SoundRecipe(level: 0.62, drive: 1.5, layers: [
+            Layer(.noise, start: 0, length: 0.018, attack: 0.0005, from: 7000, to: 4500, gain: 1, ring: 0.9),
+            Layer(.metal, start: 0, length: 0.42, attack: 0.0005, from: 790, to: 785, gain: 0.5),
+            Layer(.metal, start: 0.002, length: 0.34, attack: 0.0005, from: 1185, to: 1178, gain: 0.35),
+            Layer(.triangle, start: 0, length: 0.05, attack: 0.001, from: 420, to: 160, gain: 0.5)
+        ]),
+        .arrow: SoundRecipe(level: 0.46, layers: [
+            Layer(.noise, start: 0, length: 0.015, attack: 0.0005, from: 6500, to: 4000, gain: 1, ring: 0.9),
+            Layer(.triangle, start: 0, length: 0.06, attack: 0.0005, from: 1500, to: 700, gain: 0.8),
+            Layer(.noise, start: 0.002, length: 0.05, attack: 0.001, from: 3600, to: 2000, gain: 0.7, ring: 1)
         ]),
         .jump: SoundRecipe(level: 0.2, layers: [
             Layer(.noise, start: 0, length: 0.13, attack: 0.02, from: 500, to: 1500, gain: 1, ring: 1.2),
@@ -95,22 +158,26 @@ struct SoundRecipe {
         .dive: SoundRecipe(level: 0.32, layers: [
             Layer(.noise, start: 0, length: 0.22, attack: 0.03, from: 3200, to: 600, gain: 1, ring: 1.4)
         ]),
-        .slam: SoundRecipe(level: 0.82, layers: [
-            Layer(.sine, start: 0, length: 0.42, attack: 0.002, from: 130, to: 38, gain: 1),
-            Layer(.noise, start: 0, length: 0.28, attack: 0.002, from: 750, to: 160, gain: 0.9, ring: 0.7),
-            Layer(.noise, start: 0, length: 0.06, attack: 0.001, from: 3200, to: 1100, gain: 0.5, ring: 0.8)
+        .slam: SoundRecipe(level: 0.96, drive: 2.8, layers: [
+            Layer(.noise, start: 0, length: 0.03, attack: 0.0005, from: 3600, to: 1200, gain: 0.9, ring: 0.8),
+            Layer(.sine, start: 0, length: 0.5, attack: 0.001, from: 120, to: 31, gain: 1.2),
+            Layer(.triangle, start: 0, length: 0.1, attack: 0.001, from: 260, to: 60, gain: 0.7),
+            Layer(.noise, start: 0.002, length: 0.26, attack: 0.001, from: 950, to: 130, gain: 0.9, ring: 0.7),
+            Layer(.noise, start: 0.06, length: 0.34, attack: 0.02, from: 420, to: 110, gain: 0.35, ring: 0.9)
         ]),
-        .hurt: SoundRecipe(level: 0.62, layers: [
-            Layer(.triangle, start: 0, length: 0.22, attack: 0.002, from: 230, to: 85, gain: 1),
-            Layer(.noise, start: 0, length: 0.16, attack: 0.002, from: 1300, to: 450, gain: 0.8, ring: 0.8)
+        .hurt: SoundRecipe(level: 0.7, drive: 1.8, layers: [
+            Layer(.noise, start: 0, length: 0.02, attack: 0.0005, from: 4000, to: 2000, gain: 0.8, ring: 0.8),
+            Layer(.triangle, start: 0, length: 0.2, attack: 0.001, from: 240, to: 75, gain: 1),
+            Layer(.noise, start: 0.002, length: 0.14, attack: 0.001, from: 1400, to: 400, gain: 0.8, ring: 0.8)
         ]),
         .warn: SoundRecipe(level: 0.46, layers: [
             Layer(.sine, start: 0, length: 0.06, attack: 0.001, from: 1240, to: 1160, gain: 1),
             Layer(.sine, start: 0.09, length: 0.08, attack: 0.001, from: 1240, to: 1160, gain: 1),
             Layer(.noise, start: 0, length: 0.02, attack: 0.001, from: 2500, to: 2200, gain: 0.5, ring: 1)
         ]),
-        .strike: SoundRecipe(level: 0.32, layers: [
-            Layer(.noise, start: 0, length: 0.14, attack: 0.015, from: 1500, to: 3600, gain: 1, ring: 1.2)
+        .strike: SoundRecipe(level: 0.4, layers: [
+            Layer(.noise, start: 0, length: 0.02, attack: 0.001, from: 6000, to: 4000, gain: 0.7, ring: 1),
+            Layer(.noise, start: 0.003, length: 0.12, attack: 0.01, from: 1700, to: 4600, gain: 1, ring: 1.4)
         ]),
         .tear: SoundRecipe(level: 0.24, layers: [
             Layer(.noise, start: 0, length: 0.3, attack: 0.12, from: 1800, to: 4600, gain: 1, ring: 0.9)
@@ -152,36 +219,54 @@ struct SoundRecipe {
             Layer(.pluck, start: 0.07, length: 0.7, attack: 0.002, from: 987.8, to: 987.8, gain: 0.9),
             Layer(.pluck, start: 0.14, length: 0.8, attack: 0.002, from: 1318.5, to: 1318.5, gain: 0.7)
         ]),
-        .stormDraw: SoundRecipe(level: 0.42, layers: [
-            Layer(.noise, start: 0, length: 0.24, attack: 0.16, from: 700, to: 5200, gain: 1, ring: 1.3),
-            Layer(.sine, start: 0, length: 0.24, attack: 0.12, from: 180, to: 620, gain: 0.4)
+        .stormDraw: SoundRecipe(level: 0.5, layers: [
+            Layer(.noise, start: 0, length: 0.24, attack: 0.18, from: 700, to: 8000, gain: 1, ring: 1.6),
+            Layer(.metal, start: 0, length: 0.24, attack: 0.16, from: 520, to: 1040, gain: 0.3),
+            Layer(.sine, start: 0, length: 0.24, attack: 0.16, from: 90, to: 420, gain: 0.5)
         ]),
-        .storm: SoundRecipe(level: 0.85, layers: [
-            Layer(.noise, start: 0, length: 0.42, attack: 0.003, from: 5200, to: 500, gain: 1, ring: 0.8),
-            Layer(.sine, start: 0, length: 0.55, attack: 0.003, from: 120, to: 34, gain: 1),
-            Layer(.triangle, start: 0, length: 0.2, attack: 0.002, from: 620, to: 120, gain: 0.4)
+        .storm: SoundRecipe(level: 0.98, drive: 2.6, layers: [
+            Layer(.noise, start: 0, length: 0.04, attack: 0.0005, from: 9000, to: 5000, gain: 1.1, ring: 0.8),
+            Layer(.noise, start: 0.003, length: 0.5, attack: 0.002, from: 7000, to: 260, gain: 1, ring: 0.8),
+            Layer(.sine, start: 0, length: 0.85, attack: 0.001, from: 150, to: 27, gain: 1.3),
+            Layer(.triangle, start: 0, length: 0.16, attack: 0.001, from: 700, to: 90, gain: 0.6),
+            Layer(.metal, start: 0.01, length: 0.95, attack: 0.001, from: 392, to: 388, gain: 0.32),
+            Layer(.metal, start: 0.02, length: 0.8, attack: 0.001, from: 587.3, to: 582, gain: 0.24)
         ]),
         .press: SoundRecipe(level: 0.26, layers: [
             Layer(.sine, start: 0, length: 0.05, attack: 0.001, from: 720, to: 640, gain: 1),
             Layer(.noise, start: 0, length: 0.02, attack: 0.001, from: 1800, to: 1500, gain: 0.4, ring: 1)
         ]),
-        .note1: SoundRecipe(level: 0.22, layers: [
-            Layer(.pluck, start: 0, length: 0.55, attack: 0.002, from: 293.7, to: 293.7, gain: 1)
+        .note1: SoundRecipe(level: 0.3, layers: [
+            Layer(.metal, start: 0, length: 0.4, attack: 0.001, from: 587.3, to: 587.3, gain: 0.7),
+            Layer(.pluck, start: 0, length: 0.3, attack: 0.001, from: 587.3, to: 587.3, gain: 0.6)
         ]),
-        .note2: SoundRecipe(level: 0.22, layers: [
-            Layer(.pluck, start: 0, length: 0.55, attack: 0.002, from: 349.2, to: 349.2, gain: 1)
+        .note2: SoundRecipe(level: 0.3, layers: [
+            Layer(.metal, start: 0, length: 0.4, attack: 0.001, from: 698.5, to: 698.5, gain: 0.7),
+            Layer(.pluck, start: 0, length: 0.3, attack: 0.001, from: 698.5, to: 698.5, gain: 0.6)
         ]),
-        .note3: SoundRecipe(level: 0.22, layers: [
-            Layer(.pluck, start: 0, length: 0.55, attack: 0.002, from: 392, to: 392, gain: 1)
+        .note3: SoundRecipe(level: 0.3, layers: [
+            Layer(.metal, start: 0, length: 0.4, attack: 0.001, from: 784, to: 784, gain: 0.7),
+            Layer(.pluck, start: 0, length: 0.3, attack: 0.001, from: 784, to: 784, gain: 0.6)
         ]),
-        .note4: SoundRecipe(level: 0.22, layers: [
-            Layer(.pluck, start: 0, length: 0.55, attack: 0.002, from: 440, to: 440, gain: 1)
+        .note4: SoundRecipe(level: 0.3, layers: [
+            Layer(.metal, start: 0, length: 0.4, attack: 0.001, from: 880, to: 880, gain: 0.7),
+            Layer(.pluck, start: 0, length: 0.3, attack: 0.001, from: 880, to: 880, gain: 0.6)
         ]),
-        .note5: SoundRecipe(level: 0.22, layers: [
-            Layer(.pluck, start: 0, length: 0.55, attack: 0.002, from: 523.3, to: 523.3, gain: 1)
+        .note5: SoundRecipe(level: 0.3, layers: [
+            Layer(.metal, start: 0, length: 0.4, attack: 0.001, from: 1046.5, to: 1046.5, gain: 0.7),
+            Layer(.pluck, start: 0, length: 0.3, attack: 0.001, from: 1046.5, to: 1046.5, gain: 0.6)
         ]),
-        .note6: SoundRecipe(level: 0.22, layers: [
-            Layer(.pluck, start: 0, length: 0.55, attack: 0.002, from: 587.3, to: 587.3, gain: 1)
+        .note6: SoundRecipe(level: 0.3, layers: [
+            Layer(.metal, start: 0, length: 0.4, attack: 0.001, from: 1174.7, to: 1174.7, gain: 0.7),
+            Layer(.pluck, start: 0, length: 0.3, attack: 0.001, from: 1174.7, to: 1174.7, gain: 0.6)
+        ]),
+        .note7: SoundRecipe(level: 0.3, layers: [
+            Layer(.metal, start: 0, length: 0.4, attack: 0.001, from: 1396.9, to: 1396.9, gain: 0.7),
+            Layer(.pluck, start: 0, length: 0.3, attack: 0.001, from: 1396.9, to: 1396.9, gain: 0.6)
+        ]),
+        .note8: SoundRecipe(level: 0.3, layers: [
+            Layer(.metal, start: 0, length: 0.4, attack: 0.001, from: 1568, to: 1568, gain: 0.7),
+            Layer(.pluck, start: 0, length: 0.3, attack: 0.001, from: 1568, to: 1568, gain: 0.6)
         ])
     ]
 }

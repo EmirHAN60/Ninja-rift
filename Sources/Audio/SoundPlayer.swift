@@ -5,8 +5,6 @@ import OSLog
 @MainActor
 final class SoundPlayer {
     private static let volume: Float = 0.75
-    /// The same sound never starts twice within this time, so many at once do not add up.
-    private static let gap = 0.045
 
     var isOn = true {
         didSet {
@@ -18,12 +16,20 @@ final class SoundPlayer {
     private let engine = AVAudioEngine()
     private var voices: [AVAudioPlayerNode] = []
     private let bedVoice = AVAudioPlayerNode()
+    /// All effects meet here and pass a limiter, which holds back the peaks when many of them play.
+    private let effects = AVAudioMixerNode()
+    private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+        componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+        componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0
+    ))
     private var buffers: [Sound: AVAudioPCMBuffer] = [:]
     private var beds: [Int: AVAudioPCMBuffer] = [:]
     private var bed = 0
     private var isQuiet = true
     private var isAwake = true
-    private var nextVoice = 0
+    /// What each voice plays, and until when.
+    private var playing: [(weight: Int, start: Double, end: Double)] = []
+    private var asked: Set<Sound> = []
     private var last: [Sound: TimeInterval] = [:]
     private var lastStart = -Double.infinity
     private let log = Logger(subsystem: "NinjaRift", category: "sound")
@@ -39,14 +45,25 @@ final class SoundPlayer {
         }
     }
 
+    /// Sounds of one frame are collected first. They start together right after it, and only those that matter most.
     func play(_ sound: Sound) {
+        guard isOn else { return }
+        if asked.isEmpty { DispatchQueue.main.async { [weak self] in self?.startAsked() } }
+        asked.insert(sound)
+    }
+
+    private func startAsked() {
         let now = ProcessInfo.processInfo.systemUptime
-        guard isOn, let buffer = buffers[sound], now - (last[sound] ?? -1) >= Self.gap, startIfNeeded() else { return }
-        last[sound] = now
-        let voice = voices[nextVoice]
-        nextVoice = (nextVoice + 1) % voices.count
-        voice.scheduleBuffer(buffer, at: nil, options: .interrupts)
-        voice.play()
+        let ready = asked.filter { buffers[$0] != nil && now - (last[$0] ?? -1) >= SoundMix.gap }
+        asked = []
+        guard isOn, !ready.isEmpty, startIfNeeded() else { return }
+        for sound in SoundMix.choose(ready) {
+            guard let buffer = buffers[sound], let index = SoundMix.voice(for: sound, among: playing, at: now) else { continue }
+            last[sound] = now
+            playing[index] = (sound.weight, now, now + Double(buffer.frameLength) / SoundSynth.rate)
+            voices[index].scheduleBuffer(buffer, at: nil, options: .interrupts)
+            voices[index].play()
+        }
     }
 
     /// The bed of a stage, counted from 0. It is half as loud under a menu.
@@ -82,11 +99,22 @@ final class SoundPlayer {
             log.info("No audio output, playing without sound")
             return
         }
-        voices = (0..<10).map { _ in AVAudioPlayerNode() }
-        for voice in voices + [bedVoice] {
+        voices = (0..<SoundMix.voices).map { _ in AVAudioPlayerNode() }
+        playing = Array(repeating: (weight: 0, start: 0, end: 0), count: voices.count)
+        engine.attach(effects)
+        engine.attach(limiter)
+        for voice in voices {
             engine.attach(voice)
-            engine.connect(voice, to: engine.mainMixerNode, format: format)
+            engine.connect(voice, to: effects, format: format)
         }
+        engine.attach(bedVoice)
+        engine.connect(bedVoice, to: engine.mainMixerNode, format: format)
+        // The main mixer fits everything to the speaker, so new headphones do not concern the limiter.
+        let wide = AVAudioFormat(standardFormatWithSampleRate: SoundSynth.rate, channels: 2)
+        engine.connect(effects, to: limiter, format: wide)
+        engine.connect(limiter, to: engine.mainMixerNode, format: wide)
+        AudioUnitSetParameter(limiter.audioUnit, kLimiterParam_AttackTime, kAudioUnitScope_Global, 0, 0.002, 0)
+        AudioUnitSetParameter(limiter.audioUnit, kLimiterParam_DecayTime, kAudioUnitScope_Global, 0, 0.06, 0)
         engine.mainMixerNode.outputVolume = isOn ? Self.volume : 0
         buffers = samples.compactMapValues { Self.buffer($0) }
         _ = startIfNeeded()

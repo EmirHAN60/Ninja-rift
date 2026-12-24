@@ -17,7 +17,7 @@ final class PlayerControllerTests: XCTestCase {
         let events: [String]
         let x, y, vx, vy: Double
         let wallJumps, cuts, falls, combo, rounds, points, hurts: Int
-        let kills, charge, wave: Int?
+        let kills, charge, wave, distance, sections: Int?
     }
 
     /// The same presses must lead to the same run in the browser and here.
@@ -38,6 +38,7 @@ final class PlayerControllerTests: XCTestCase {
             let isApproved = run.approved == true
             let player = PlayerController(level: (isApproved ? approved : levels)[run.level]!)
             player.seed = run.seed ?? 1
+            player.restart()
             var events: [String] = []
             var steer = 0.0
             var next = 0
@@ -76,6 +77,8 @@ final class PlayerControllerTests: XCTestCase {
             XCTAssertEqual(player.hurts, run.hurts, run.name)
             if let kills = run.kills { XCTAssertEqual(player.kills, kills, run.name) }
             if let charge = run.charge { XCTAssertEqual(player.charge, charge, run.name) }
+            if let distance = run.distance { XCTAssertEqual(player.metres, distance, run.name) }
+            if let sections = run.sections { XCTAssertEqual(player.sectionCount, sections, run.name) }
             if let wave = run.wave { XCTAssertEqual(player.wave, wave, run.name) }
         }
     }

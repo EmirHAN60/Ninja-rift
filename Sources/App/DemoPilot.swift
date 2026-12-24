@@ -15,8 +15,9 @@ final class DemoPilot {
         case down
         /// In the combat test
         case second, third, fourth, warning, strike, dash, combo, chain
-        /// In Endless mode: the first guards, the blade gathering light, the big cut, the numbers and the end
-        case crowd, gather, storm, numbers, over
+        /// In Endless mode: several guards, a climb, a cut from the wall, a guard post and its open screen,
+        /// the blade gathering light, the big cut, the numbers and the end
+        case crowd, ascent, wallCut, post, opened, gather, storm, numbers, over
         /// In the chain test, before the first press
         case ready
     }
@@ -52,7 +53,6 @@ final class DemoPilot {
         if let from = UserDefaults.standard.string(forKey: "from")?.split(separator: ",").compactMap({ Double($0) }), from.count == 2 {
             level.start = LevelLayout.Spot(x: from[0], y: from[1])
         }
-        if level.isEndless, UserDefaults.standard.string(forKey: "demoUntil") != nil { level.spots.removeAll { $0.y > 0 } }
         model.open(level)
     }
 
@@ -71,7 +71,11 @@ final class DemoPilot {
         let level = player.level
         if [.look, .torn, .arrow, .hit, .down].contains(moment) { return guardInput(for: player, moment) }
         if let oni = player.oni { return oniInput(for: player, oni) }
-        if level.isEndless { return riftInput(for: player, moment) }
+        if level.isEndless {
+            // Up to the first guard, and then no resistance.
+            let isMet = player.enemies.contains { $0.phase == .standing && abs($0.x - player.x) < 60 }
+            return moment == .over ? PlayerInput(steer: isMet ? 0 : 0.6) : runInput(for: player, frame)
+        }
         if level.returnAfter != nil { return combatInput(for: player, moment) }
         guard let target = level.target else { return PlayerInput() }
         if player.x > target.x - 60, once("attack") { input.attack = true }
@@ -86,20 +90,42 @@ final class DemoPilot {
         return input
     }
 
-    /// Goes to the nearest guard and attacks. `openLevel` leaves out the places on the shelves.
-    private func riftInput(for player: PlayerController, _ moment: Moment) -> PlayerInput {
-        var input = PlayerInput()
+    /// Runs on, jumps where it has to, climbs, and attacks whoever is near.
+    func runInput(for player: PlayerController, _ frame: Int) -> PlayerInput {
+        if player.movement == .wallSlide { return PlayerInput(jump: true) }
         let standing = player.enemies.filter { $0.phase == .standing }
-        let next = standing.min { abs($0.x - player.x) < abs($1.x - player.x) }
-        guard moment != .over, let next else { return input }
-        let far = next.x - player.x
-        input.steer = abs(far) < 20 ? 0 : far > 0 ? 1 : -1
-        if frame >= nextPress, abs(far) < 215 {
-            input.attack = true
-            nextPress = frame + 16
+        func far(_ enemy: Enemy) -> Double { hypot(enemy.x - player.x, 2 * (enemy.y - player.y)) }
+        let next = standing.filter { abs($0.x - player.x) < 330 && abs($0.y - player.y) < 160 }.min { far($0) < far($1) }
+        if player.movement == .wallBounce { return PlayerInput(attack: next != nil && mayPress(frame)) }
+        var input = PlayerInput(steer: 1)
+        if let next {
+            let ahead = next.x - player.x, up = next.y - player.y
+            input.steer = abs(ahead) < 20 ? 0 : ahead > 0 ? 1 : -1
+            input.jump = player.movement == .run && up > 60 && abs(ahead) < 150
+            if abs(ahead) < 215, up < 140, up < 30 || player.movement != .run { input.attack = mayPress(frame) }
+        } else if let hidden = player.enemies.first(where: {
+            $0.isPost && $0.phase != .cut && $0.phase != .standing && abs($0.x - player.x) < 260 && abs($0.y - player.y) < 130
+        }) {
+            // Makes room for a guard that is about to step out.
+            input.steer = abs(hidden.x - player.x) < 140 ? (frame % 300 < 150 ? -1 : 1) : 0
+        }
+        if player.movement == .run {
+            let way: Double = input.steer < 0 ? -1 : 1, edge = player.x + way * 34
+            let hasWall = player.level.solids.contains {
+                guard $0.bottom < player.y + 40, $0.top > player.y + 20 else { return false }
+                let gap = way > 0 ? $0.left - player.x : player.x - $0.right
+                return gap >= 12 && gap < 40
+            }
+            if hasWall || player.level.ink.contains(where: { edge > $0.left && edge < $0.right }) { input.jump = true }
         }
         input.ultimate = standing.count >= 3
         return input
+    }
+
+    private func mayPress(_ frame: Int) -> Bool {
+        guard frame >= nextPress else { return false }
+        nextPress = frame + 16
+        return true
     }
 
     /// Leaves the marked places, jumps over waves and attacks while the Oni stands open.
@@ -207,6 +233,10 @@ final class DemoPilot {
         case .combo: player.combo >= 3
         case .ready: frame > 40
         case .crowd: player.enemies.filter { $0.phase == .standing }.count >= 3
+        case .ascent: player.movement == .wallBounce && player.wallJumps >= 3
+        case .wallCut: since(.wallCut, 4)
+        case .post: player.sections.contains { $0.door != nil && player.x > $0.x + 500 }
+        case .opened: since(.postOpened, 9)
         case .gather: player.ultimate.map { $0 > 0.12 } ?? false
         case .storm: player.ultimate.map { $0 > player.config.ultimate.windup + 0.08 } ?? false
         case .numbers: player.combo >= 4 && frame == lastCut + 8 && player.ultimate == nil

@@ -65,9 +65,10 @@ final class RiftTests: XCTestCase {
         for (level, seed) in [(LevelLayout.rift, 3), (LevelLayout.rift, 11), (LevelLayout.secondStage, 1)] {
             let player = PlayerController(level: level)
             player.seed = seed
+            player.restart()
             var random = PaperRandom(seed: UInt64(seed)), steer = 1.0, wrong: [String] = []
             for tick in 0..<9600 where !player.isOver {
-                if tick % 70 == 0 { steer = [-1, 0, 1, 1][Int(random.next() * 3.99)] }
+                if tick % 70 == 0 { steer = [-1, 0, 1, 1, 1][Int(random.next() * 4.99)] }
                 player.visible = VisibleArea(left: player.x - 400, right: player.x + 400, bottom: player.y - 200, top: player.y + 300)
                 let before = player.enemies
                 player.step(PlayerInput(steer: steer, jump: random.next() < 0.02, attack: random.next() < 0.05, ultimate: random.next() < 0.02))
@@ -75,7 +76,7 @@ final class RiftTests: XCTestCase {
                 for index in standing {
                     let enemy = player.enemies[index]
                     if before[index].move != .rest, before[index].move == enemy.move, before[index].x != enemy.x { wrong.append("\(tick) walks while it attacks") }
-                    let hasFloor = level.solids.contains { $0.top == enemy.y && enemy.x - 20 >= $0.left && enemy.x + 20 <= $0.right }
+                    let hasFloor = player.level.solids.contains { $0.top == enemy.y && enemy.x - 20 >= $0.left && enemy.x + 20 <= $0.right }
                     if !hasFloor { wrong.append("\(tick) left its floor") }
                     let isCrowded = standing.contains { $0 != index && player.enemies[$0].y == enemy.y && abs(player.enemies[$0].x - enemy.x) < 70 }
                     if isCrowded { wrong.append("\(tick) stands in another guard") }
@@ -95,6 +96,57 @@ final class RiftTests: XCTestCase {
         let kinds = run(player, 70) { PlayerInput(steer: 1, attack: $0 == 5) }.map(\.kind)
         XCTAssertEqual(kinds.filter { $0 == .staggered }.count, 1)
         XCTAssertEqual(player.enemies.map(\.phase), [.cut, .standing], "Every guard needs its own press")
+    }
+
+    // MARK: The wall cut
+
+    /// A wall to slide down, and two guards beside it that never attack.
+    private func besideWall(moves: Bool, paper: [LevelLayout.Solid] = []) -> PlayerController {
+        var config = GameConfig.standard
+        config.roles.sword.range = 1
+        let level = LevelLayout(
+            start: LevelLayout.Spot(x: -30, y: 0),
+            solids: [
+                LevelLayout.Solid(left: -2000, bottom: -400, right: 2000, top: 0),
+                LevelLayout.Solid(left: -200, bottom: 0, right: -60, top: 900)
+            ] + paper,
+            ink: [], lanterns: [], target: nil, enemies: [EnemySpot(x: 50, y: 0), EnemySpot(x: 90, y: 0)], finish: nil,
+            isReady: true, moves: moves
+        )
+        return PlayerController(config: config, level: level)
+    }
+
+    /// Jumps against the wall and slashes once on the way down.
+    private func slashFromWall(_ player: PlayerController) -> [PlayerEvent] {
+        var hasSlashed = false, longest = 0.0
+        let events = (0..<200).flatMap { tick -> [PlayerEvent] in
+            let slashes = !hasSlashed && player.movement == .wallSlide && player.vy <= 0
+            hasSlashed = hasSlashed || slashes
+            player.step(PlayerInput(steer: tick < 60 ? -1 : 0, jump: tick == 0, attack: slashes))
+            longest = max(longest, player.comboTime)
+            return player.events
+        }
+        if player.kills > 0 { XCTAssertEqual(longest, player.config.wallCut.combo, "The combo lasts longer") }
+        return events
+    }
+
+    func testASlashFromTheWallCutsEveryoneInReach() {
+        let player = besideWall(moves: true), events = slashFromWall(player)
+        XCTAssertEqual(events.filter { $0.kind == .wallCut }.map(\.side), [1], "Once, away from the wall")
+        XCTAssertEqual(player.enemies.map(\.phase), [.cut, .cut])
+        XCTAssertEqual(player.charge, 4, "Two cuts, worth two each")
+    }
+
+    func testTheWallCutStopsAtPaper() {
+        let player = besideWall(moves: true, paper: [LevelLayout.Solid(left: 0, bottom: 0, right: 10, top: 300)])
+        XCTAssertTrue(slashFromWall(player).contains { $0.kind == .wallCut })
+        XCTAssertEqual(player.kills, 0)
+    }
+
+    func testThePracticeLevelsHaveNoWallCut() {
+        let player = besideWall(moves: false)
+        XCTAssertFalse(slashFromWall(player).contains { $0.kind == .wallCut })
+        XCTAssertEqual(player.kills, 0)
     }
 
     // MARK: The ultimate
@@ -151,20 +203,90 @@ final class RiftTests: XCTestCase {
 
     // MARK: Endless mode
 
-    func testTheFirstWave() {
+    private func endless(_ seed: Int) -> PlayerController {
         let player = PlayerController(level: .rift)
-        run(player, 480)
-        XCTAssertEqual(player.wave, 1)
-        XCTAssertEqual(player.enemies.filter { $0.phase != .cut }.count, 4)
-        XCTAssertEqual(player.waveGuards, 5)
-        XCTAssertEqual(player.enemies.count, player.config.rift.slots, "The same few guards are used again")
+        player.seed = seed
+        player.restart()
+        return player
+    }
+
+    /// Whatever the seed, the paper has no gap that cannot be jumped and no step that needs more than a wall jump,
+    /// and it stays short however long the run gets.
+    func testTheWayGoesOnWithoutEnd() {
+        for seed in 1...12 {
+            let player = endless(seed)
+            var last = player.sections[0]
+            XCTAssertEqual(last.name, "field")
+            for _ in 0..<60 {
+                guard let next = player.sections.first(where: { $0.id == last.id + 1 }) else { return XCTFail("The way ends") }
+                XCTAssertEqual(next.x, last.end)
+                XCTAssertEqual(next.y, last.y + last.rise)
+                XCTAssertNotEqual(next.name, last.name)
+                XCTAssertEqual(next.id % 4 == 3, RiftSection.all.first { $0.name == next.name }?.door != nil)
+                XCTAssertTrue(player.level.solids.contains { $0.left == next.x && $0.top == next.y }, "A floor to arrive on")
+                player.put(at: LevelLayout.Spot(x: next.x + 60, y: next.y))
+                player.step(PlayerInput())
+                XCTAssertEqual(player.y, next.y)
+                XCTAssertLessThanOrEqual(player.sections.count, 7)
+                XCTAssertEqual(player.enemies.count, player.config.rift.slots, "The same few guards are used again")
+                last = next
+            }
+        }
+    }
+
+    func testEverySectionFitsThePictures() {
+        for section in RiftSection.all {
+            for solid in section.solids {
+                let part = PaperArt.Part(solid), size = part.size
+                let width = solid.right - solid.left, height = solid.top - solid.bottom
+                XCTAssertLessThanOrEqual(width, Double(size.width), section.name)
+                XCTAssertEqual(width.truncatingRemainder(dividingBy: 30), 0, section.name)
+                if part == .wall { XCTAssertLessThanOrEqual(height, Double(size.height)) } else { XCTAssertEqual(height, Double(size.height), section.name) }
+            }
+            for spot in section.spots {
+                XCTAssertTrue(section.solids.contains { $0.top == spot.y && spot.x - 24 >= $0.left && spot.x + 24 <= $0.right }, section.name)
+            }
+        }
+    }
+
+    func testAPostOpensWithItsLastCut() throws {
+        let player = endless(1)
+        while !player.sections.contains(where: { $0.door != nil }) {
+            player.put(at: LevelLayout.Spot(x: player.sections.last!.x + 60, y: player.sections.last!.y))
+            player.step(PlayerInput())
+        }
+        let place = try XCTUnwrap(player.sections.first { $0.door != nil }), door = try XCTUnwrap(place.door)
+        XCTAssertTrue(player.level.solids.contains { $0.left == door.left && $0.top == door.top })
+        player.put(at: LevelLayout.Spot(x: place.x + 60, y: place.y))
+        player.step(PlayerInput())
+        XCTAssertGreaterThan(player.postGuards, 1)
+        let depth = player.wave
+        player.clearGuards(of: place.id)
+        player.step(PlayerInput())
+        XCTAssertTrue(player.events.contains { $0.kind == .postOpened })
+        XCTAssertEqual(player.wave, depth + 1)
+        XCTAssertEqual(player.postGuards, 0)
+        XCTAssertFalse(player.level.solids.contains { $0.left == door.left && $0.top == door.top })
+    }
+
+    func testAFallCostsAHeartAndLeadsBackToTheSection() throws {
+        let player = endless(5), pools = try XCTUnwrap(player.sections.first { $0.name == "pools" })
+        player.put(at: LevelLayout.Spot(x: pools.x + 330, y: pools.y - 60))
+        let events = run(player, 60)
+        XCTAssertEqual(events.filter { $0.kind == .returned }.count, 1)
+        XCTAssertEqual(player.hearts, 2)
+        XCTAssertEqual(player.falls, 1)
+        XCTAssertEqual(player.x, pools.x + 60, accuracy: 60)
+        XCTAssertEqual(player.y, pools.y)
     }
 
     func testTheRunEndsWithoutHearts() {
-        let player = PlayerController(level: .rift)
+        let player = endless(1)
         var ends = 0
         while !player.isOver, player.time < 300 {
-            player.step(PlayerInput())
+            // Up to the first guard, and then no resistance.
+            let isMet = player.enemies.contains { $0.phase == .standing && abs($0.x - player.x) < 60 }
+            player.step(PlayerInput(steer: isMet ? 0 : 0.6))
             ends += player.events.filter { $0.kind == .riftEnded }.count
         }
         XCTAssertEqual(ends, 1)
@@ -173,14 +295,15 @@ final class RiftTests: XCTestCase {
         player.restart()
         XCTAssertFalse(player.isOver)
         XCTAssertEqual(player.hearts, 3)
-        XCTAssertEqual(player.wave, 0)
+        XCTAssertEqual(player.wave, 1)
+        XCTAssertEqual(player.sections.first?.id, 0)
     }
 
     func testTheBestOfEndlessModeIsKept() throws {
         var progress = Progress()
-        XCTAssertTrue(progress.record(RiftBest(wave: 5, kills: 40, score: 9000)))
-        XCTAssertFalse(progress.record(RiftBest(wave: 7, kills: 30, score: 8000)))
-        XCTAssertEqual(progress.rift, RiftBest(wave: 7, kills: 40, score: 9000))
+        XCTAssertTrue(progress.record(RiftBest(distance: 500, kills: 40, score: 9000)))
+        XCTAssertFalse(progress.record(RiftBest(distance: 700, kills: 30, score: 8000)))
+        XCTAssertEqual(progress.rift, RiftBest(distance: 700, kills: 40, score: 9000))
         XCTAssertEqual(try JSONDecoder().decode(Progress.self, from: JSONEncoder().encode(progress)), progress)
         let old = Data(#"{"best":{"1":{"score":2000,"time":50,"stars":2}}}"#.utf8)
         let loaded = try JSONDecoder().decode(Progress.self, from: old)
@@ -200,16 +323,60 @@ final class RiftTests: XCTestCase {
         model.open(.rift)
         XCTAssertEqual(view.levelScene?.isPlaying, true)
         let player = PlayerController(level: .rift)
-        run(player, 480)
+        run(player, 120) { _ in PlayerInput(steer: 1) }
+        XCTAssertGreaterThan(player.metres, 3)
         model.finish(player)
         XCTAssertEqual(model.screen, .result)
-        XCTAssertEqual(model.result?.rift?.wave, 1)
-        XCTAssertEqual(model.progress.rift?.wave, 1)
+        XCTAssertEqual(model.result?.rift?.distance, player.metres)
+        XCTAssertEqual(model.progress.rift?.distance, player.metres)
         XCTAssertEqual(model.wallet.gems, gems)
         XCTAssertEqual(model.currentStage.stage?.number, 1)
         model.pressMain()
         XCTAssertTrue(model.level.isEndless, "Again")
         XCTAssertNil(model.screen)
+    }
+
+    // MARK: Sound
+
+    func testOnlyTheMostImportantSoundsOfAFrameStart() {
+        let asked: Set<Sound> = [.cut, .note2, .note5, .slash1, .land, .warn, .wallCut, .arrow]
+        let chosen = SoundMix.choose(asked)
+        XCTAssertEqual(chosen.count, SoundMix.starts)
+        XCTAssertEqual(chosen.prefix(3), [.warn, .wallCut, .cut])
+        XCTAssertFalse(chosen.contains(.note2), "Only the highest note of a chain")
+        XCTAssertEqual(SoundMix.choose([.jump]), [.jump])
+    }
+
+    func testABusyVoiceGivesWayOnlyToWhatMattersMore() {
+        let free = [(weight: 9, start: 0.0, end: 5.0), (weight: 2, start: 1.0, end: 1.5)]
+        XCTAssertEqual(SoundMix.voice(for: .jump, among: free, at: 2), 1)
+        let busy = [(weight: 5, start: 0.0, end: 5.0), (weight: 4, start: 2.0, end: 5.0), (weight: 4, start: 1.0, end: 5.0)]
+        XCTAssertEqual(SoundMix.voice(for: .cut, among: busy, at: 3), 2, "The oldest of the least important")
+        XCTAssertNil(SoundMix.voice(for: .jump, among: busy, at: 3))
+    }
+
+    // MARK: Performance
+
+    /// The work of the main thread while a scripted player runs, for the report. The Macs differ, so only a wide limit is checked.
+    @MainActor
+    func testTheRunStaysLight() throws {
+        for (name, level) in [("rift", LevelLayout.rift), ("stage 2", .secondStage)] {
+            let scene = LevelScene(level: level, size: CGSize(width: 874, height: 402))
+            scene.arrange(size: scene.size, insets: .zero)
+            scene.startRun()
+            var frames: [Double] = [], most = 0
+            for frame in 0..<1800 {
+                let work = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                scene.playTestFrame(frame)
+                frames.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - work) / 1e6)
+                most = max(most, scene.nodeCount)
+            }
+            frames.sort()
+            let half = frames[900], nearly = frames[1782], worst = frames[1799]
+            print("PROBE \(name) frame: \(String(format: "%.2f ms half, %.2f ms 99 %%, %.2f ms worst", half, nearly, worst)), \(most) nodes")
+            XCTAssertLessThan(half, 16)
+            XCTAssertLessThan(most, 2500)
+        }
     }
 
     // MARK: Display

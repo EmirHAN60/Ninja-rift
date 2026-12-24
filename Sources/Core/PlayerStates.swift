@@ -66,6 +66,9 @@ struct Enemy {
     var walk = 0.0
     var way = 1.0
     var wait = 0.0
+    /// Endless mode: the number of its section, and whether that is a guard post.
+    var section = -1
+    var isPost = false
 }
 
 /// An arrow in flight.
@@ -81,6 +84,19 @@ struct Wave {
     let way: Double
     let y: Double
     var x: Double
+}
+
+/// A section of Endless mode at its place in the world.
+struct PlacedSection {
+    let id: Int
+    let name: String
+    let x, y, width, rise: Double
+    let solids: [LevelLayout.Solid]
+    let ink: [LevelLayout.Ink]
+    /// The screen of a guard post, as long as it is shut.
+    var door: LevelLayout.Solid?
+
+    var end: Double { x + width }
 }
 
 /// One moment of input. `jump`, `attack`, `slam` and `ultimate` are fresh presses, not held buttons.
@@ -101,7 +117,7 @@ struct PlayerEvent {
         case dashed, dashEnded, dashStopped, enemyWarned, enemyStruck, wasHit, roundStarted
         case clanged, oniHit, oniRoared, oniLanded, oniOpened
         case ultimateReady, ultimateRefused, ultimateStarted, ultimateCut, ultimateEnded, staggered
-        case waveStarted, waveCleared, riftEnded
+        case wallCut, postOpened, riftEnded
         case shieldTorn, arrowCut, enemyCut, stumbled, lanternLit, fell, returned, cleared
     }
 

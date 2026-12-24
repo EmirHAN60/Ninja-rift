@@ -205,6 +205,23 @@
         }
       }
     },
+    "depth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depth %d"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derinlik %d"
+          }
+        }
+      }
+    },
     "done" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -562,6 +579,23 @@
         }
       }
     },
+    "post.tag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guard post  ·  %d left"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karakol  ·  %d kaldı"
+          }
+        }
+      }
+    },
     "practice" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -874,13 +908,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "best wave %d"
+            "value" : "best %d m"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "en iyi dalga %d"
+            "value" : "en iyi %d m"
           }
         }
       }
@@ -915,6 +949,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yarık kapandı"
+          }
+        }
+      }
+    },
+    "row.distance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distance (m)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesafe (m)"
           }
         }
       }
@@ -1021,19 +1072,19 @@
         }
       }
     },
-    "row.wave" : {
+    "run.tag" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wave"
+            "value" : "%1$d m  ·  Depth %2$d"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dalga"
+            "value" : "%1$d m  ·  Derinlik %2$d"
           }
         }
       }
@@ -1646,40 +1697,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mürekkep fırtınası hazır"
-          }
-        }
-      }
-    },
-    "wave" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wave %d"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dalga %d"
-          }
-        }
-      }
-    },
-    "wave.tag" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wave %1$d  ·  %2$d left"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dalga %1$d  ·  %2$d kaldı"
           }
         }
       }

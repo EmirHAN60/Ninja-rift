@@ -41,6 +41,8 @@ final class LevelScene: SKScene {
     private let tears: [TearNode]
     private let lanterns: [LanternNode]
     private let inks: [InkNode]
+    /// The growing paper of Endless mode.
+    private let sections: SectionLayer?
     private let tone: StageTone
     /// Covers the view at once at a start and after a fall, and slides away: 1 is shut.
     private var curtain: SKSpriteNode?
@@ -92,6 +94,14 @@ final class LevelScene: SKScene {
 
     #if DEBUG
     private let demo = DemoPilot()
+    private lazy var runner = DemoPilot()
+
+    /// For the tests: one frame of a scripted player, and everything that is on the stage.
+    func playTestFrame(_ frame: Int) { advance(1.0 / 60, input: runner.runInput(for: player, frame)) }
+    var nodeCount: Int {
+        func count(_ node: SKNode) -> Int { node.children.reduce(1) { $0 + count($1) } }
+        return count(self)
+    }
     #endif
 
     init(config: GameConfig = .standard, level: LevelLayout, size: CGSize, isPreview: Bool = false) {
@@ -111,6 +121,7 @@ final class LevelScene: SKScene {
         storm = StormNode(rules: config.ultimate)
         lanterns = level.lanterns.map(LanternNode.init)
         inks = level.ink.map(InkNode.init)
+        sections = level.isEndless ? SectionLayer(tone: tone) : nil
         flying = (0..<config.arrow.most).map { _ in PaperArt.flyingArrow() }
         status = level.hasHearts
             ? StatusNode(name: level.stage.map { L10n.stageName($0.number) }, hearts: config.hearts.most) : nil
@@ -170,6 +181,7 @@ final class LevelScene: SKScene {
         if !level.isReady { tears.forEach { place($0, at: $0.position, Layer.tear) } }
         lanterns.forEach { place($0, at: $0.position, Layer.lantern) }
         inks.forEach { place($0, at: $0.position, Layer.ink) }
+        if let sections { place(sections, at: .zero, Layer.solid) }
         waves.forEach { place($0, at: .zero, Layer.arrow) }
         flying.forEach { place($0, at: .zero, Layer.arrow) }
         place(ninja, at: .zero, Layer.ninja)
@@ -308,7 +320,7 @@ final class LevelScene: SKScene {
     // MARK: Start and restart
 
     func startRun() {
-        // Other waves every time.
+        // Another way every time.
         player.seed = Int.random(in: 1...2_147_483_646)
         #if DEBUG
         if demo.isActive { player.seed = 1 }
@@ -340,6 +352,8 @@ final class LevelScene: SKScene {
         enemies.forEach { $0.reset() }
         tears.forEach { $0.reset() }
         lanterns.forEach { $0.setLit(false) }
+        sections?.reset()
+        showSections()
         effects.reset()
         arcs.reset()
         popups.reset()
@@ -442,6 +456,7 @@ final class LevelScene: SKScene {
             tears[index].update(enemy, times: config.entrance, elapsed: step)
         }
         for ink in inks where abs(ink.position.x - camera2D.x - viewWidth / 2) < viewWidth + 900 { ink.update(clock: clock) }
+        showSections()
         curtainShare = max(0, curtainShare - step / 0.4)
         showCurtain()
         display.alpha = max(0, min(1, display.alpha + (isPlaying ? step : -step) / 0.25))
@@ -475,6 +490,11 @@ final class LevelScene: SKScene {
         popups.update(step, camera: camera2D)
     }
 
+    private func showSections() {
+        guard let sections, sections.show(player, clock: clock, camera: camera2D, width: viewWidth) else { return }
+        effects.level = player.level
+    }
+
     private func showControls() {
         let height = CGFloat(config.camera.viewHeight)
         let thumb = router.thumb
@@ -493,7 +513,7 @@ final class LevelScene: SKScene {
             popups.add(event.combo, at: pt(CGFloat(event.x + player.facing * 24), CGFloat(event.y + (player.oni == nil ? 100 : 128))))
         }
         let isDashHit = [.enemyCut, .shieldTorn, .oniHit, .clanged].contains(event.kind) && player.movement == .dash
-        if isDashHit, player.ultimate == nil, player.level.moves { arcs.start(player) }
+        if isDashHit, player.ultimate == nil, player.level.moves, !player.isWallCut { arcs.start(player) }
         let x = CGFloat(event.x), y = CGFloat(event.y), side = CGFloat(event.side), up = CGFloat.pi / 2
         switch event.kind {
         case .jumped:
@@ -591,12 +611,19 @@ final class LevelScene: SKScene {
         case .ultimateReady:
             effects.blot(at: pt(x, y + 40), count: 16, speed: 170, color: Theme.gold)
             if hasMeter { notice.show(L10n.ultimateReady) }
-        case .waveStarted:
-            notice.show(L10n.wave(player.wave))
+        case .wallCut:
+            // A longer and sharper stroke, with its ink thrown forwards.
+            arcs.startWallCut(player, way: event.side)
+            effects.blot(
+                at: pt(x + side * 40, y + 36), count: 12, speed: 330, color: effects.blade.streak, spread: 0.5, aim: side > 0 ? 0 : .pi
+            )
+        case .postOpened:
+            notice.show(L10n.depth(player.wave))
+            effects.blot(at: pt(x, y + 60), count: 22, speed: 240, color: Theme.torn)
         case .riftEnded:
             effects.blot(at: pt(x, y + 30), count: 34, speed: 260, color: Theme.ink)
         case .wallTouched, .wallLeft, .slamStarted, .enemyStepped, .enemyReady, .fell, .dashEnded, .enemyWarned, .enemyStruck,
-             .oniOpened, .ultimateRefused, .ultimateEnded, .waveCleared:
+             .oniOpened, .ultimateRefused, .ultimateEnded:
             break
         }
     }
@@ -618,12 +645,12 @@ final class LevelScene: SKScene {
 
     /// Which sound belongs to an event. Guards far outside the view stay silent.
     private func hear(_ event: PlayerEvent) {
-        let slashes = [Sound.slash1, .slash2, .slash3, .slash4], notes = [Sound.note1, .note2, .note3, .note4, .note5, .note6]
+        let slashes = [Sound.slash1, .slash2, .slash3, .slash4], notes = Sound.notes
         let sound: Sound
         switch event.kind {
         case .attacked: sound = player.movement == .dash ? .dash : slashes[min(player.slash, 3)]
         case .enemyCut, .oniHit:
-            onSound(notes[max(1, min(6, player.combo)) - 1])
+            onSound(notes[max(1, min(notes.count, player.combo)) - 1])
             sound = .cut
         case .enemyStruck: sound = player.oni.map { $0.phase == .standing && $0.attack == .wave } ?? false ? .wave : .strike
         case .jumped: sound = .jump
@@ -644,8 +671,11 @@ final class LevelScene: SKScene {
             sound = .stormReady
         case .ultimateStarted: sound = .stormDraw
         case .ultimateCut: sound = .storm
-        case .waveStarted: sound = .drum
-        case .lanternLit, .waveCleared: sound = .lantern
+        case .wallCut: sound = .wallCut
+        case .postOpened:
+            onSound(.tear)
+            sound = .drum
+        case .lanternLit: sound = .lantern
         case .fell, .riftEnded: sound = .fall
         case .cleared: sound = .gate
         case .oniRoared: sound = .roar
@@ -754,7 +784,7 @@ final class LevelScene: SKScene {
             let speed = [0.1, 0.22, 0.42][index] as CGFloat
             var x = -(camera2D.x * speed).truncatingRemainder(dividingBy: width)
             if x > 0 { x -= width }
-            let y = -60 - (camera2D.y + CGFloat(config.camera.lift)) * speed * 0.2
+            let y = -60 - max(-50, (camera2D.y + CGFloat(config.camera.lift)) * speed * 0.2)
             for (offset, node) in pair.enumerated() { node.position = pt(x + CGFloat(offset) * width, y + jolt) }
         }
     }

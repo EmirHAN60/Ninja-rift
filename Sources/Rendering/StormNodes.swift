@@ -6,7 +6,8 @@ final class ArcLayer: SKNode {
     private struct Arc {
         let place: CGPoint
         let way, long, up: CGFloat
-        let isLast: Bool
+        /// A cut from the wall is thicker and has its weight at the tip.
+        var isWall = false
         var age: CGFloat = 0
     }
 
@@ -37,12 +38,25 @@ final class ArcLayer: SKNode {
     }
 
     func start(_ player: PlayerController) {
-        arcs[nextArc] = Arc(
+        add(Arc(
             place: pt(player.x, player.y + 36), way: CGFloat(player.facing), long: CGFloat(player.arcReach),
-            up: player.slash % 2 == 0 ? 1 : -1, isLast: player.slash == 3
-        )
-        let colors = [blade.edge, blade.light, player.slash == 3 ? blade.last : blade.streak]
-        for (part, color) in zip(strokes[nextArc], colors) { part.fillColor = color }
+            up: player.slash % 2 == 0 ? 1 : -1
+        ), color: player.slash == 3 ? blade.last : blade.streak)
+    }
+
+    /// The long stroke of a cut from the wall.
+    func startWallCut(_ player: PlayerController, way: Double) {
+        let rules = player.config.wallCut
+        add(Arc(
+            place: pt(player.x, player.y + 36), way: CGFloat(way),
+            long: CGFloat(player.movement == .dash ? player.arcReach + rules.ahead : rules.reach),
+            up: player.slash % 2 == 0 ? 1 : -1, isWall: true
+        ), color: blade.last)
+    }
+
+    private func add(_ arc: Arc, color: UIColor) {
+        arcs[nextArc] = arc
+        for (part, color) in zip(strokes[nextArc], [blade.edge, blade.light, color]) { part.fillColor = color }
         nextArc = (nextArc + 1) % arcs.count
     }
 
@@ -66,7 +80,7 @@ final class ArcLayer: SKNode {
         var upper: [CGPoint] = [], lower: [CGPoint] = []
         for step in 0...18 {
             let part = CGFloat(step) / 18, bow = sin(part * .pi)
-            let thick = 13 * bow * pow(part, 0.6) * (1 - share) * thickness + grow * bow
+            let thick = (arc.isWall ? 19 : 13) * bow * pow(part, arc.isWall ? 1.1 : 0.6) * (1 - share) * thickness + grow * bow
             let x = arc.place.x + arc.way * (from + (reach - from) * part)
             let y = arc.place.y - arc.up * (15 - 34 * part * part)
             upper.append(pt(x, y + thick))

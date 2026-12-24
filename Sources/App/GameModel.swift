@@ -157,7 +157,7 @@ final class GameModel: ObservableObject {
         // Endless mode gives no gems and shows no ads.
         var rift: RiftBest?
         if level.isEndless {
-            let new = RiftBest(wave: player.wave, kills: player.kills, score: player.points)
+            let new = RiftBest(distance: player.metres, kills: player.kills, score: player.runScore)
             isNewBest = progress.record(new)
             store.save(progress)
             rift = new

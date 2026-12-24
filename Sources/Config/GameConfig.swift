@@ -15,6 +15,7 @@ struct GameConfig {
     var dash = Dash()
     var combo = Combo()
     var arc = Arc()
+    var wallCut = WallCut()
     var ultimate = Ultimate()
     var walk = Walk()
     var rift = Rift()
@@ -178,6 +179,18 @@ struct GameConfig {
         var stagger = 0.6
     }
 
+    /// A slash from a wall, or within `window` seconds of one while in the air. Its ink reaches farther and cuts everyone it meets once.
+    /// `reach` and `height` are for a slash on the spot, `ahead` lengthens the arc of a dash.
+    struct WallCut {
+        var window = 0.35
+        var reach = 150.0
+        var height = 56.0
+        var ahead = 110.0
+        /// What one of its cuts adds to the ring, and how long the combo lasts after it.
+        var charge = 2
+        var combo = 8.0
+    }
+
     /// Fills with every cut guard. The world stands still while it is drawn: `windup` until the cut, `rest` after it.
     struct Ultimate {
         var kills = 10
@@ -223,50 +236,50 @@ struct GameConfig {
         }
     }
 
-    /// Endless mode. A wave has `count` guards and `more` for every later wave; `field` is how many stand there at once.
+    /// Endless mode: sections follow each other to the right. Every `post`-th one is a guard post whose screen opens with
+    /// the last cut, and each post makes the next guards a little harder.
     struct Rift {
         struct Share {
             let role: EnemyRole
-            /// The wave from which it joins, and how often it is picked.
+            /// The depth from which it joins, and how often it is picked.
             let from: Int
             let share: Double
         }
 
-        var slots = 11
-        var first = 0.8
-        var pause = 1.6
-        var count = 5
-        var more = 2
-        var most = 25
-        var field = 4
-        var fieldMost = 9
-        var gap = 0.35
-        var retry = 0.1
-        /// A tear never opens closer to the ninja than `away`, farther than `near`, or closer to another guard than `apart`.
-        var away = 170.0
-        var near = 620.0
-        var apart = 100.0
+        /// The same few guards are used over and over.
+        var slots = 22
         /// How long a cut guard keeps its place, so its halves can fall.
         var clear = 0.9
-        var archers = 2
-        var heartEvery = 3
+        /// Sections are added this far ahead, and dropped this far behind.
+        var ahead = 1500.0
+        var behind = 900.0
+        var post = 4
         var bonus = 100
+        var metre = 40.0
+        var perMetre = 2
+        var archers = 2
+        /// The way never leads below or above this.
+        var low = -1200.0
+        var high = 1600.0
+        /// The share of its places that a section fills, and how much more with every depth.
+        var crowd = 0.55
+        var crowdMore = 0.1
         var roles = [
-            Share(role: .sword, from: 1, share: 5), Share(role: .spear, from: 2, share: 2),
-            Share(role: .archer, from: 3, share: 1.5), Share(role: .shield, from: 4, share: 2)
+            Share(role: .sword, from: 1, share: 5), Share(role: .spear, from: 1, share: 1.5),
+            Share(role: .archer, from: 2, share: 1.5), Share(role: .shield, from: 2, share: 2)
         ]
-        /// The warnings keep their length up to wave `hasty` and then shrink slowly, never below `windLeast` of it.
-        var hasty = 8
+        /// The warnings keep their length up to depth `hasty` and then shrink slowly, never below `windLeast` of it.
+        var hasty = 6
         var windLess = 0.03
         var windLeast = 0.7
-        /// Guards rest less and walk faster with every wave.
-        var restLess = 0.04
+        /// Guards rest less and walk faster with every depth.
+        var restLess = 0.05
         var restLeast = 0.55
-        var faster = 0.04
+        var faster = 0.05
         var fastest = 1.5
-        /// From these waves on a second and a third guard may attack, but never two at the same moment.
+        /// From these depths on a second and a third guard may attack, but never two at the same moment.
         var second = 3
-        var third = 7
+        var third = 6
         var warnGap = 0.35
     }
 

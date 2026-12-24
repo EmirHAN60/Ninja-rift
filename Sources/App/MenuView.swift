@@ -71,7 +71,7 @@ private struct MainMenu: View {
                 }
                 .buttonStyle(PaperButton(isMain: true))
                 Button { model.open(.rift) } label: {
-                    Text(model.progress.rift.map { "\(L10n.rift) · \(L10n.riftBest($0.wave))" } ?? L10n.rift)
+                    Text(model.progress.rift.map { "\(L10n.rift) · \(L10n.riftBest($0.distance))" } ?? L10n.rift)
                 }
                 .buttonStyle(PaperButton(color: StageTone.all[0].face))
                 Button { model.openShop() } label: { Text("\(L10n.shop) · \(L10n.gems(model.wallet.gems))") }
@@ -166,7 +166,7 @@ private struct ResultMenu: View {
             if result.stage != nil { Stars(count: result.stars, size: 28) }
             if let rift = result.rift {
                 VStack(spacing: 2) {
-                    row(L10n.rowWave, rift.wave, size: 24)
+                    row(L10n.rowDistance, rift.distance, size: 24)
                     row(L10n.rowKills, rift.kills)
                     row(L10n.rowScore, rift.score)
                 }

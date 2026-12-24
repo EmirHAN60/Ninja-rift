@@ -22,6 +22,7 @@
 		E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618517D5C2EFEA1FB54A746F /* GameConfig.swift */; };
 		70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE25972679464DB64F8EA8A /* LevelLayout.swift */; };
 		69A1F17B12727D38558E8191 /* MonetizationConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E482A8AB41CCF146B6BC477 /* MonetizationConfig.swift */; };
+		62539CED25EAF0A416EDCD74 /* RiftSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5C0ACD3C54566D5F4D8804 /* RiftSection.swift */; };
 		1D4F72F59FB8A92B35AD5044 /* StageTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 948BF8078B79AB95A0F9B6D2 /* StageTone.swift */; };
 		53C82CA7CD8C69984BF26060 /* Stages.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DB5A11D79792A0FC13AD41 /* Stages.swift */; };
 		943DECC19E6318B7A8962E79 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFB2B86B758D052086894A50 /* Theme.swift */; };
@@ -39,6 +40,7 @@
 		81FD7BCD55DA6080C4B40B87 /* PaperText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9198235D9875E936C56108DF /* PaperText.swift */; };
 		7CABE0644D5341C7EA45215E /* PropNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E31B2FD2E285D9E2A44A590A /* PropNodes.swift */; };
 		37E6BFF61A4F62833CE2F0D9 /* Scenery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B84AF74BE1A1A88729D8912 /* Scenery.swift */; };
+		C22242A8FBA970300A2AD115 /* SectionLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A4BF28FA30FD1DE0CACAAF /* SectionLayer.swift */; };
 		5EB094D6C3AE75B0874CAF9A /* ShapeTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */; };
 		BF05D471FF982A981A0A04CC /* StormNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C3552179542E320F094AAED /* StormNodes.swift */; };
 		DEF1C700B80ED285BA76059B /* AdConsent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350E78A9C689B48A7FD89D01 /* AdConsent.swift */; };
@@ -98,6 +100,7 @@
 		618517D5C2EFEA1FB54A746F /* GameConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameConfig.swift; sourceTree = "<group>"; };
 		7EE25972679464DB64F8EA8A /* LevelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelLayout.swift; sourceTree = "<group>"; };
 		6E482A8AB41CCF146B6BC477 /* MonetizationConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonetizationConfig.swift; sourceTree = "<group>"; };
+		FC5C0ACD3C54566D5F4D8804 /* RiftSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiftSection.swift; sourceTree = "<group>"; };
 		948BF8078B79AB95A0F9B6D2 /* StageTone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageTone.swift; sourceTree = "<group>"; };
 		B9DB5A11D79792A0FC13AD41 /* Stages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stages.swift; sourceTree = "<group>"; };
 		CFB2B86B758D052086894A50 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -115,6 +118,7 @@
 		9198235D9875E936C56108DF /* PaperText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperText.swift; sourceTree = "<group>"; };
 		E31B2FD2E285D9E2A44A590A /* PropNodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropNodes.swift; sourceTree = "<group>"; };
 		9B84AF74BE1A1A88729D8912 /* Scenery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scenery.swift; sourceTree = "<group>"; };
+		30A4BF28FA30FD1DE0CACAAF /* SectionLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SectionLayer.swift; sourceTree = "<group>"; };
 		FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeTools.swift; sourceTree = "<group>"; };
 		2C3552179542E320F094AAED /* StormNodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StormNodes.swift; sourceTree = "<group>"; };
 		350E78A9C689B48A7FD89D01 /* AdConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdConsent.swift; sourceTree = "<group>"; };
@@ -204,6 +208,7 @@
 				618517D5C2EFEA1FB54A746F /* GameConfig.swift */,
 				7EE25972679464DB64F8EA8A /* LevelLayout.swift */,
 				6E482A8AB41CCF146B6BC477 /* MonetizationConfig.swift */,
+				FC5C0ACD3C54566D5F4D8804 /* RiftSection.swift */,
 				948BF8078B79AB95A0F9B6D2 /* StageTone.swift */,
 				B9DB5A11D79792A0FC13AD41 /* Stages.swift */,
 				CFB2B86B758D052086894A50 /* Theme.swift */,
@@ -249,6 +254,7 @@
 				9198235D9875E936C56108DF /* PaperText.swift */,
 				E31B2FD2E285D9E2A44A590A /* PropNodes.swift */,
 				9B84AF74BE1A1A88729D8912 /* Scenery.swift */,
+				30A4BF28FA30FD1DE0CACAAF /* SectionLayer.swift */,
 				FB35CD8632F1B2FB9C43547E /* ShapeTools.swift */,
 				2C3552179542E320F094AAED /* StormNodes.swift */,
 			);
@@ -498,6 +504,7 @@
 				E13F499ECBD0C7A33834E724 /* GameConfig.swift in Sources */,
 				70DB37CA78A428F2DAA557C9 /* LevelLayout.swift in Sources */,
 				69A1F17B12727D38558E8191 /* MonetizationConfig.swift in Sources */,
+				62539CED25EAF0A416EDCD74 /* RiftSection.swift in Sources */,
 				1D4F72F59FB8A92B35AD5044 /* StageTone.swift in Sources */,
 				53C82CA7CD8C69984BF26060 /* Stages.swift in Sources */,
 				943DECC19E6318B7A8962E79 /* Theme.swift in Sources */,
@@ -515,6 +522,7 @@
 				81FD7BCD55DA6080C4B40B87 /* PaperText.swift in Sources */,
 				7CABE0644D5341C7EA45215E /* PropNodes.swift in Sources */,
 				37E6BFF61A4F62833CE2F0D9 /* Scenery.swift in Sources */,
+				C22242A8FBA970300A2AD115 /* SectionLayer.swift in Sources */,
 				5EB094D6C3AE75B0874CAF9A /* ShapeTools.swift in Sources */,
 				BF05D471FF982A981A0A04CC /* StormNodes.swift in Sources */,
 				DEF1C700B80ED285BA76059B /* AdConsent.swift in Sources */,
