@@ -219,9 +219,9 @@ In the chain test first: hold D and click three times, then jump back and click 
 
 - The unsigned release version builds. The recorded runs, old and new, play out the same in Swift as in the browser.
 - Pictures of every stage, the Oni, Endless Rift and the shop, played by a script.
-- Main-thread work per frame on the slowest (Intel) Mac: about 1 to 2 ms usually, 9 ms at worst. This leaves out the drawing itself and says nothing about an iPhone.
+- Main-thread work per frame on the slowest (Intel) Mac: about 1 to 2 ms usually. The worst single frame was 9 ms in one run and 58 ms in another, at different places each time, so these shared Macs cannot settle frame pacing. This leaves out the drawing itself and says nothing about an iPhone.
 - Buying, restoring and refunding through Apple's test store passed once. In later runs that one test hung in the simulator for 4 minutes and was stopped; the cause is not proven.
-- The newest finger tests (two thumbs, three sizes of iPhone) depend on a free Mac: see the newest run under **Actions**.
+- The finger tests (two thumbs, three sizes of iPhone) have not run on this version: no Mac that can run them was free.
 
 **Not checked:**
 
