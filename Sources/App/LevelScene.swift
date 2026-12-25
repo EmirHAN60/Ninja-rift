@@ -129,6 +129,8 @@ final class LevelScene: SKScene {
         // Drawn before the run, so no picture is made in the middle of a fight.
         _ = (PaperArt.countRims, PaperArt.countPlain, PaperArt.countBig)
         if level.isEndless { for share in config.rift.roles { _ = PaperArt.enemyTextures(share.role, isTorn: false) } }
+        if level.isEndless || level.enemies.contains(where: { $0.role == .shield }) { _ = PaperArt.enemyTextures(.shield, isTorn: true) }
+        notice.show(L10n.ultimateReady) // Hidden again by build().
         scaleMode = .resizeFill
         backgroundColor = tone.skyLow
         build(level)

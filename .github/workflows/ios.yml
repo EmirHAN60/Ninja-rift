@@ -50,7 +50,7 @@ jobs:
 
       # Fingers go through iOS itself here, on the smallest, a usual and the largest iPhone.
       - name: Play with two thumbs on three sizes of iPhone
-        if: matrix.os != 'macos-15-intel'
+        if: ${{ !cancelled() && matrix.os != 'macos-15-intel' }}
         run: |
           set -o pipefail
           export TEST_RUNNER_SHOTS="$RUNNER_TEMP/shots"
