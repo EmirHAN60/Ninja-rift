@@ -215,7 +215,13 @@ In the chain test first: hold D and click three times, then jump back and click 
 - Walking guards never overlap, leave their floor or walk while they attack, with six simulated players in every level.
 - Menus, pause, results, saved and broken progress, shop, numbers and the ring on a desktop and a phone size, with keyboard, mouse and emulated touch in Chromium.
 
-**Checked on GitHub's Macs:** see the newest run under **Actions**. It builds the unsigned release version, runs the tests, sends real screen touches to simulated iPhones and takes screenshots. The scenes in the screenshots are played by a script.
+**Checked on GitHub's Macs (simulator only):**
+
+- The unsigned release version builds. The recorded runs, old and new, play out the same in Swift as in the browser.
+- Pictures of every stage, the Oni, Endless Rift and the shop, played by a script.
+- Main-thread work per frame on the slowest (Intel) Mac: about 1 to 2 ms usually, 9 ms at worst. This leaves out the drawing itself and says nothing about an iPhone.
+- Buying, restoring and refunding through Apple's test store passed once. In later runs that one test hung in the simulator for 4 minutes and was stopped; the cause is not proven.
+- The newest finger tests (two thumbs, three sizes of iPhone) depend on a free Mac: see the newest run under **Actions**.
 
 **Not checked:**
 
