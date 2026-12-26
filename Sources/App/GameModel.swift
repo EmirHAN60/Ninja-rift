@@ -115,7 +115,7 @@ final class GameModel: ObservableObject {
     /// The app came to the front or left it. A run waits in the pause menu, and the time without playing starts again.
     func setAwake(_ isAwake: Bool) {
         if !isAwake { pause() }
-        notifications.renew()
+        planReminders(isLeaving: !isAwake)
         // A new day may have begun, and with it a new gift.
         if isAwake { objectWillChange.send() }
         sounds.setAwake(isAwake)
@@ -232,6 +232,23 @@ final class GameModel: ObservableObject {
     }
 
     // MARK: Reminders
+
+    /// iOS may stop the app a moment after it is left, so it is asked for the time that planning takes.
+    private func planReminders(isLeaving: Bool) {
+        let planning = notifications.renew()
+        guard isLeaving else { return }
+        let app = UIApplication.shared
+        var time = UIBackgroundTaskIdentifier.invalid
+        let end = {
+            app.endBackgroundTask(time)
+            time = .invalid
+        }
+        time = app.beginBackgroundTask(expirationHandler: end)
+        Task {
+            await planning.value
+            if time != .invalid { end() }
+        }
+    }
 
     /// After the first cleared stage the game asks once whether it may remind. Then `next` goes on, whatever the answer is.
     private func askAboutReminders(then next: @escaping () -> Void) {

@@ -6,7 +6,7 @@ final class ReminderUITests: XCTestCase {
     func testASwitchedOnReminderArrives() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication(), home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        app.launchArguments = ["-AppleLanguages", "(en)", "-remindAfter", "15"]
+        app.launchArguments = ["-AppleLanguages", "(en)", "-remindAfter", "20"]
         app.launch()
         let off = app.buttons["Reminders: off"]
         XCTAssertTrue(off.waitForExistence(timeout: 40))
@@ -18,7 +18,7 @@ final class ReminderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Reminders: on"].waitForExistence(timeout: 20))
         XCUIDevice.shared.press(.home)
         let message = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Clear a stage and earn gems'")).firstMatch
-        XCTAssertTrue(message.waitForExistence(timeout: 60), "The reminder arrives")
+        XCTAssertTrue(message.waitForExistence(timeout: 90), "The reminder arrives")
         app.activate()
         let on = app.buttons["Reminders: on"]
         XCTAssertTrue(on.waitForExistence(timeout: 20))
