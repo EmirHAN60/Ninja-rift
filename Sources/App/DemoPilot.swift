@@ -62,7 +62,7 @@ final class DemoPilot {
     func play(_ player: PlayerController, advance: (PlayerInput) -> Void) {
         guard !isDone, let moment else { return }
         isDone = true
-        while frame < 60 * 120, !hasReached(moment, player) {
+        while frame < 60 * 240, !hasReached(moment, player) {
             advance(input(for: player, moment))
             frame += 1
         }

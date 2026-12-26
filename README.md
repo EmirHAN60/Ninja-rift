@@ -35,7 +35,7 @@ In the stages only one guard attacks at a time, whatever their number, with 0.35
 
 **Plates.** From about 120 metres on, more and more guards wear steel plates (2 hits), and from halfway to 1000 metres or 160 cuts also dark, gilded ones with a golden crest (3 hits). Diamonds over the head count what is left: steel for a plate, paper for a shield, red for the last hit. Every press takes one, the slam breaks two plates at once, and the ultimate still cuts everyone. The stages have no plates. The numbers are in `GameConfig.Armor`.
 
-**Changing light.** Every 250 metres or 30 cuts, whichever comes first, the sections ahead are cut from the paper of the next light, and their guards wear its color: lantern night, blood moon, jade rain, violet snow, golden ash, and round again. Sky, hills and mist turn over 3 s once the ninja gets there. The next light is drawn ahead beside the main thread (`Backdrop.swift`).
+**Changing light.** Every 250 metres or 30 cuts, whichever comes first, the sections ahead are cut from the paper of the next light, and their guards wear its color: lantern night, blood moon, jade rain, violet snow, golden ash, and round again. Sky, hills and mist turn over 3 s once the ninja gets there. The next light is drawn and loaded ahead beside the main thread (`Backdrop.swift`).
 
 **Sound.** All sounds are computed. In one frame at most 4 start, the most important first, with only the highest note of the chain; 12 play at once, and a limiter holds back their peaks (`SoundMix`, `SoundPlayer`).
 

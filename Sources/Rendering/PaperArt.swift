@@ -334,15 +334,13 @@ enum PaperArt {
 
     /// The pictures of both halves along the line of the cut. Every dress is drawn once.
     static func enemyTextures(_ dress: EnemyDress) -> [SKTexture] {
-        enemyTextures[dress] ?? keepEnemy(dress, enemy(dress))
-    }
-
-    @discardableResult
-    static func keepEnemy(_ dress: EnemyDress, _ images: [UIImage]) -> [SKTexture] {
-        let textures = images.map { SKTexture(image: $0) }
-        enemyTextures[dress] = textures
+        if let known = enemyTextures[dress] { return known }
+        let textures = enemy(dress).map { SKTexture(image: $0) }
+        keepEnemy(dress, textures)
         return textures
     }
+
+    static func keepEnemy(_ dress: EnemyDress, _ textures: [SKTexture]) { enemyTextures[dress] = textures }
 
     /// The light has gone, and its guards with it.
     static func forgetEnemies(in accent: UIColor) {

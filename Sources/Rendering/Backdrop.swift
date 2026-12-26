@@ -61,54 +61,42 @@ final class BackdropNode: SKNode {
     }
 }
 
-/// The pictures of one light of Endless mode.
+/// The pictures of one light of Endless mode. Making them takes much longer than a frame, but it may happen on any thread.
 final class RiftLight {
     let tone: StageTone
     let sky: SKTexture
     let ridges: [SKTexture]
     let mist: SKTexture
     let parts: [PaperArt.Part: SKTexture]
+    fileprivate let guards: [PaperArt.EnemyDress: [SKTexture]]
 
-    /// Everything as images. Drawing them takes longer than a frame, but it may happen on any thread.
-    fileprivate struct Drawing {
-        let sky, mist: UIImage
-        let ridges: [UIImage]
-        let parts: [PaperArt.Part: UIImage]
-        let guards: [PaperArt.EnemyDress: [UIImage]]
-
-        init(_ tone: StageTone, size: CGSize) {
-            sky = PaperArt.sky(tone, size: size)
-            mist = PaperArt.mist(tone, height: size.height)
-            ridges = tone.ridges.indices.map { PaperArt.ridge($0, tone) }
-            parts = Dictionary(uniqueKeysWithValues: PaperArt.Part.allCases.map { ($0, PaperArt.part($0, tone)) })
-            guards = Dictionary(uniqueKeysWithValues: Self.dresses(tone.accent).map { ($0, PaperArt.enemy($0)) })
-        }
-
-        /// Everyone who can step out in this light. A shield and three hits leave room for one plate.
-        private static func dresses(_ accent: UIColor?) -> [PaperArt.EnemyDress] {
-            let roles: [(role: EnemyRole, plates: Int)] = [(.sword, 2), (.spear, 2), (.archer, 2), (.shield, 1)]
-            return roles.flatMap { part in
-                (0...part.plates).map { PaperArt.EnemyDress(role: part.role, plates: $0, accent: accent) }
-            } + [PaperArt.EnemyDress(role: .shield, isTorn: true, accent: accent)]
-        }
-    }
-
-    fileprivate init(_ tone: StageTone, _ drawing: Drawing) {
+    fileprivate init(_ tone: StageTone, size: CGSize) {
         self.tone = tone
-        sky = SKTexture(image: drawing.sky)
-        ridges = drawing.ridges.map { SKTexture(image: $0) }
-        mist = SKTexture(image: drawing.mist)
-        parts = drawing.parts.mapValues { SKTexture(image: $0) }
-        let guards = drawing.guards.flatMap { PaperArt.keepEnemy($0.key, $0.value) }
-        SKTexture.preload([sky, mist] + ridges + Array(parts.values) + guards) {}
+        sky = SKTexture(image: PaperArt.sky(tone, size: size))
+        ridges = tone.ridges.indices.map { SKTexture(image: PaperArt.ridge($0, tone)) }
+        mist = SKTexture(image: PaperArt.mist(tone, height: size.height))
+        parts = Dictionary(uniqueKeysWithValues: PaperArt.Part.allCases.map { ($0, SKTexture(image: PaperArt.part($0, tone))) })
+        guards = Dictionary(uniqueKeysWithValues: RiftLight.dresses(tone.accent).map { dress in
+            (dress, PaperArt.enemy(dress).map { SKTexture(image: $0) })
+        })
     }
+
+    /// Everyone who can step out in this light. A shield and three hits leave room for one plate.
+    private static func dresses(_ accent: UIColor?) -> [PaperArt.EnemyDress] {
+        let roles: [(role: EnemyRole, plates: Int)] = [(.sword, 2), (.spear, 2), (.archer, 2), (.shield, 1)]
+        return roles.flatMap { part in
+            (0...part.plates).map { PaperArt.EnemyDress(role: part.role, plates: $0, accent: accent) }
+        } + [PaperArt.EnemyDress(role: .shield, isTorn: true, accent: accent)]
+    }
+
+    fileprivate var textures: [SKTexture] { [sky, mist] + ridges + Array(parts.values) + guards.values.joined() }
 }
 
 /// The lights of Endless mode. Only those in use are kept, and the next one is drawn ahead beside the main thread.
 final class RiftLights {
     /// Filled on the queue, and read only after the item has finished.
     private final class Result {
-        var drawing: RiftLight.Drawing?
+        var light: RiftLight?
     }
 
     private let queue = DispatchQueue(label: "rift.lights", qos: .utility)
@@ -132,14 +120,14 @@ final class RiftLights {
         if let light = ready[index] { return light }
         prepare(theme)
         works[index]?.item.wait()
-        return finish(index) ?? RiftLight(StageTone.rift[index], RiftLight.Drawing(StageTone.rift[index], size: size))
+        return finish(index) ?? RiftLight(StageTone.rift[index], size: size)
     }
 
     func prepare(_ theme: Int) {
         let index = StageTone.riftIndex(theme)
         guard ready[index] == nil, works[index] == nil else { return }
         let result = Result(), size = size, tone = StageTone.rift[index]
-        let item = DispatchWorkItem { result.drawing = RiftLight.Drawing(tone, size: size) }
+        let item = DispatchWorkItem { result.light = RiftLight(tone, size: size) }
         works[index] = (item, result)
         queue.async(execute: item)
     }
@@ -156,9 +144,11 @@ final class RiftLights {
 
     @discardableResult
     private func finish(_ index: Int) -> RiftLight? {
-        guard let drawing = works.removeValue(forKey: index)?.result.drawing else { return nil }
-        let light = RiftLight(StageTone.rift[index], drawing)
+        guard let light = works.removeValue(forKey: index)?.result.light else { return nil }
         ready[index] = light
+        light.guards.forEach { PaperArt.keepEnemy($0.key, $0.value) }
+        // Brings them to the graphics chip beside the main thread as well.
+        SKTexture.preload(light.textures) {}
         return light
     }
 }

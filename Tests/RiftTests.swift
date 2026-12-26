@@ -368,7 +368,8 @@ final class RiftTests: XCTestCase {
     }
 
     func testAFallCostsAHeartAndLeadsBackToTheSection() throws {
-        let player = endless(5), pools = try XCTUnwrap(player.sections.first { $0.name == "pools" })
+        let player = try XCTUnwrap((1...30).lazy.map(self.endless).first { $0.sections.contains { $0.name == "pools" } })
+        let pools = try XCTUnwrap(player.sections.first { $0.name == "pools" })
         player.put(at: LevelLayout.Spot(x: pools.x + 330, y: pools.y - 60))
         let events = run(player, 60)
         XCTAssertEqual(events.filter { $0.kind == .returned }.count, 1)
