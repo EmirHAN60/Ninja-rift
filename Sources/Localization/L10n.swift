@@ -47,6 +47,8 @@ enum L10n {
     static var back: String { text("back") }
     static var wear: String { text("wear") }
     static var worn: String { text("worn") }
+    static var preview: String { text("preview") }
+    static func previewOf(_ item: String) -> String { String(format: text("preview.of"), item) }
     static var owned: String { text("owned") }
     static var noAdsHow: String { text("noads.how") }
     static var restore: String { text("restore") }

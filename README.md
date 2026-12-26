@@ -66,6 +66,8 @@ The shop opens from the main menu. The ninja stands beside the list and wears an
 | Ghost White | 450 | | Azure Lightning | 400 |
 | Gold Shadow | 700 | | Gold Arc | 600 |
 
+**Preview before buying.** Every blade, outfit and bundle that is not owned yet has a Preview button. The ninja beside the list then wears it and swings it at once. A second press takes it off. An outfit and a blade can be tried together. Nothing is saved, and the preview ends with the shop.
+
 **Gems from playing.** The first clear of stages 1 to 5 gives 60, 70, 80, 100 and 150, every new star gives 20, and a replay gives 10. Practice gives nothing, except that the Oni fight counts as stage 5.
 
 **For real money (StoreKit 2).** The prices are examples; App Store Connect sets the real ones.

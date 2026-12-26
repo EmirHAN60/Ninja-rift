@@ -119,6 +119,8 @@ jobs:
           done
           shot shop-outfits -shop outfits -wear white,azure
           shot shop-blades -shop blades -wear crimson,sakura
+          shot shop-try-azure -shop blades -try azure
+          shot shop-try-gold -shop blades -try gold -AppleLanguages "(tr)" -AppleLocale tr_TR
           shot shop-bundles -shop bundles -wear gold,gold
           shot shop-gems-turkish -shop gems -wear ink,crimson -AppleLanguages "(tr)" -AppleLocale tr_TR
           shot wear-crimson -level combat -demoUntil dash -wear crimson,sakura

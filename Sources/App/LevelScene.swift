@@ -364,6 +364,9 @@ final class LevelScene: SKScene {
     private var hasMeter: Bool { !player.level.isReady && !isPreview }
 
     /// Puts clothes and a blade on. It changes only the picture.
+    /// In the shop: the next slash comes without a wait.
+    func swingNow() { nextSwing = 0 }
+
     func wear(_ outfit: Outfit, _ blade: Blade) {
         ninja.wear(outfit, blade)
         arcs.blade = blade

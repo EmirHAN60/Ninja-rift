@@ -47,6 +47,8 @@ final class DemoPilot {
     static func openLevel(_ model: GameModel) {
         if UserDefaults.standard.string(forKey: "shop") != nil {
             model.openShop()
+            // `-try azure` previews a blade.
+            if let blade = UserDefaults.standard.string(forKey: "try") { model.preview([.blade: blade]) }
             return
         }
         if UserDefaults.standard.bool(forKey: "askReminders") {

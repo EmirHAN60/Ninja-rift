@@ -56,7 +56,7 @@ final class GameSKView: SKView {
         levelScene = nil
         presentScene(nil)
         let new = LevelScene(level: layout, size: bounds.size, isPreview: isPreview)
-        new.wear(model.wallet.wornOutfit, model.wallet.wornBlade)
+        new.wear(model.shownOutfit, model.shownBlade)
         new.arrange(size: bounds.size, insets: window?.safeAreaInsets ?? safeAreaInsets)
         new.onFinish = { [weak model] in model?.finish($0) }
         new.onPause = { [weak model] in model?.pause() }

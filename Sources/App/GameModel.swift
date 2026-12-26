@@ -39,8 +39,12 @@ final class GameModel: ObservableObject {
         didSet {
             guard wallet != oldValue else { return }
             walletStore.save(wallet)
-            view?.levelScene?.wear(wallet.wornOutfit, wallet.wornBlade)
+            dressNinja()
         }
+    }
+    /// What the ninja beside the shop only tries. Never saved, and over as soon as the shop closes.
+    @Published private(set) var tried: [Wallet.Slot: String] = [:] {
+        didSet { if tried != oldValue { dressNinja() } }
     }
     /// What the shop says below its tabs.
     @Published private(set) var shopNote = ""
@@ -138,6 +142,7 @@ final class GameModel: ObservableObject {
     }
 
     func showMenu() {
+        tried = [:]
         if screen == .shop { view?.present(level) } else { view?.levelScene?.stopRun() }
         screen = .menu
     }
@@ -301,7 +306,10 @@ final class GameModel: ObservableObject {
     private func connectShop() {
         ads.hasNoAds = { [weak self] in self?.wallet.hasNoAds ?? false }
         ads.onCover = { [weak self] in self?.sounds.setAwake(!$0) }
-        shop.onDelivery = { [weak self] in self?.wallet.deliver($0, transaction: $1, withGems: $2) }
+        shop.onDelivery = { [weak self] in
+            self?.wallet.deliver($0, transaction: $1, withGems: $2)
+            if $0.outfit != nil || $0.blade != nil { self?.tried = [:] }
+        }
         shop.onOwned = { [weak self] in self?.wallet.setOwned($0) }
         shop.onChange = { [weak self] in self?.objectWillChange.send() }
     }
@@ -326,8 +334,33 @@ final class GameModel: ObservableObject {
 
     func take(_ slot: Wallet.Slot, _ id: String, price: Int) {
         shopNote = ""
-        if !wallet.take(slot, id) { shopNote = L10n.gemsMissing(price - wallet.gems) }
+        if wallet.take(slot, id) {
+            tried[slot] = nil
+        } else {
+            shopNote = L10n.gemsMissing(price - wallet.gems)
+        }
     }
+
+    // MARK: Trying before buying
+
+    var shownOutfit: Outfit { Outfit.all.first { $0.id == tried[.outfit] } ?? wallet.wornOutfit }
+    var shownBlade: Blade { Blade.all.first { $0.id == tried[.blade] } ?? wallet.wornBlade }
+
+    func isTrying(_ things: [Wallet.Slot: String]) -> Bool { things.allSatisfy { tried[$0.key] == $0.value } }
+
+    /// Puts things on for a look, or takes them off again. An outfit and a blade can be tried together.
+    func preview(_ things: [Wallet.Slot: String]) {
+        guard screen == .shop else { return }
+        shopNote = ""
+        if isTrying(things) {
+            tried = tried.filter { things[$0.key] == nil }
+        } else {
+            tried.merge(things) { $1 }
+            view?.levelScene?.swingNow()
+        }
+    }
+
+    private func dressNinja() { view?.levelScene?.wear(shownOutfit, shownBlade) }
 
     func buy(_ product: ShopProduct) {
         shopNote = ""

@@ -34,12 +34,12 @@ dl{display:grid;grid-template-columns:1fr auto;gap:2px 20px;text-align:left;font
 #screen[data-shows=shop]{background:none}#ad{position:fixed;inset:0;display:grid;place-items:center;background:rgba(23,21,28,.92);z-index:5}.ad{max-width:340px;display:grid;gap:12px}
 button.rift{background:#2f3c5c;color:#fff8e8}.revive,.remind{max-width:420px;display:grid;gap:10px}.remind{grid-template-columns:1fr 1fr}.remind h2,.remind p{grid-column:1/-1;margin:0}[aria-label] svg{display:block}.gain{grid-column:1/-1;margin:0}.gem{font-size:21px;color:#1f7a6e}.first{margin:12px 0}.menu .first .main{margin:0}
 section.shop{max-width:none;width:62%;height:100%;justify-self:end;display:grid;grid-template-rows:auto auto auto 1fr;gap:8px;padding:14px 20px}.top{justify-content:space-between;margin:0;flex-wrap:nowrap}.tabs{margin:0;gap:6px;flex-wrap:nowrap}.tabs button{flex:1;padding:6px 4px}.tabs [aria-pressed=true]{background:#17151c;color:#fff8e8}
-.items{overflow:auto;display:grid;gap:7px;align-content:start;padding:3px}.item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;text-align:left;border-bottom:1px solid #cbb994;padding-bottom:7px}.item b,.item small{display:block}.item b{font-size:20px;line-height:1.15}.item button{min-width:112px}.price{background:#1f7a6e;color:#fff}
+.items{overflow:auto;display:grid;gap:7px;align-content:start;padding:3px}.item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;text-align:left;border-bottom:1px solid #cbb994;padding-bottom:7px}.item b,.item small{display:block}.item b{font-size:20px;line-height:1.15}.item{grid-template-columns:auto 1fr auto auto}.item>div{grid-column:2}.item>button:last-child{grid-column:4}.item button{min-width:112px}.item .try{min-width:0}.item .try[aria-pressed=true]{background:#17151c;color:#fff8e8}.price{background:#1f7a6e;color:#fff}
 .dots{display:flex}.dots i{width:22px;height:30px;border:2px solid #17151c;margin-right:-6px;border-radius:3px}.dots{padding-right:6px}.shop .note{min-height:0;font-size:17px}.shop .note:empty{display:none}
 footer button{min-height:0;padding:0 10px;background:none;color:inherit;border:1px solid currentColor}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}}@media(prefers-reduced-motion:no-preference){section{animation:rise .24s cubic-bezier(.2,.8,.3,1)}}
 @media(max-height:760px){.result{max-width:640px;grid-template-columns:repeat(3,1fr);padding:12px 26px 16px}.result h2,.result .note,.result p,.result .stars,.result dl{grid-column:1/-1}.result .stars{font-size:28px}}
-@media(max-height:480px){#screen{padding:6px 12px}section{padding:8px 20px 10px}h1{font-size:28px}section p{font-size:17px}.first{margin:4px 0;gap:6px}.first button{padding:4px 10px;min-height:40px}.menu .main{padding:5px 16px}section.shop{padding:8px 14px;gap:5px}.tabs button{font-size:16px;padding:4px 2px}.shop h2{font-size:26px}.item b{font-size:18px}.menu .row{gap:7px}.menu .row:last-child button{padding:4px 9px;font-size:16px}footer{font-size:14px;padding:3px 10px;gap:2px 14px}footer input{width:14px;height:14px}.item button{min-width:92px;padding:4px 8px}.stages button{padding:4px 6px}.row{margin-top:7px}.pause{gap:6px}.result{gap:2px 8px;padding:5px 20px 7px}.result h2{font-size:21px;line-height:1.1}.result button{padding:2px 8px;font-size:17px}.result .note,.result p{font-size:15px;line-height:1.15;margin:0}.result .stars{font-size:22px}dl{font-size:17px;gap:0 14px;grid-template-columns:1fr auto 1fr auto}dt.score{grid-column:1/4}dt:nth-of-type(even):not(.score){padding-left:14px}}
+@media(max-height:480px){#screen{padding:6px 12px}section{padding:8px 20px 10px}h1{font-size:28px}section p{font-size:17px}.first{margin:4px 0;gap:6px}.first button{padding:4px 10px;min-height:40px}.menu .main{padding:5px 16px}section.shop{padding:8px 14px;gap:5px}.tabs button{font-size:16px;padding:4px 2px}.shop h2{font-size:26px}.item b{font-size:18px}.menu .row{gap:7px}.menu .row:last-child button{padding:4px 9px;font-size:16px}footer{font-size:14px;padding:3px 10px;gap:2px 14px}footer input{width:14px;height:14px}.item{gap:8px}.item button{min-width:92px;padding:4px 8px}.item .try{min-width:0}.stages button{padding:4px 6px}.row{margin-top:7px}.pause{gap:6px}.result{gap:2px 8px;padding:5px 20px 7px}.result h2{font-size:21px;line-height:1.1}.result button{padding:2px 8px;font-size:17px}.result .note,.result p{font-size:15px;line-height:1.15;margin:0}.result .stars{font-size:22px}dl{font-size:17px;gap:0 14px;grid-template-columns:1fr auto 1fr auto}dt.score{grid-column:1/4}dt:nth-of-type(even):not(.score){padding-left:14px}}
 </style>
 </head>
 <body>
@@ -1925,7 +1925,9 @@ const wallet = {
   add(amount) { this.gems += amount; this.save(); }
 };
 wallet.load();
-const outfit = () => OUTFITS.find(o => o.id === wallet.outfit), blade = () => BLADES.find(b => b.id === wallet.blade);
+/// Clothes and blades that the ninja beside the shop only tries. Never saved, and over as soon as the shop closes.
+const tried = { outfit: null, blade: null };
+const outfit = () => OUTFITS.find(o => o.id === (tried.outfit ?? wallet.outfit)), blade = () => BLADES.find(b => b.id === (tried.blade ?? wallet.blade));
 
 /// Test tools of this page: no connection, so ads and purchases are not available.
 const test = { offline: false };
@@ -2004,7 +2006,7 @@ const TEXT = {
     outfits: { ink: 'Ink Classic', crimson: 'Crimson Ronin', white: 'Ghost White', gold: 'Gold Shadow' },
     blades: { crimson: 'Crimson Ink', sakura: 'Sakura Petals', azure: 'Azure Lightning', gold: 'Gold Arc' },
     products: { starter: 'Starter Ronin Bundle', golden: 'Golden Bundle', noads: 'Remove Ads', gems500: '500 gems', gems1200: '1200 gems', gems3000: '3000 gems' },
-    noAdsHow: 'No more ads between stages', equip: 'Wear', equipped: 'Worn', owned: 'Owned', needGems: n => `${n} gems missing`,
+    noAdsHow: 'No more ads between stages', equip: 'Wear', preview: 'Preview', previewOf: name => `Preview: ${name}`, equipped: 'Worn', owned: 'Owned', needGems: n => `${n} gems missing`,
     restore: 'Restore purchases', restored: n => n ? 'Your purchases are back.' : 'There is nothing to restore.', shopOffline: 'The store is not available right now. Everything you own still works.',
     gemNote: 'Gems and items bought with gems are kept only on this device. They are lost if you delete the app.', testNote: 'Test version: nothing here costs money.',
     earned: n => `+${n} gems`, double: 'Double the gems (video)', doubled: 'Doubled', noVideo: 'No video right now',
@@ -2038,7 +2040,7 @@ const TEXT = {
     outfits: { ink: 'Klasik Mürekkep', crimson: 'Kızıl Ronin', white: 'Hayalet Beyazı', gold: 'Altın Gölge' },
     blades: { crimson: 'Kızıl Mürekkep', sakura: 'Sakura Yaprakları', azure: 'Mavi Şimşek', gold: 'Altın Yay' },
     products: { starter: 'Başlangıç Ronin Paketi', golden: 'Altın Paket', noads: 'Reklamları Kaldır', gems500: '500 mücevher', gems1200: '1200 mücevher', gems3000: '3000 mücevher' },
-    noAdsHow: 'Bölümler arasında reklam yok', equip: 'Giy', equipped: 'Üzerinde', owned: 'Sende var', needGems: n => `${n} mücevher eksik`,
+    noAdsHow: 'Bölümler arasında reklam yok', equip: 'Giy', preview: 'Önizle', previewOf: name => `Önizle: ${name}`, equipped: 'Üzerinde', owned: 'Sende var', needGems: n => `${n} mücevher eksik`,
     restore: 'Satın alımları geri yükle', restored: n => n ? 'Satın aldıkların geri geldi.' : 'Geri yüklenecek bir şey yok.', shopOffline: 'Mağaza şu an kullanılamıyor. Sahip oldukların çalışmaya devam eder.',
     gemNote: 'Mücevherler ve mücevherle alınanlar yalnızca bu cihazda saklanır. Uygulamayı silersen kaybolur.', testNote: 'Test sürümü: burada hiçbir şey para tutmaz.',
     earned: n => `+${n} mücevher`, double: 'Mücevherleri ikiye katla (video)', doubled: 'İkiye katlandı', noVideo: 'Şu an video yok',
@@ -2666,7 +2668,7 @@ function open(chosen) {
 
 function pause() { if (screen === null && player.movement !== 'cleared' && !player.isDown && !player.isOver) { curtain = 0; hud = 1; show('pause'); } }
 function resume() { if (screen === 'pause') { router.clear(); show(null); } }
-function toMenu() { started = false; curtain = 1; setBed(); player.restart(); router.clear(); resetEffects(); placeCamera(); show('menu'); }
+function toMenu() { stopTrying(); started = false; curtain = 1; setBed(); player.restart(); router.clear(); resetEffects(); placeCamera(); show('menu'); }
 
 const make = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
 function button(text, press, className) { const node = make('button', className, text); node.addEventListener('click', () => { play('press'); press(); }); return node; }
@@ -2776,8 +2778,10 @@ function stoodUp(earned) {
 }
 
 let shopTab = 0;
+function stopTrying() { tried.outfit = tried.blade = null; }
 /// The shop lies beside the ninja, which wears and swings whatever is chosen.
 function openShop() {
+  stopTrying();
   if (level !== STAGES[0]) { level = STAGES[0]; player = new PlayerController(CONFIG, level); layout(); }
   player.restart(); player.x = 230; started = true; curtain = 0; hud = 0; router.clear(); resetEffects(); previous = { x: player.x, y: player.y }; setBed();
   show('shop'); placeCamera();
@@ -2789,22 +2793,28 @@ function fillShop(panel, message = '') {
   const back = button(TEXT.back, toMenu); back.id = 'back';
   top.append(back, make('h2', '', TEXT.shop), make('b', 'gem', TEXT.gems(wallet.gems)));
   TEXT.tabs.forEach((name, i) => { const tab = button(name, () => { shopTab = i; again(); document.querySelectorAll('.tabs button')[i].focus(); }); tab.setAttribute('aria-pressed', shopTab === i); tabs.append(tab); });
-  const item = (name, how, colors, action) => { const row = make('div', 'item'), dots = make('span', 'dots'); for (const color of colors) { const dot = make('i'); dot.style.background = color; dots.append(dot); } const text = make('div'); text.append(make('b', '', name)); if (how) text.append(make('small', '', how)); row.append(dots, text, action); list.append(row); };
+  const item = (name, how, colors, action, trying) => { const row = make('div', 'item'), dots = make('span', 'dots'); for (const color of colors) { const dot = make('i'); dot.style.background = color; dots.append(dot); } const text = make('div'); text.append(make('b', '', name)); if (how) text.append(make('small', '', how)); row.append(dots, text, ...(trying ? [trying] : []), action); list.append(row); };
+  // A second press takes the tried things off again. An outfit and a blade can be tried together.
+  const previewButton = (name, things) => {
+    const slots = Object.keys(things).filter(slot => things[slot]), isOn = slots.every(slot => tried[slot] === things[slot]), id = Object.values(things).join('-');
+    const node = button(TEXT.preview, () => { for (const slot of slots) tried[slot] = isOn ? null : things[slot]; if (!isOn) nextSwing = 0; again(); document.querySelector(`#screen [data-preview="${id}"]`)?.focus(); }, 'try');
+    node.dataset.preview = id; node.setAttribute('aria-label', TEXT.previewOf(name)); node.setAttribute('aria-pressed', isOn); return node;
+  };
   if (shopTab < 2) {
     const slot = shopTab ? 'blade' : 'outfit';
     for (const it of shopTab ? BLADES : OUTFITS) {
       const has = wallet.has(slot, it.id), worn = wallet[slot] === it.id, missing = it.price - wallet.gems;
-      const action = button(worn ? TEXT.equipped : has ? TEXT.equip : TEXT.gems(it.price), () => { again(wallet.buy(slot, it) ? '' : TEXT.needGems(missing)); if (wallet[slot] === it.id) sparks(player.x, player.y + 40, 12, 160); focusItem(it.id); }, has ? '' : 'price');
+      const action = button(worn ? TEXT.equipped : has ? TEXT.equip : TEXT.gems(it.price), () => { const isMine = wallet.buy(slot, it); if (isMine) tried[slot] = null; again(isMine ? '' : TEXT.needGems(missing)); if (wallet[slot] === it.id) sparks(player.x, player.y + 40, 12, 160); focusItem(it.id); }, has ? '' : 'price');
       action.dataset.id = it.id; action.disabled = worn;
-      item(TEXT[slot + 's'][it.id], '', shopTab ? [it.streak, it.last, it.steel] : [it.body, it.tunic, it.cloak], action);
+      item(TEXT[slot + 's'][it.id], '', shopTab ? [it.streak, it.last, it.steel] : [it.body, it.tunic, it.cloak], action, has ? null : previewButton(TEXT[slot + 's'][it.id], { [slot]: it.id }));
     }
   } else {
     for (const it of PRODUCTS.filter(p => (p.kind === 'gems') === (shopTab === 3))) {
       const has = wallet.owned.includes(it.id) || (it.id === 'noads' && wallet.noAds);
       const parts = it.kind === 'bundle' ? [TEXT.outfits[it.outfit], TEXT.blades[it.blade], TEXT.gems(it.gems), ...(it.noAds ? [TEXT.products.noads] : [])].join(' + ') : it.id === 'noads' ? TEXT.noAdsHow : '';
-      const action = button(has ? TEXT.owned : it.price, () => { again(store.buy(it) ? '' : TEXT.shopOffline); focusItem(it.id); }, 'price');
+      const action = button(has ? TEXT.owned : it.price, () => { const isMine = store.buy(it); if (isMine && it.kind === 'bundle') stopTrying(); again(isMine ? '' : TEXT.shopOffline); focusItem(it.id); }, 'price');
       action.dataset.id = it.id; action.disabled = has || !store.isReady();
-      item(TEXT.products[it.id], parts, it.kind === 'bundle' ? [OUTFITS.find(o => o.id === it.outfit).cloak, BLADES.find(b => b.id === it.blade).streak, THEME.gold] : [it.kind === 'gems' ? '#2f9e8f' : THEME.red], action);
+      item(TEXT.products[it.id], parts, it.kind === 'bundle' ? [OUTFITS.find(o => o.id === it.outfit).cloak, BLADES.find(b => b.id === it.blade).streak, THEME.gold] : [it.kind === 'gems' ? '#2f9e8f' : THEME.red], action, it.kind === 'bundle' && !has ? previewButton(TEXT.products[it.id], { outfit: it.outfit, blade: it.blade }) : null);
     }
     if (!store.isReady()) message = TEXT.shopOffline;
   }

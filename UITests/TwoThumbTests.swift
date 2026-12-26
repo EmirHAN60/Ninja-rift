@@ -196,6 +196,13 @@ final class TwoThumbTests: XCTestCase {
         if outfit.waitForExistence(timeout: 10) { outfit.tap() }
         XCTAssertTrue(app.buttons["Crimson Ronin, Worn"].waitForExistence(timeout: 10), "Bought and put on")
         try shoot("shop")
+        app.buttons["Blades"].tap()
+        let look = app.buttons["Preview: Azure Lightning"]
+        XCTAssertTrue(look.waitForExistence(timeout: 10) && screen.contains(look.frame), "A blade can be tried")
+        look.tap()
+        XCTAssertTrue(look.isSelected)
+        XCTAssertFalse(app.buttons["Azure Lightning, Worn"].exists, "Trying is not buying")
+        try shoot("shop-preview")
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play'")).firstMatch.waitForExistence(timeout: 10))
     }

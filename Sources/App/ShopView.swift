@@ -110,6 +110,7 @@ struct ShopView: View {
     private func wearable(_ slot: Wallet.Slot, _ id: String, _ price: Int, _ name: String, _ colors: [UIColor]) -> some View {
         let has = model.wallet.has(slot, id), isWorn = model.wallet.worn(slot) == id
         return row(name, nil, colors) {
+            if !has { previewButton(name, [slot: id]) }
             Button { model.take(slot, id, price: price) } label: {
                 Text(isWorn ? L10n.worn : has ? L10n.wear : L10n.gems(price)).frame(minWidth: 84)
             }
@@ -123,11 +124,29 @@ struct ShopView: View {
         let has = model.wallet.owned.contains(item.id) || (item.kind == .removeAds && model.wallet.hasNoAds)
         let price = model.shop.price(item)
         return row(L10n.product(item), contents(of: item), colors(of: item)) {
+            if item.kind == .bundle, !has { previewButton(L10n.product(item), things(in: item)) }
             Button { model.buy(item) } label: { Text(has ? L10n.owned : price ?? "–").frame(minWidth: 84) }
                 .buttonStyle(PaperButton(color: Theme.gem))
                 .disabled(has || price == nil)
                 .accessibilityLabel("\(L10n.product(item)), \(has ? L10n.owned : price ?? L10n.storeOffline)")
         }
+    }
+
+    /// Shows the ninja with it before it is bought. A second press takes it off again.
+    private func previewButton(_ name: String, _ things: [Wallet.Slot: String]) -> some View {
+        let isOn = model.isTrying(things)
+        return Button(L10n.preview) { model.preview(things) }
+            .buttonStyle(PaperButton(color: isOn ? Theme.ink : nil))
+            .fixedSize()
+            .accessibilityLabel(L10n.previewOf(name))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func things(in item: ShopProduct) -> [Wallet.Slot: String] {
+        var things: [Wallet.Slot: String] = [:]
+        things[.outfit] = item.outfit
+        things[.blade] = item.blade
+        return things
     }
 
     private func contents(of item: ShopProduct) -> String? {

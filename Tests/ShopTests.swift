@@ -247,6 +247,35 @@ final class ShopTests: XCTestCase {
         }
     }
 
+    /// A look at a blade costs nothing, is not saved, and ends with the shop.
+    func testThingsCanBeTriedBeforeBuying() {
+        let (model, view, _) = makeGame(nil)
+        withExtendedLifetime(view) {
+            model.openShop()
+            for blade in Blade.all where blade.price > 0 {
+                model.preview([.blade: blade.id])
+                XCTAssertEqual(model.shownBlade.id, blade.id)
+                for frame in 0..<120 { view.levelScene?.update(Double(frame) / 60) }
+                XCTAssertEqual(view.levelScene?.isIntact, true)
+            }
+            XCTAssertEqual(model.wallet, Wallet(), "Nothing was bought or put on")
+            model.preview([.blade: "gold"])
+            XCTAssertEqual(model.shownBlade.id, "crimson", "The second press takes it off")
+            model.preview([.outfit: "white", .blade: "azure"])
+            model.take(.blade, "gold", price: 600)
+            XCTAssertEqual(model.shownBlade.id, "azure", "Too few gems change nothing")
+            model.showMenu()
+            XCTAssertEqual(model.shownOutfit.id, "ink")
+            XCTAssertEqual(model.shownBlade.id, "crimson")
+            model.preview([.blade: "gold"])
+            XCTAssertTrue(model.tried.isEmpty, "Only in the shop")
+            model.openShop()
+            model.preview([.outfit: "white", .blade: "azure"])
+            model.shop.onDelivery(ShopProduct.all[1], 1, true)
+            XCTAssertEqual(model.shownBlade.id, "gold", "What was bought is what shows")
+        }
+    }
+
     func testClothesAreWornInTheGame() {
         let (model, view, _) = makeGame(nil)
         withExtendedLifetime(view) {
