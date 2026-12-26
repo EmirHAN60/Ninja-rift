@@ -104,6 +104,8 @@ enum GemReward {
     static let star = 20
     /// For any later clear.
     static let again = 10
+    /// The gift in the main menu, once a day.
+    static let daily = 20
 }
 
 /// Ads between stages: at least this many cleared stages and seconds after the last ad or the start of the app.

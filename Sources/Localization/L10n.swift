@@ -47,6 +47,9 @@ enum L10n {
     static var back: String { text("back") }
     static var wear: String { text("wear") }
     static var worn: String { text("worn") }
+    static func gift(_ gems: Int) -> String { String(format: text("gift"), gems) }
+    static func giftTaken(_ gems: Int) -> String { String(format: text("gift.taken"), gems) }
+    static func remindGift(_ gems: Int) -> String { String(format: text("remind.gift"), gems) }
     static var preview: String { text("preview") }
     static func previewOf(_ item: String) -> String { String(format: text("preview.of"), item) }
     static var owned: String { text("owned") }

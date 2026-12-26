@@ -136,6 +136,7 @@ final class NotificationTests: XCTestCase {
     }
 
     func testTheWordsAreThere() {
+        for text in [L10n.gift(20), L10n.giftTaken(20), L10n.remindGift(20)] { XCTAssertTrue(text.contains("20"), text) }
         for key in ["title", "how", "yes", "no", "blocked", "blocked.how", "settings", "on", "off", "gems.title", "gems.body",
                     "comeback.title", "comeback.body", "comeback.done"] {
             XCTAssertNotEqual(L10n.text("remind.\(key)"), "remind.\(key)")

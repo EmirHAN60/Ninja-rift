@@ -65,7 +65,7 @@ private struct MainMenu: View {
     var body: some View {
         VStack(spacing: 8) {
             Text(L10n.title).font(.paper(40, isBold: true)).accessibilityAddTraits(.isHeader)
-            Text(L10n.goal).font(.paper(19))
+            Text(model.giftTaken > 0 ? L10n.giftTaken(model.giftTaken) : L10n.goal).font(.paper(19))
             HStack(spacing: 10) {
                 Button { model.pressMain() } label: {
                     Text("\(isFresh ? L10n.play : L10n.resumeGame): \(L10n.stageName(model.currentStage.stage?.number ?? 1))")
@@ -101,6 +101,11 @@ private struct MainMenu: View {
                 .accessibilityLabel(L10n.reminders(model.notifications.isOn))
             }
             .buttonStyle(PaperButton())
+        }
+        .overlay(alignment: .topTrailing) {
+            if model.hasGift {
+                Button(L10n.gift(GemReward.daily)) { model.takeGift() }.buttonStyle(PaperButton(color: Theme.gem))
+            }
         }
     }
 

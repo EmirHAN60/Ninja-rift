@@ -46,6 +46,8 @@ final class GameModel: ObservableObject {
     @Published private(set) var tried: [Wallet.Slot: String] = [:] {
         didSet { if tried != oldValue { dressNinja() } }
     }
+    /// The gems of the gift that was just taken, until the menu closes.
+    @Published private(set) var giftTaken = 0
     /// What the shop says below its tabs.
     @Published private(set) var shopNote = ""
     let ads: AdService
@@ -114,6 +116,8 @@ final class GameModel: ObservableObject {
     func setAwake(_ isAwake: Bool) {
         if !isAwake { pause() }
         notifications.renew()
+        // A new day may have begun, and with it a new gift.
+        if isAwake { objectWillChange.send() }
         sounds.setAwake(isAwake)
     }
 
@@ -141,7 +145,16 @@ final class GameModel: ObservableObject {
         view?.levelScene?.isHeld = false
     }
 
+    /// Whoever has cleared a stage finds a small gift in the main menu once a day.
+    var hasGift: Bool { !progress.best.isEmpty && wallet.hasGift() }
+
+    func takeGift() {
+        guard hasGift else { return }
+        giftTaken = wallet.takeGift()
+    }
+
     func showMenu() {
+        giftTaken = 0
         tried = [:]
         if screen == .shop { view?.present(level) } else { view?.levelScene?.stopRun() }
         screen = .menu
@@ -269,7 +282,8 @@ final class GameModel: ObservableObject {
     private func reminderWords(_ kind: Reminder.Kind) -> (title: String, body: String) {
         switch kind {
         case .gems:
-            return (L10n.remindGems, L10n.remindGemsHow)
+            // After a full day the next gift is there for everyone who has cleared a stage.
+            return (L10n.remindGems, progress.best.isEmpty ? L10n.remindGemsHow : L10n.remindGift(GemReward.daily))
         case .comeback:
             guard let stage = currentStage.stage?.number, progress.best[stage] == nil else {
                 return (L10n.remindBack, L10n.remindBackDone)

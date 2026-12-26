@@ -32,14 +32,14 @@ button:hover{filter:brightness(1.06)}button:focus-visible{outline:4px solid #e0a
 dl{display:grid;grid-template-columns:1fr auto;gap:2px 20px;text-align:left;font-size:19px}dd{margin:0;text-align:right}dt.score,dd.score{font-size:26px;font-weight:700;border-top:2px solid #17151c}
 .note{color:#b02c1d}
 #screen[data-shows=shop]{background:none}#ad{position:fixed;inset:0;display:grid;place-items:center;background:rgba(23,21,28,.92);z-index:5}.ad{max-width:340px;display:grid;gap:12px}
-button.rift{background:#2f3c5c;color:#fff8e8}.revive,.remind{max-width:420px;display:grid;gap:10px}.remind{grid-template-columns:1fr 1fr}.remind h2,.remind p{grid-column:1/-1;margin:0}[aria-label] svg{display:block}.gain{grid-column:1/-1;margin:0}.gem{font-size:21px;color:#1f7a6e}.first{margin:12px 0}.menu .first .main{margin:0}
+button.rift{background:#2f3c5c;color:#fff8e8}.revive,.remind{max-width:420px;display:grid;gap:10px}.menu{position:relative}.gift{position:absolute;right:20px;top:14px}.remind{grid-template-columns:1fr 1fr}.remind h2,.remind p{grid-column:1/-1;margin:0}[aria-label] svg{display:block}.gain{grid-column:1/-1;margin:0}.gem{font-size:21px;color:#1f7a6e}.first{margin:12px 0}.menu .first .main{margin:0}
 section.shop{max-width:none;width:62%;height:100%;justify-self:end;display:grid;grid-template-rows:auto auto auto 1fr;gap:8px;padding:14px 20px}.top{justify-content:space-between;margin:0;flex-wrap:nowrap}.tabs{margin:0;gap:6px;flex-wrap:nowrap}.tabs button{flex:1;padding:6px 4px}.tabs [aria-pressed=true]{background:#17151c;color:#fff8e8}
 .items{overflow:auto;display:grid;gap:7px;align-content:start;padding:3px}.item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;text-align:left;border-bottom:1px solid #cbb994;padding-bottom:7px}.item b,.item small{display:block}.item b{font-size:20px;line-height:1.15}.item{grid-template-columns:auto 1fr auto auto}.item>div{grid-column:2}.item>button:last-child{grid-column:4}.item button{min-width:112px}.item .try{min-width:0}.item .try[aria-pressed=true]{background:#17151c;color:#fff8e8}.price{background:#1f7a6e;color:#fff}
 .dots{display:flex}.dots i{width:22px;height:30px;border:2px solid #17151c;margin-right:-6px;border-radius:3px}.dots{padding-right:6px}.shop .note{min-height:0;font-size:17px}.shop .note:empty{display:none}
 footer button{min-height:0;padding:0 10px;background:none;color:inherit;border:1px solid currentColor}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}}@media(prefers-reduced-motion:no-preference){section{animation:rise .24s cubic-bezier(.2,.8,.3,1)}}
 @media(max-height:760px){.result{max-width:640px;grid-template-columns:repeat(3,1fr);padding:12px 26px 16px}.result h2,.result .note,.result p,.result .stars,.result dl{grid-column:1/-1}.result .stars{font-size:28px}}
-@media(max-height:480px){#screen{padding:6px 12px}section{padding:8px 20px 10px}h1{font-size:28px}section p{font-size:17px}.first{margin:4px 0;gap:6px}.first button{padding:4px 10px;min-height:40px}.menu .main{padding:5px 16px}section.shop{padding:8px 14px;gap:5px}.tabs button{font-size:16px;padding:4px 2px}.shop h2{font-size:26px}.item b{font-size:18px}.menu .row{gap:7px}.menu .row:last-child button{padding:4px 9px;font-size:16px}footer{font-size:14px;padding:3px 10px;gap:2px 14px}footer input{width:14px;height:14px}.item{gap:8px}.item button{min-width:92px;padding:4px 8px}.item .try{min-width:0}.stages button{padding:4px 6px}.row{margin-top:7px}.pause{gap:6px}.result{gap:2px 8px;padding:5px 20px 7px}.result h2{font-size:21px;line-height:1.1}.result button{padding:2px 8px;font-size:17px}.result .note,.result p{font-size:15px;line-height:1.15;margin:0}.result .stars{font-size:22px}dl{font-size:17px;gap:0 14px;grid-template-columns:1fr auto 1fr auto}dt.score{grid-column:1/4}dt:nth-of-type(even):not(.score){padding-left:14px}}
+@media(max-height:480px){#screen{padding:6px 12px}section{padding:8px 20px 10px}h1{font-size:28px}section p{font-size:17px}.first{margin:4px 0;gap:6px}.first button{padding:4px 10px;min-height:40px}.menu .main{padding:5px 16px}section.shop{padding:8px 14px;gap:5px}.tabs button{font-size:16px;padding:4px 2px}.shop h2{font-size:26px}.item b{font-size:18px}.menu .row{gap:7px}.menu .row:last-child button{padding:4px 9px;font-size:16px}footer{font-size:14px;padding:3px 10px;gap:2px 14px}footer input{width:14px;height:14px}.gift{top:4px;padding:1px 8px;min-height:32px;font-size:15px}.item{gap:8px}.item button{min-width:92px;padding:4px 8px}.item .try{min-width:0}.stages button{padding:4px 6px}.row{margin-top:7px}.pause{gap:6px}.result{gap:2px 8px;padding:5px 20px 7px}.result h2{font-size:21px;line-height:1.1}.result button{padding:2px 8px;font-size:17px}.result .note,.result p{font-size:15px;line-height:1.15;margin:0}.result .stars{font-size:22px}dl{font-size:17px;gap:0 14px;grid-template-columns:1fr auto 1fr auto}dt.score{grid-column:1/4}dt:nth-of-type(even):not(.score){padding-left:14px}}
 </style>
 </head>
 <body>
@@ -1879,26 +1879,29 @@ const PRODUCTS = [
   { id: 'gems3000', kind: 'gems', price: '$7.99', gems: 3000 }
 ];
 // Gems for the first clear of each stage, for every star that is new, and for any later clear.
-const REWARD = { first: [60, 70, 80, 100, 150], star: 20, again: 10 };
+const REWARD = { first: [60, 70, 80, 100, 150], star: 20, again: 10, daily: 20 };
 // Ads between stages: at least this many cleared stages and seconds after the last ad or the start.
 const AD_PACE = { clears: 2, seconds: 180 };
 
+const dayOf = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n, i) => String(n).padStart(i ? 2 : 4, '0')).join('-');
+
 /// Gems and items. They stay in this browser and need no connection.
 const wallet = {
-  key: 'ninja-rift-wallet', gems: 0, bought: [], owned: [], outfit: 'ink', blade: 'crimson', paid: {},
+  key: 'ninja-rift-wallet', gems: 0, bought: [], owned: [], outfit: 'ink', blade: 'crimson', paid: {}, giftDay: '',
   load() {
     try {
       const d = JSON.parse(localStorage.getItem(this.key) || '{}'), texts = list => Array.isArray(list) ? list.filter(x => typeof x === 'string') : [];
       this.gems = Number.isSafeInteger(d.gems) && d.gems > 0 ? d.gems : 0;
       this.bought = texts(d.bought); this.owned = texts(d.owned);
       this.paid = Object.fromEntries(Object.entries(d.paid || {}).filter(([, stars]) => Number.isInteger(stars) && stars >= 0 && stars <= 3));
+      this.giftDay = /^\d{4}-\d\d-\d\d$/.test(d.giftDay) ? d.giftDay : '';
       if (this.has('outfit', d.outfit)) this.outfit = d.outfit;
       if (this.has('blade', d.blade)) this.blade = d.blade;
     } catch { /* A broken save starts a new wallet. */ }
   },
   save() {
-    const { gems, bought, owned, outfit, blade, paid } = this;
-    try { localStorage.setItem(this.key, JSON.stringify({ version: 1, gems, bought, owned, outfit, blade, paid })); } catch { /* Lasts until the page closes. */ }
+    const { gems, bought, owned, outfit, blade, paid, giftDay } = this;
+    try { localStorage.setItem(this.key, JSON.stringify({ version: 1, gems, bought, owned, outfit, blade, paid, giftDay })); } catch { /* Lasts until the page closes. */ }
   },
   /// `slot` is 'outfit' or 'blade'. An item is free, bought with gems, or part of a bundle that was bought.
   has(slot, id) {
@@ -1922,6 +1925,9 @@ const wallet = {
     this.add(amount);
     return amount;
   },
+  /// Once for each day of the calendar, never twice when the clock is set back. Days that were missed are gone.
+  hasGift(now = new Date()) { return dayOf(now) > this.giftDay; },
+  takeGift(now = new Date()) { if (!this.hasGift(now)) return 0; this.giftDay = dayOf(now); this.add(REWARD.daily); return REWARD.daily; },
   add(amount) { this.gems += amount; this.save(); }
 };
 wallet.load();
@@ -2006,7 +2012,7 @@ const TEXT = {
     outfits: { ink: 'Ink Classic', crimson: 'Crimson Ronin', white: 'Ghost White', gold: 'Gold Shadow' },
     blades: { crimson: 'Crimson Ink', sakura: 'Sakura Petals', azure: 'Azure Lightning', gold: 'Gold Arc' },
     products: { starter: 'Starter Ronin Bundle', golden: 'Golden Bundle', noads: 'Remove Ads', gems500: '500 gems', gems1200: '1200 gems', gems3000: '3000 gems' },
-    noAdsHow: 'No more ads between stages', equip: 'Wear', preview: 'Preview', previewOf: name => `Preview: ${name}`, equipped: 'Worn', owned: 'Owned', needGems: n => `${n} gems missing`,
+    noAdsHow: 'No more ads between stages', gift: n => `Daily gift: ${n} gems`, giftTaken: n => `+${n} gems. The next gift comes tomorrow.`, equip: 'Wear', preview: 'Preview', previewOf: name => `Preview: ${name}`, equipped: 'Worn', owned: 'Owned', needGems: n => `${n} gems missing`,
     restore: 'Restore purchases', restored: n => n ? 'Your purchases are back.' : 'There is nothing to restore.', shopOffline: 'The store is not available right now. Everything you own still works.',
     gemNote: 'Gems and items bought with gems are kept only on this device. They are lost if you delete the app.', testNote: 'Test version: nothing here costs money.',
     earned: n => `+${n} gems`, double: 'Double the gems (video)', doubled: 'Doubled', noVideo: 'No video right now',
@@ -2040,7 +2046,7 @@ const TEXT = {
     outfits: { ink: 'Klasik Mürekkep', crimson: 'Kızıl Ronin', white: 'Hayalet Beyazı', gold: 'Altın Gölge' },
     blades: { crimson: 'Kızıl Mürekkep', sakura: 'Sakura Yaprakları', azure: 'Mavi Şimşek', gold: 'Altın Yay' },
     products: { starter: 'Başlangıç Ronin Paketi', golden: 'Altın Paket', noads: 'Reklamları Kaldır', gems500: '500 mücevher', gems1200: '1200 mücevher', gems3000: '3000 mücevher' },
-    noAdsHow: 'Bölümler arasında reklam yok', equip: 'Giy', preview: 'Önizle', previewOf: name => `Önizle: ${name}`, equipped: 'Üzerinde', owned: 'Sende var', needGems: n => `${n} mücevher eksik`,
+    noAdsHow: 'Bölümler arasında reklam yok', gift: n => `Hediye: ${n} mücevher`, giftTaken: n => `+${n} mücevher. Sıradaki hediye yarın.`, equip: 'Giy', preview: 'Önizle', previewOf: name => `Önizle: ${name}`, equipped: 'Üzerinde', owned: 'Sende var', needGems: n => `${n} mücevher eksik`,
     restore: 'Satın alımları geri yükle', restored: n => n ? 'Satın aldıkların geri geldi.' : 'Geri yüklenecek bir şey yok.', shopOffline: 'Mağaza şu an kullanılamıyor. Sahip oldukların çalışmaya devam eder.',
     gemNote: 'Mücevherler ve mücevherle alınanlar yalnızca bu cihazda saklanır. Uygulamayı silersen kaybolur.', testNote: 'Test sürümü: burada hiçbir şey para tutmaz.',
     earned: n => `+${n} mücevher`, double: 'Mücevherleri ikiye katla (video)', doubled: 'İkiye katlandı', noVideo: 'Şu an video yok',
@@ -2697,7 +2703,7 @@ function reminderButton() {
   name(); return node;
 }
 
-function show(next) {
+function show(next, words) {
   screen = next; hushBed();
   const layer = document.getElementById('screen');
   layer.hidden = next === null; layer.dataset.shows = next ?? '';
@@ -2710,7 +2716,9 @@ function show(next) {
     const current = STAGES.find(s => !progress.best[s.stage]) ?? STAGES.at(-1);
     const first = make('div', 'row first');
     first.append(button(`${progress.best[1] ? TEXT.continue : TEXT.play}: ${TEXT.stages[current.stage - 1]}`, () => open(current), 'main'), button(progress.rift ? `${TEXT.rift} · ${TEXT.riftBest(progress.rift.distance)}` : TEXT.rift, () => open(RIFT), 'rift'), button(`${TEXT.shop} · ${TEXT.gems(wallet.gems)}`, () => openShop()));
-    panel.append(make('h1', '', 'Ninja Rift'), make('p', '', TEXT.goal), first);
+    panel.append(make('h1', '', 'Ninja Rift'), make('p', '', words ?? TEXT.goal), first);
+    // Whoever has cleared a stage finds a small gift here once a day.
+    if (progress.best[1] && wallet.hasGift()) panel.append(button(TEXT.gift(REWARD.daily), () => { const gems = wallet.takeGift(); show('menu', gems ? TEXT.giftTaken(gems) : undefined); }, 'price gift'));
     const list = make('div', 'stages');
     STAGES.forEach((stage, i) => {
       const best = progress.best[stage.stage], isOpen = progress.isOpen(stage.stage), node = button('', () => open(stage));
@@ -3793,7 +3801,7 @@ function help() {
   footer.append(option('offline', TEXT.testOffline, test.offline, on => { test.offline = on; if (screen === 'shop') show('shop'); }));
   // For trying everything on. Only this page has it, not the iPhone app.
   footer.append(button(TEXT.testGems, () => { wallet.gems += 5000; wallet.save(); if (screen === 'shop' || screen === 'menu') show(screen); }));
-  footer.append(button(TEXT.testReset, () => { for (const key of [wallet.key, store.key]) try { localStorage.removeItem(key); } catch { /* Nothing was kept. */ } Object.assign(wallet, { gems: 0, bought: [], owned: [], outfit: 'ink', blade: 'crimson', paid: {} }); if (screen === 'shop' || screen === 'menu') show(screen); }));
+  footer.append(button(TEXT.testReset, () => { for (const key of [wallet.key, store.key]) try { localStorage.removeItem(key); } catch { /* Nothing was kept. */ } Object.assign(wallet, { gems: 0, bought: [], owned: [], outfit: 'ink', blade: 'crimson', paid: {}, giftDay: '' }); if (screen === 'shop' || screen === 'menu') show(screen); }));
   if (touchMode) return;
   footer.append(option('mouse-arrows', TEXT.mouseOnly, INPUT.mouseArrows, on => { INPUT.mouseArrows = on; router.pointed = 0; }));
 }
@@ -3914,7 +3922,7 @@ function menuKey(e) {
   const all = [...document.querySelectorAll('#screen button:not(:disabled)')], at = all.indexOf(document.activeElement);
   all[(at + way + all.length) % all.length].focus();
 }
-addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('visibilitychange', () => { if (document.hidden) pause(); else if (screen === 'menu') show('menu'); });
 addEventListener('keyup', e => { if (KEYS[e.code]) router.keys.delete(KEYS[e.code]); });
 addEventListener('blur', () => { router.pointed = 0; router.keys.clear(); router.touches.clear(); });
 const spot = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / view.css, (e.clientY - r.top) / view.css]; };

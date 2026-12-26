@@ -341,6 +341,40 @@
         }
       }
     },
+    "gift" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily gift: %lld gems"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hediye: %lld mücevher"
+          }
+        }
+      }
+    },
+    "gift.taken" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld gems. The next gift comes tomorrow."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld mücevher. Sıradaki hediye yarın."
+          }
+        }
+      }
+    },
     "goal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -881,6 +915,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kılıcın seni bekliyor"
+          }
+        }
+      }
+    },
+    "remind.gift" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your daily gift of %lld gems is ready."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld mücevherlik günlük hediyen hazır."
           }
         }
       }

@@ -17,6 +17,8 @@ struct Wallet: Codable, Equatable {
     private(set) var paidStars: [Int: Int] = [:]
     /// Purchases whose gems have arrived, so none pays twice.
     private(set) var delivered: [UInt64] = []
+    /// The day of the last daily gift, as `2027-03-01`. Optional, because older saves do not have it.
+    private(set) var giftDay: String?
 
     var wornOutfit: Outfit { Outfit.all.first { $0.id == outfit } ?? Outfit.all[0] }
     var wornBlade: Blade { Blade.all.first { $0.id == blade } ?? Blade.all[0] }
@@ -60,6 +62,28 @@ struct Wallet: Codable, Equatable {
         paidStars[stage] = max(stars, before ?? 0)
         gems += amount
         return amount
+    }
+
+    // MARK: The daily gift
+
+    private static func day(_ date: Date, _ zone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Once for each day of the calendar, never twice when the clock is set back. Days that were missed are gone.
+    func hasGift(at now: Date = .now, in zone: TimeZone = .current) -> Bool {
+        Self.day(now, zone) > giftDay ?? ""
+    }
+
+    /// Returns the gems, or 0 when today's gift was already taken.
+    mutating func takeGift(at now: Date = .now, in zone: TimeZone = .current) -> Int {
+        guard hasGift(at: now, in: zone) else { return 0 }
+        giftDay = Self.day(now, zone)
+        gems += GemReward.daily
+        return GemReward.daily
     }
 
     mutating func add(_ amount: Int) { gems += max(0, amount) }

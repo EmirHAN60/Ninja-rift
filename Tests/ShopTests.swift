@@ -247,6 +247,51 @@ final class ShopTests: XCTestCase {
         }
     }
 
+    func testTheGiftComesOnceADay() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Istanbul"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        func time(_ day: Int, _ hour: Int) throws -> Date {
+            try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: day, hour: hour)))
+        }
+        // A save from before there were gifts opens as it was.
+        var wallet = Wallet()
+        wallet.add(130)
+        let old = try JSONEncoder().encode(wallet)
+        XCTAssertFalse(String(decoding: old, as: UTF8.self).contains("giftDay"))
+        wallet = try JSONDecoder().decode(Wallet.self, from: old)
+        XCTAssertEqual(wallet.gems, 130)
+
+        XCTAssertEqual(wallet.takeGift(at: try time(9, 23), in: zone), 20)
+        XCTAssertEqual(wallet.takeGift(at: try time(9, 23), in: zone), 0)
+        XCTAssertEqual(wallet.takeGift(at: try time(8, 12), in: zone), 0, "Setting the clock back gives nothing")
+        XCTAssertEqual(wallet.takeGift(at: try time(10, 1), in: zone), 20, "A new day begins at midnight")
+        XCTAssertEqual(wallet.takeGift(at: try time(20, 9), in: zone), 20, "Missed days are not paid later")
+        XCTAssertEqual(wallet.gems, 190)
+        wallet = try JSONDecoder().decode(Wallet.self, from: JSONEncoder().encode(wallet))
+        XCTAssertFalse(wallet.hasGift(at: try time(20, 22), in: zone), "Remembered")
+    }
+
+    func testTheGiftWaitsForTheFirstClear() {
+        let (model, view, _) = makeGame(nil)
+        withExtendedLifetime(view) {
+            XCTAssertFalse(model.hasGift)
+            model.takeGift()
+            XCTAssertEqual(model.wallet.gems, 0)
+            model.open(.firstStage)
+            model.finish(PlayerController(level: .firstStage))
+            model.leaveResult()
+            let gems = model.wallet.gems
+            XCTAssertTrue(model.hasGift)
+            model.takeGift()
+            XCTAssertEqual(model.wallet.gems, gems + 20)
+            XCTAssertEqual(model.giftTaken, 20)
+            XCTAssertFalse(model.hasGift)
+            model.takeGift()
+            XCTAssertEqual(model.wallet.gems, gems + 20)
+        }
+    }
+
     /// A look at a blade costs nothing, is not saved, and ends with the shop.
     func testThingsCanBeTriedBeforeBuying() {
         let (model, view, _) = makeGame(nil)

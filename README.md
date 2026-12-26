@@ -68,7 +68,7 @@ The shop opens from the main menu. The ninja stands beside the list and wears an
 
 **Preview before buying.** Every blade, outfit and bundle that is not owned yet has a Preview button. The ninja beside the list then wears it and swings it at once. A second press takes it off. An outfit and a blade can be tried together. Nothing is saved, and the preview ends with the shop.
 
-**Gems from playing.** The first clear of stages 1 to 5 gives 60, 70, 80, 100 and 150, every new star gives 20, and a replay gives 10. Practice gives nothing, except that the Oni fight counts as stage 5.
+**Gems from playing.** The first clear of stages 1 to 5 gives 60, 70, 80, 100 and 150, every new star gives 20, and a replay gives 10. Whoever has cleared a stage also finds a gift of 20 gems in the main menu once a day (`GemReward.daily`). A new day begins at midnight, and missed days are not paid later. The day comes from the iPhone's clock, because there is no server: setting the clock back gives nothing, but setting it forward opens the next gift early. Practice gives nothing, except that the Oni fight counts as stage 5.
 
 **For real money (StoreKit 2).** The prices are examples; App Store Connect sets the real ones.
 
@@ -105,7 +105,7 @@ The shop opens from the main menu. The ninja stands beside the list and wears an
 The iPhone reminds by itself: no server, no account, no push certificate. `Sources/Services/NotificationService.swift` holds all of it.
 
 - **The question:** never at the first start. After the first cleared stage, once the player leaves the result, a small sheet explains the reminders. Only "Yes, remind me" opens the question of iOS. "Not now" is final: the game never asks again by itself. Endless Rift and practice do not ask.
-- **Two reminders:** after one day ("Clear a stage and earn gems.") and after three days (the next open stage, or Endless Rift once all are done). Then the game stays silent until it is opened again. There is no daily reward in the game, so no text promises one.
+- **Two reminders:** after one day ("Your daily gift of 20 gems is ready.", or "Clear a stage and earn gems." before the first cleared stage) and after three days (the next open stage, or Endless Rift once all are done). Then the game stays silent until it is opened again.
 - **Never while playing regularly:** opening and leaving the game plan both anew, so they count from the last visit. They come between 10:00 and 21:00 only.
 - **The bell in the main menu** turns them on and off. If iOS blocks them, it shows the way to the settings of iOS.
 - A refusal or an error changes nothing else in the game.
