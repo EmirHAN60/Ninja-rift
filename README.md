@@ -224,15 +224,18 @@ In the chain test first: hold D and click three times, then jump back and click 
 
 **Checked on GitHub's Macs (simulator only):**
 
-- The unsigned release version builds. The recorded runs, old and new, play out the same in Swift as in the browser.
-- Pictures of every stage, the Oni, Endless Rift and the shop, played by a script.
-- Main-thread work per frame on the slowest (Intel) Mac: about 1 to 2 ms usually. The worst single frame was 9 ms in one run and 58 ms in another, at different places each time, so these shared Macs cannot settle frame pacing. This leaves out the drawing itself and says nothing about an iPhone.
-- Buying, restoring and refunding through Apple's test store passed once. In later runs that one test hung in the simulator for 4 minutes and was stopped; the cause is not proven.
-- The finger tests (two thumbs, three sizes of iPhone) have not run on this version: no Mac that can run them was free.
+- The unsigned release version builds on all three. All 78 recorded runs, old and new, play out the same in Swift as in the browser.
+- 113 of the 114 rules tests passed on macOS 15 and 26, buying, restoring and refunding through Apple's test store included. The last one looked for a section that its run no longer has; it is corrected and passes on the Intel Mac. There the store test hung again and was stopped, as before; the cause is not proven.
+- Two thumbs on three sizes of iPhone: steering, attacking, wall jumps, the menus and the layout pass. In four tests some checks failed, because the test tool swaps two fingers and because the test mixed two units on the smallest iPhone. Those checks are corrected but have not run again yet.
+- Pictures of every stage, the Oni, the shop, and Endless Rift with armor, a charge, a leap and three of its five lights, played by a script.
+- Main-thread work per frame: 0.3 to 0.4 ms usually on the newer Macs and 1.5 ms on the Intel Mac. Loading the next light once took about 100 ms; that now happens beside the main thread, and the worst frame of an Endless run on the Intel Mac was 17 ms, though a first run there still had one of 109 ms. These shared Macs cannot settle frame pacing. This leaves out the drawing itself and says nothing about an iPhone.
 
 **Not checked:**
 
-- Touch comfort, several fingers on real glass and steady frame pacing. These need Xcode on a Mac and a real iPhone. The browser says nothing about them.
-- The difficulty of stages 1 to 5 with walking guards, and of Endless Rift, for a person.
+- Touch comfort, several fingers on real glass, and steady frame pacing at 120 Hz, above all while the light changes in Endless Rift. These need Xcode on a Mac and a real iPhone. The browser says nothing about them.
+- Memory, heat and battery on an iPhone in a long Endless run: two or three lights are in memory at once.
+- How the new blade and armor sounds come across on iPhone speakers and headphones.
+- Real purchases and ads. They need the real IDs.
+- The difficulty of stages 1 to 5 with walking guards, and of Endless Rift with hunting guards, for a person.
 - A keyboard or mouse connected to an iPhone.
 - Whether the numbers feel right to a person. They are starting values.
