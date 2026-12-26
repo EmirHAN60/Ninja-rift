@@ -98,6 +98,19 @@ The shop opens from the main menu. The ninja stands beside the list and wears an
 3. **`Config/Info.plist`:** set `GADApplicationIdentifier`, `InterstitialAdUnitID`, `RewardedAdUnitID` and `ProductPrefix`. For tests, use the same prefix in `Config/NinjaRift.storekit`.
 4. **App privacy answers** in App Store Connect: AdMob collects data, so follow Google's page on App Store data disclosure. The app does not ask to track.
 
+## Reminders
+
+The iPhone reminds by itself: no server, no account, no push certificate. `Sources/Services/NotificationService.swift` holds all of it.
+
+- **The question:** never at the first start. After the first cleared stage, once the player leaves the result, a small sheet explains the reminders. Only "Yes, remind me" opens the question of iOS. "Not now" is final: the game never asks again by itself. Endless Rift and practice do not ask.
+- **Two reminders:** after one day ("Clear a stage and earn gems.") and after three days (the next open stage, or Endless Rift once all are done). Then the game stays silent until it is opened again. There is no daily reward in the game, so no text promises one.
+- **Never while playing regularly:** opening and leaving the game plan both anew, so they count from the last visit. They come between 10:00 and 21:00 only.
+- **The bell in the main menu** turns them on and off. If iOS blocks them, it shows the way to the settings of iOS.
+- A refusal or an error changes nothing else in the game.
+- The browser version has the switch and the question as a preview. It sends nothing.
+
+To try it quickly in a debug build, start with `-remindAfter 10`: the reminders come 10 and 30 seconds after you leave the game.
+
 ## Open and run it
 
 You need a Mac with Xcode 16 or newer. On the first opening Xcode downloads one package, Google's ads SDK, so it needs a connection once.
@@ -140,6 +153,7 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Sources/Core/Wallet.swift` | Gems, items, what is worn, and saving them |
 | `Sources/Config/Catalog.swift` | Items, prices in gems, products, gem rewards and the pace of ads |
 | `Sources/Services/` | The store, the ad layer with Google and pretend ads, and consent |
+| `Sources/Services/NotificationService.swift` | The reminders and their switch |
 | `Sources/App/ShopView.swift` | The shop |
 | `Config/Info.plist` | All IDs to swap before release |
 | `Config/NinjaRift.storekit` | The six products for tests in Xcode |

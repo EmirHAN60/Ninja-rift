@@ -1,10 +1,13 @@
 import SwiftUI
+import UIKit
 
 /// Connects the menus with the running level: which level is open, what lies over it, and what has been reached so far.
 @MainActor
 final class GameModel: ObservableObject {
     enum Screen {
         case menu, pause, result, shop, revive
+        /// The one question about reminders, or how to allow them again.
+        case remind
     }
 
     /// What the gate shows after a level.
@@ -43,14 +46,20 @@ final class GameModel: ObservableObject {
     @Published private(set) var shopNote = ""
     let ads: AdService
     let shop: Store
+    let notifications: NotificationService
+    /// What was pressed before the question about reminders came.
+    private var afterReminders: (() -> Void)?
     private let walletStore: WalletStore
     private let sounds = SoundPlayer()
     private let store: ProgressStore
 
-    init(store: ProgressStore = ProgressStore(), ads: AdService? = nil, shop: Store? = nil) {
+    init(
+        store: ProgressStore = ProgressStore(), ads: AdService? = nil, shop: Store? = nil, notifications: NotificationService? = nil
+    ) {
         self.store = store
         self.ads = ads ?? .standard()
         self.shop = shop ?? Store()
+        self.notifications = notifications ?? NotificationService(defaults: store.defaults)
         let walletStore = WalletStore(defaults: store.defaults)
         self.walletStore = walletStore
         wallet = walletStore.load()
@@ -60,6 +69,8 @@ final class GameModel: ObservableObject {
         isSoundOn = store.isSoundOn
         sounds.isOn = store.isSoundOn
         connectShop()
+        self.notifications.onChange = { [weak self] in self?.objectWillChange.send() }
+        self.notifications.words = { [weak self] in self?.reminderWords($0) ?? ("", "") }
     }
 
     /// The first stage that is not done yet.
@@ -95,9 +106,10 @@ final class GameModel: ObservableObject {
 
     // MARK: What the buttons do
 
-    /// The app came to the front or left it. A run waits in the pause menu.
+    /// The app came to the front or left it. A run waits in the pause menu, and the time without playing starts again.
     func setAwake(_ isAwake: Bool) {
         if !isAwake { pause() }
+        notifications.renew()
         sounds.setAwake(isAwake)
     }
 
@@ -138,6 +150,7 @@ final class GameModel: ObservableObject {
         case .result:
             if nextStage != nil { goOn() } else { restart() }
         case .revive: watchToRevive()
+        case .remind: answerReminders(true)
         case .shop, nil: break
         }
     }
@@ -179,12 +192,16 @@ final class GameModel: ObservableObject {
     /// To the next stage. Now and then an ad comes first, but whatever happens to it, the stage opens.
     func goOn() {
         guard let nextStage else { return }
-        ads.between { [weak self] in self?.open(nextStage) }
+        askAboutReminders { [weak self] in
+            self?.ads.between { self?.open(nextStage) }
+        }
     }
 
     func leaveResult() {
         guard result?.stage != nil else { return showMenu() }
-        ads.between { [weak self] in self?.showMenu() }
+        askAboutReminders { [weak self] in
+            self?.ads.between { self?.showMenu() }
+        }
     }
 
     func doubleGems() {
@@ -195,6 +212,71 @@ final class GameModel: ObservableObject {
             self.wallet.add(result.gems)
         }
     }
+
+    // MARK: Reminders
+
+    /// After the first cleared stage the game asks once whether it may remind. Then `next` goes on, whatever the answer is.
+    private func askAboutReminders(then next: @escaping () -> Void) {
+        guard result?.stage != nil, notifications.shouldAsk else { return next() }
+        afterReminders = next
+        screen = .remind
+    }
+
+    @discardableResult
+    func answerReminders(_ isYes: Bool) -> Task<Void, Never>? {
+        guard screen == .remind else { return nil }
+        guard isYes else {
+            notifications.decline()
+            leaveReminders()
+            return nil
+        }
+        if notifications.access == .refused {
+            // Only the settings of iOS can allow them again.
+            notifications.waitForSettings()
+            if let settings = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(settings) }
+            leaveReminders()
+            return nil
+        }
+        return Task {
+            await notifications.turnOn()
+            leaveReminders()
+        }
+    }
+
+    private func leaveReminders() {
+        guard screen == .remind else { return }
+        let next = afterReminders
+        afterReminders = nil
+        if let next { next() } else { screen = .menu }
+    }
+
+    /// The switch in the main menu.
+    func switchReminders() {
+        if notifications.isOn {
+            notifications.turnOff()
+        } else if notifications.access == .refused {
+            screen = .remind
+        } else {
+            Task { await notifications.turnOn() }
+        }
+    }
+
+    private func reminderWords(_ kind: Reminder.Kind) -> (title: String, body: String) {
+        switch kind {
+        case .gems:
+            return (L10n.remindGems, L10n.remindGemsHow)
+        case .comeback:
+            guard let stage = currentStage.stage?.number, progress.best[stage] == nil else {
+                return (L10n.remindBack, L10n.remindBackDone)
+            }
+            return (L10n.remindBack, L10n.remindBackHow(L10n.stageName(stage)))
+        }
+    }
+
+    #if DEBUG
+    /// For a picture of the question.
+    func showReminderQuestion() { screen = .remind }
+    #endif
 
     // MARK: A second chance
 
@@ -226,6 +308,7 @@ final class GameModel: ObservableObject {
 
     /// Prices and ads load in the background. The game does not wait for them.
     func startServices() {
+        notifications.renew()
         shop.start()
         ads.start()
         ads.menuAppeared()

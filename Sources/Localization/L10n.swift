@@ -86,6 +86,19 @@ enum L10n {
     static func blade(_ id: String) -> String { text("blade.\(id)") }
     static func product(_ product: ShopProduct) -> String { product.kind == .gems ? gems(product.gems) : text("product.\(product.id)") }
     static func sound(_ isOn: Bool) -> String { text(isOn ? "sound.on" : "sound.off") }
+    static var remindTitle: String { text("remind.title") }
+    static var remindHow: String { text("remind.how") }
+    static var remindYes: String { text("remind.yes") }
+    static var remindNo: String { text("remind.no") }
+    static var remindBlocked: String { text("remind.blocked") }
+    static var remindBlockedHow: String { text("remind.blocked.how") }
+    static var remindSettings: String { text("remind.settings") }
+    static var remindGems: String { text("remind.gems.title") }
+    static var remindGemsHow: String { text("remind.gems.body") }
+    static var remindBack: String { text("remind.comeback.title") }
+    static var remindBackDone: String { text("remind.comeback.done") }
+    static func remindBackHow(_ stage: String) -> String { String(format: text("remind.comeback.body"), stage) }
+    static func reminders(_ isOn: Bool) -> String { text(isOn ? "remind.on" : "remind.off") }
     static func stage(_ number: Int) -> String { String(format: text("stage"), number) }
     static func stageName(_ number: Int) -> String { text("stage.\(number)") }
     static func best(_ score: Int) -> String { String(format: text("best"), score) }

@@ -46,6 +46,7 @@ struct MenuView: View {
             case .result:
                 if let result = model.result { ResultMenu(model: model, result: result).frame(maxWidth: 520) }
             case .revive: ReviveMenu(model: model).frame(maxWidth: 360)
+            case .remind: ReminderMenu(model: model).frame(maxWidth: 420)
             case .shop: EmptyView()
             }
         }
@@ -94,6 +95,10 @@ private struct MainMenu: View {
                     Image(systemName: model.isSoundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
                 }
                 .accessibilityLabel(L10n.sound(model.isSoundOn))
+                Button { model.switchReminders() } label: {
+                    Image(systemName: model.notifications.isOn ? "bell.fill" : "bell.slash.fill")
+                }
+                .accessibilityLabel(L10n.reminders(model.notifications.isOn))
             }
             .buttonStyle(PaperButton())
         }
@@ -151,6 +156,25 @@ private struct ReviveMenu: View {
             Button { model.watchToRevive() } label: { Text(L10n.reviveYes).frame(maxWidth: .infinity) }
                 .buttonStyle(PaperButton(isMain: true))
             Button { model.answerRevive(false) } label: { Text(model.level.isEndless ? L10n.endRun : L10n.reviveNo).frame(maxWidth: .infinity) }
+                .buttonStyle(PaperButton())
+        }
+    }
+}
+
+/// Before iOS asks: what the reminders are, and an easy way past them. Or, after a refusal, the way to the settings of iOS.
+private struct ReminderMenu: View {
+    @ObservedObject var model: GameModel
+
+    var body: some View {
+        let isBlocked = model.notifications.access == .refused
+        VStack(spacing: 8) {
+            Text(isBlocked ? L10n.remindBlocked : L10n.remindTitle).font(.paper(32, isBold: true)).accessibilityAddTraits(.isHeader)
+            Text(isBlocked ? L10n.remindBlockedHow : L10n.remindHow).font(.paper(19)).multilineTextAlignment(.center)
+            Button { model.answerReminders(true) } label: {
+                Text(isBlocked ? L10n.remindSettings : L10n.remindYes).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PaperButton(isMain: true))
+            Button { model.answerReminders(false) } label: { Text(L10n.remindNo).frame(maxWidth: .infinity) }
                 .buttonStyle(PaperButton())
         }
     }

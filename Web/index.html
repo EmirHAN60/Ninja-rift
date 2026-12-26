@@ -32,7 +32,7 @@ button:hover{filter:brightness(1.06)}button:focus-visible{outline:4px solid #e0a
 dl{display:grid;grid-template-columns:1fr auto;gap:2px 20px;text-align:left;font-size:19px}dd{margin:0;text-align:right}dt.score,dd.score{font-size:26px;font-weight:700;border-top:2px solid #17151c}
 .note{color:#b02c1d}
 #screen[data-shows=shop]{background:none}#ad{position:fixed;inset:0;display:grid;place-items:center;background:rgba(23,21,28,.92);z-index:5}.ad{max-width:340px;display:grid;gap:12px}
-button.rift{background:#2f3c5c;color:#fff8e8}.revive{max-width:400px;display:grid;gap:10px}.gain{grid-column:1/-1;margin:0}.gem{font-size:21px;color:#1f7a6e}.first{margin:12px 0}.menu .first .main{margin:0}
+button.rift{background:#2f3c5c;color:#fff8e8}.revive,.remind{max-width:420px;display:grid;gap:10px}.remind{grid-template-columns:1fr 1fr}.remind h2,.remind p{grid-column:1/-1;margin:0}[aria-label] svg{display:block}.gain{grid-column:1/-1;margin:0}.gem{font-size:21px;color:#1f7a6e}.first{margin:12px 0}.menu .first .main{margin:0}
 section.shop{max-width:none;width:62%;height:100%;justify-self:end;display:grid;grid-template-rows:auto auto auto 1fr;gap:8px;padding:14px 20px}.top{justify-content:space-between;margin:0;flex-wrap:nowrap}.tabs{margin:0;gap:6px;flex-wrap:nowrap}.tabs button{flex:1;padding:6px 4px}.tabs [aria-pressed=true]{background:#17151c;color:#fff8e8}
 .items{overflow:auto;display:grid;gap:7px;align-content:start;padding:3px}.item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;text-align:left;border-bottom:1px solid #cbb994;padding-bottom:7px}.item b,.item small{display:block}.item b{font-size:20px;line-height:1.15}.item button{min-width:112px}.price{background:#1f7a6e;color:#fff}
 .dots{display:flex}.dots i{width:22px;height:30px;border:2px solid #17151c;margin-right:-6px;border-radius:3px}.dots{padding-right:6px}.shop .note{min-height:0;font-size:17px}.shop .note:empty{display:none}
@@ -1998,7 +1998,8 @@ const TEXT = {
     help: [['A / D', 'move'], ['Space', 'jump'], ['Left click', 'attack'], ['S', 'dive in the air'], ['E', 'ink storm, after 10 cuts'], ['R', 'restart'], ['Esc', 'pause']],
     mouseOnly: 'Mouse only: arrows to move, right click jumps',
     helpTouch: [['Left side', 'drag to move'], ['Arrow', 'jump'], ['Blade', 'attack'], ['Swipe down', 'dive'], ['Ring', 'ink storm, after 10 cuts']],
-    soundOn: 'Sound: on', soundOff: 'Sound: off',
+    soundOn: 'Sound: on', soundOff: 'Sound: off', remindOn: 'Reminders: on', remindOff: 'Reminders: off',
+    remind: 'A small reminder?', remindHow: 'One after a day and one after three days without playing, never at night. You can turn them off in the main menu.', remindYes: 'Yes, remind me', remindNo: 'Not now', remindTest: 'Test: only the iPhone app sends reminders.',
     shop: 'Shop', back: 'Back', gems: n => `${n} gems`, tabs: ['Outfits', 'Blades', 'Bundles', 'Gems'],
     outfits: { ink: 'Ink Classic', crimson: 'Crimson Ronin', white: 'Ghost White', gold: 'Gold Shadow' },
     blades: { crimson: 'Crimson Ink', sakura: 'Sakura Petals', azure: 'Azure Lightning', gold: 'Gold Arc' },
@@ -2031,7 +2032,8 @@ const TEXT = {
     help: [['A / D', 'hareket'], ['Boşluk', 'zıpla'], ['Sol tık', 'saldır'], ['S', 'havada dal'], ['E', 'mürekkep fırtınası, 10 kesikten sonra'], ['R', 'yeniden başla'], ['Esc', 'duraklat']],
     mouseOnly: 'Sadece fare: hareket için oklar, sağ tık zıplatır',
     helpTouch: [['Sol taraf', 'hareket için sürükle'], ['Ok', 'zıpla'], ['Kılıç', 'saldır'], ['Aşağı kaydır', 'dal'], ['Halka', 'mürekkep fırtınası, 10 kesikten sonra']],
-    soundOn: 'Ses: açık', soundOff: 'Ses: kapalı',
+    soundOn: 'Ses: açık', soundOff: 'Ses: kapalı', remindOn: 'Hatırlatmalar: açık', remindOff: 'Hatırlatmalar: kapalı',
+    remind: 'Küçük bir hatırlatma?', remindHow: 'Oynamazsan bir gün sonra bir tane, üç gün sonra bir tane daha; gece asla. Ana menüden kapatabilirsin.', remindYes: 'Evet, hatırlat', remindNo: 'Şimdi değil', remindTest: 'Test: hatırlatmaları yalnızca iPhone uygulaması gönderir.',
     shop: 'Dükkân', back: 'Geri', gems: n => `${n} mücevher`, tabs: ['Kıyafetler', 'Kılıçlar', 'Paketler', 'Mücevher'],
     outfits: { ink: 'Klasik Mürekkep', crimson: 'Kızıl Ronin', white: 'Hayalet Beyazı', gold: 'Altın Gölge' },
     blades: { crimson: 'Kızıl Mürekkep', sakura: 'Sakura Yaprakları', azure: 'Mavi Şimşek', gold: 'Altın Yay' },
@@ -2677,6 +2679,22 @@ function soundButton() {
   name(); return node;
 }
 
+/// Only the switch and the question of the iPhone app: this page sends nothing. `NotificationService.swift` has the real ones.
+const reminders = {
+  key: 'ninja-rift-reminders', isOn: false, wasAsked: false, next: null,
+  load() { try { const d = JSON.parse(localStorage.getItem(this.key) || '{}'); this.isOn = d.isOn === true; this.wasAsked = d.wasAsked === true; } catch { /* Asks again. */ } },
+  set(isOn) { this.isOn = isOn; this.wasAsked = true; try { localStorage.setItem(this.key, JSON.stringify({ isOn, wasAsked: true })); } catch { /* Lasts until the page closes. */ } },
+  /// Once, between the first result and whatever was pressed there.
+  ask(next) { if (this.wasAsked) { next(); return; } this.next = next; show('remind'); }
+};
+reminders.load();
+function reminderButton() {
+  const node = button('', () => { reminders.set(!reminders.isOn); name(); });
+  const name = () => { node.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 2a2 2 0 0 0-2 2A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2v-5a7 7 0 0 0-5-7 2 2 0 0 0-2-2zM9.500 20a2.500 2.500 0 0 0 5 0z"/>${reminders.isOn ? '' : '<path d="M3 3 21 21" stroke="currentColor" stroke-width="2.500"/>'}</svg>`;
+    node.title = reminders.isOn ? TEXT.remindOn : TEXT.remindOff; node.setAttribute('aria-label', node.title); };
+  name(); return node;
+}
+
 function show(next) {
   screen = next; hushBed();
   const layer = document.getElementById('screen');
@@ -2700,10 +2718,13 @@ function show(next) {
     });
     const practice = make('div', 'row');
     practice.append(make('span', '', TEXT.practice), ...PRACTICE.map((l, i) => button(TEXT.practices[i], () => open(l))));
-    panel.append(list, practice); practice.append(soundButton());
+    panel.append(list, practice); practice.append(soundButton(), reminderButton());
     if (!progress.saved) panel.append(make('p', 'note', TEXT.notSaved));
   } else if (next === 'pause') {
     panel.append(make('h2', '', TEXT.paused), button(TEXT.resume, resume, 'main'), button(TEXT.restart, restart), button(TEXT.menu, toMenu), soundButton());
+  } else if (next === 'remind') {
+    const answer = isOn => () => { reminders.set(isOn); reminders.next(); };
+    panel.append(make('h2', '', TEXT.remind), make('p', '', TEXT.remindHow), button(TEXT.remindYes, answer(true), 'main'), button(TEXT.remindNo, answer(false)), make('p', 'note', TEXT.remindTest));
   } else if (next === 'shop') {
     fillShop(panel);
   } else if (next === 'revive') {
@@ -2728,8 +2749,8 @@ function show(next) {
       if (!after) panel.append(make('p', 'note', TEXT.allDone));
       ads.stageCleared(); panel.append(gemRow(wallet.reward(level.stage, p.stars)));
     } else panel.append(make('p', '', TEXT.cut(p.cuts, p.cuts + p.skipped, time)));
-    if (level.stage && after) panel.append(button(TEXT.next, () => ads.between(() => open(after)), 'main'));
-    panel.append(button(TEXT.again, restart, level.stage && after ? '' : 'main'), button(TEXT.menu, () => level.stage ? ads.between(toMenu) : toMenu()));
+    if (level.stage && after) panel.append(button(TEXT.next, () => reminders.ask(() => ads.between(() => open(after))), 'main'));
+    panel.append(button(TEXT.again, restart, level.stage && after ? '' : 'main'), button(TEXT.menu, () => level.stage ? reminders.ask(() => ads.between(toMenu)) : toMenu()));
   }
   panel.querySelector('.main')?.focus({ preventScroll: true });
 }

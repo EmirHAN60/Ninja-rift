@@ -49,6 +49,10 @@ final class DemoPilot {
             model.openShop()
             return
         }
+        if UserDefaults.standard.bool(forKey: "askReminders") {
+            model.showReminderQuestion()
+            return
+        }
         let levels = ["chain": LevelLayout.chainTest, "combat": .combatTest, "rift": .rift]
         guard let name = UserDefaults.standard.string(forKey: "level") else { return }
         guard var level = levels[name] ?? LevelLayout.stages.first(where: { "stage\($0.stage?.number ?? 0)" == name }) else { return }

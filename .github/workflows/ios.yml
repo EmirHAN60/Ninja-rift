@@ -126,6 +126,8 @@ jobs:
           shot wear-gold -level combat -demoUntil fourth -wear gold,gold
           shot revive -level stage2 -from 700,0 -demoUntil down
           shot menu-after-finish
+          shot reminders -askReminders YES
+          shot reminders-turkish -askReminders YES -AppleLanguages "(tr)" -AppleLocale tr_TR
           shot menu-turkish -AppleLanguages "(tr)" -AppleLocale tr_TR
           shot finish-turkish -level stage1 -demoUntil finish -AppleLanguages "(tr)" -AppleLocale tr_TR
 
