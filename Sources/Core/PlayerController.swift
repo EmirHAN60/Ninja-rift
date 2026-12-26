@@ -1561,6 +1561,8 @@ final class PlayerController {
             if time >= rules.open[part] { closeOni(index, part) }
         case .roar:
             if time >= rules.roar { closeOni(index, part) }
+        case .crouch, .rush:
+            break
         }
     }
 

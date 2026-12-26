@@ -147,7 +147,7 @@ final class DemoPilot {
             if oni.attack == .leap, abs(side) < 110 { input.steer = player.x < 130 ? 1 : player.x > 830 ? -1 : side < 0 ? -1 : 1 }
         case .rest:
             input.steer = far < 150 ? -way : far > 230 ? way : 0
-        case .strike, .roar:
+        case .strike, .roar, .crouch, .rush:
             break
         }
         return input

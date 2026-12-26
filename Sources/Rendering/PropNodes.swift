@@ -299,7 +299,7 @@ final class OniNode: EnemyNode {
         case .roar:
             push = UIAccessibility.isReduceMotionEnabled ? 0 : 3 * sin(time * 70)
             low = 1.05
-        case .rest, .air:
+        case .rest, .air, .crouch, .rush:
             break
         }
         figure.zRotation = facing * turn
