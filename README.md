@@ -169,7 +169,7 @@ The mouse-only arrows are off by default. In the browser, tick **Mouse only** be
 | `Resources/PrivacyInfo.xcprivacy` | Apple's privacy file: nothing collected, no tracking |
 | `Sources/Rendering/` | Paper, ninja, guards, Oni, tears, ink, lanterns and effects; `SectionLayer.swift` has the paper of Endless Rift and `Backdrop.swift` its changing light; `StormNodes.swift` has the ink arc, the ultimate, its ring and the combo numbers |
 | `Resources/Localizable.xcstrings` | Player texts in English and Turkish |
-| `Tests/` | Rules, input, the combat flow, stages, scoring, saving, the Oni, walking guards, the wall cut, the ultimate, Endless Rift, the choice of sounds, and 78 runs recorded from the browser version |
+| `Tests/` | Rules, input, the combat flow, stages, scoring, saving, the Oni, walking guards, the wall cut, the ultimate, Endless Rift, the choice of sounds, the shop, the reminders, and 78 runs recorded from the browser version |
 | `UITests/` | Real screen touches, several at once, for layout, movement, dash, wall jumps and slam. They use a private part of Apple's test tools, which never goes into the app |
 | `Web/index.html` | The same game for the browser |
 
@@ -241,13 +241,15 @@ In the chain test first: hold D and click three times, then jump back and click 
 **Checked on GitHub's Macs (simulator only):**
 
 - The unsigned release version builds on all three. All 78 recorded runs, old and new, play out the same in Swift as in the browser.
-- 113 of the 114 rules tests passed on macOS 15 and 26, buying, restoring and refunding through Apple's test store included. The last one looked for a section that its run no longer has; it is corrected and passes on the Intel Mac. There the store test hung again and was stopped, as before; the cause is not proven.
-- Two thumbs on three sizes of iPhone: steering, attacking, wall jumps, the menus and the layout pass. In four tests some checks failed, because the test tool swaps two fingers and because the test mixed two units on the smallest iPhone. Those checks are corrected but have not run again yet.
+- All 122 rules tests pass on macOS 26, reminders, previews, and buying, restoring and refunding through Apple's test store included. That store test sometimes hangs on the Intel and macOS 15 Macs, where the test run then counts as failed; the cause is not proven.
+- A real reminder in the simulator, on three sizes of iPhone: the bell, the question of iOS, "Allow", home screen, and the message appears there. A debug switch shortened the wait from a day to 15 seconds.
+- Two thumbs on three sizes of iPhone: steering, attacking, wall jumps, the menus, the shop with its preview, and the layout. 29 of 30 passed on macOS 26. The other one, jumping and attacking together, saw only one of the two fingers on one size; it passed on the other two sizes.
 - Pictures of every stage, the Oni, the shop, and Endless Rift with armor, a charge, a leap and three of its five lights, played by a script.
 - Main-thread work per frame: 0.3 to 0.4 ms usually on the newer Macs and 1.5 ms on the Intel Mac. Loading the next light once took about 100 ms; that now happens beside the main thread, and the worst frame of an Endless run on the Intel Mac was 17 ms, though a first run there still had one of 109 ms. These shared Macs cannot settle frame pacing. This leaves out the drawing itself and says nothing about an iPhone.
 
 **Not checked:**
 
+- Whether the reminders arrive on a real iPhone after one and three days, with Focus, Low Power Mode, a restart or a new time zone in between. The refusal and the way to the settings of iOS were tested only with a stand-in for iOS.
 - Touch comfort, several fingers on real glass, and steady frame pacing at 120 Hz, above all while the light changes in Endless Rift. These need Xcode on a Mac and a real iPhone. The browser says nothing about them.
 - Memory, heat and battery on an iPhone in a long Endless run: two or three lights are in memory at once.
 - How the new blade and armor sounds come across on iPhone speakers and headphones.
