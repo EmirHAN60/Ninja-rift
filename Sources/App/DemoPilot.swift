@@ -18,6 +18,8 @@ final class DemoPilot {
         /// In Endless mode: several guards, a climb, a cut from the wall, a guard post and its open screen,
         /// the blade gathering light, the big cut, the numbers and the end
         case crowd, ascent, wallCut, post, opened, gather, storm, numbers, over
+        /// Endless mode further on: a hit on plates, a veteran, the warning of a charge, a guard in the air, and later lights
+        case armor, veteran, charge, leaping, moon, jade
         /// In the chain test, before the first press
         case ready
     }
@@ -189,6 +191,17 @@ final class DemoPilot {
 
     private func once(_ name: String) -> Bool { done.insert(name).inserted }
 
+    private func isNear(_ player: PlayerController, _ fits: (Enemy) -> Bool) -> Bool {
+        player.enemies.contains { $0.phase == .standing && abs($0.x - player.x) < 260 && fits($0) }
+    }
+
+    /// Four seconds after a light has begun, so it is all there.
+    private func hasLight(_ theme: Int, _ player: PlayerController) -> Bool {
+        guard player.theme >= theme else { return false }
+        if marks["light"] == nil { marks["light"] = frame }
+        return frame > (marks["light"] ?? frame) + 240
+    }
+
     private func hasReached(_ moment: Moment, _ player: PlayerController) -> Bool {
         func since(_ kind: PlayerEvent.Kind, _ frames: Int) -> Bool {
             marks[kind.rawValue].map { frame >= $0 + frames } ?? false
@@ -240,6 +253,11 @@ final class DemoPilot {
         case .gather: player.ultimate.map { $0 > 0.12 } ?? false
         case .storm: player.ultimate.map { $0 > player.config.ultimate.windup + 0.08 } ?? false
         case .numbers: player.combo >= 4 && frame == lastCut + 8 && player.ultimate == nil
+        case .armor: since(.armorHit, 4)
+        case .veteran: isNear(player) { player.config.plates(of: $0) > 1 && $0.move == .rest }
+        case .charge: isNear(player) { $0.move == .windup && $0.isRushing && $0.moveTime > 0.35 }
+        case .leaping: isNear(player) { $0.isLeaping && $0.move == .air && $0.moveTime > 0.2 }
+        case .moon, .jade: hasLight(moment == .moon ? 1 : 2, player)
         case .over: player.isOver && since(.riftEnded, 60)
         case .chain: player.enemies.filter { $0.phase == .cut }.count >= 3 && player.movement == .dash
         }

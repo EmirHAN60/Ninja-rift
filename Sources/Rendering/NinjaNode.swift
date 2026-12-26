@@ -80,7 +80,7 @@ final class NinjaNode: SKNode {
     private var lastHood: CGPath?
     private var outfit = Outfit.all[0]
     private var blade = Blade.all[0]
-    private let stageGhost: UIColor
+    private var stageGhost: UIColor
     /// The jagged line along the slash of a lightning blade: a dark edge and a bright core.
     private let boltParts = [SKShapeNode.stroke(Theme.ink, width: 5), .stroke(Theme.torn, width: 2.2)]
     private static let hoodShape: [(CGFloat, CGFloat)] = [
@@ -135,6 +135,12 @@ final class NinjaNode: SKNode {
         boltParts[0].strokeColor = blade.edge
         boltParts[1].strokeColor = blade.light
         ghosts.forEach { $0.color = blade.ghost ?? stageGhost }
+    }
+
+    /// Endless mode: the afterimages follow the light.
+    func setGhost(_ color: UIColor) {
+        stageGhost = color
+        ghosts.forEach { $0.color = blade.ghost ?? color }
     }
 
     /// The parts of a crest in points around the head: in the color of the body, and in the one of the cloak.

@@ -19,6 +19,9 @@ struct GameConfig {
     var ultimate = Ultimate()
     var walk = Walk()
     var rift = Rift()
+    var hunt = Hunt()
+    var armor = Armor()
+    var themes = Themes()
     var target = Target()
     var enemy = Enemy()
     var roles = Roles()
@@ -44,6 +47,9 @@ struct GameConfig {
         let share = min(1, enemy.moveTime / oni.leap.air)
         return 4 * share * (1 - share) * oni.leap.rise
     }
+
+    /// How many plates a guard has left. They break before the paper shield does.
+    func plates(of enemy: NinjaRift.Enemy) -> Int { enemy.role == .oni ? 0 : max(0, enemy.hits - roles[enemy.role].hits) }
 
     /// The rules of one enemy: the plain guard's, changed by its role.
     func rules(for role: EnemyRole) -> Enemy {
@@ -277,10 +283,98 @@ struct GameConfig {
         var restLeast = 0.55
         var faster = 0.05
         var fastest = 1.5
-        /// From these depths on a second and a third guard may attack, but never two at the same moment.
+        /// From these depths on a second, a third and a fourth guard may attack, but never two at the same moment.
         var second = 3
         var third = 6
+        var fourth = 11
         var warnGap = 0.35
+    }
+
+    /// How guards hunt in Endless mode. They see farther, run until they are close, and then walk up as everywhere else.
+    struct Hunt {
+        /// The guard leans back for `windup`, runs along the floor, and then needs a long rest.
+        struct Rush {
+            /// The depths from which these roles charge. The others never do.
+            var sword = 1
+            var shield = 3
+            var nearest = 130.0
+            var farthest = 300.0
+            var windup = 0.6
+            var speed = 420.0
+            var time = 0.62
+            var reach = 44.0
+            var rest = 1.4
+            /// The time until the next charge or leap.
+            var again = 3.0
+
+            func from(_ role: EnemyRole) -> Int? {
+                switch role {
+                case .sword: sword
+                case .shield: shield
+                case .spear, .archer, .oni: nil
+                }
+            }
+        }
+
+        /// From depth `from` on, a guard that cannot walk to the ninja crouches and jumps to its floor, `near` points away from it.
+        struct Leap {
+            var from = 2
+            var near = 120.0
+            var farthest = 380.0
+            /// The largest differences in height.
+            var up = 200.0
+            var down = 330.0
+            var windup = 0.45
+            var air = 0.5
+            var rise = 70.0
+            var rest = 0.5
+            var again = 2.5
+        }
+
+        var sight = 620.0
+        var height = 260.0
+        /// This much farther away than its usual distance a guard stops running and walks.
+        var slow = 70.0
+        /// An archer comes this close.
+        var shootFrom = 300.0
+        var sword = 135.0
+        var shield = 95.0
+        var spear = 110.0
+        var archer = 80.0
+        var rush = Rush()
+        var leap = Leap()
+
+        /// How fast a role runs.
+        subscript(role: EnemyRole) -> Double {
+            switch role {
+            case .sword, .oni: sword
+            case .shield: shield
+            case .spear: spear
+            case .archer: archer
+            }
+        }
+    }
+
+    /// Plates in Endless mode: each takes one more hit. The growth is 1 after `metres` or `kills`, whichever is farther.
+    /// One plate shows up from the growth `from` on, two from `veteranFrom` on, each up to its share of all guards.
+    struct Armor {
+        var metres = 1000.0
+        var kills = 160.0
+        var from = 0.12
+        var slope = 0.8
+        var most = 0.48
+        var veteranFrom = 0.5
+        var veteranSlope = 0.45
+        var veteranMost = 0.4
+        var hitsMost = 3
+        var stagger = 0.6
+        var score = 50
+    }
+
+    /// The light of Endless mode changes after so many metres or cut guards.
+    struct Themes {
+        var metres = 250.0
+        var kills = 30.0
     }
 
     struct Target {

@@ -32,6 +32,7 @@
 		756FF92756D0FA5F9CF18FFB /* Wallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25CC4442791B60271CC9076E /* Wallet.swift */; };
 		D6627D620CCF652ACDD6247B /* InputRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE33900943B4E66351AA4629 /* InputRouter.swift */; };
 		669A097D8B5CDC9A97A57672 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */; };
+		F1E3C6D015A8C822B1AA3564 /* Backdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB28D101EA16C3DB22111AF7 /* Backdrop.swift */; };
 		91FF4ADCAF8ACE546F2702E1 /* EffectsLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */; };
 		A5AD605191CC156788E064E1 /* Layer.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE082CFC6FBB84C5B06E7283 /* Layer.swift */; };
 		7FC8CAA917603E5F32D92F32 /* NinjaNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5E0EE735A09E6E54E1182C /* NinjaNode.swift */; };
@@ -110,6 +111,7 @@
 		25CC4442791B60271CC9076E /* Wallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wallet.swift; sourceTree = "<group>"; };
 		BE33900943B4E66351AA4629 /* InputRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputRouter.swift; sourceTree = "<group>"; };
 		E2C7F0F80475EA9CEF1A9DB6 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+		FB28D101EA16C3DB22111AF7 /* Backdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backdrop.swift; sourceTree = "<group>"; };
 		C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsLayer.swift; sourceTree = "<group>"; };
 		EE082CFC6FBB84C5B06E7283 /* Layer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Layer.swift; sourceTree = "<group>"; };
 		1C5E0EE735A09E6E54E1182C /* NinjaNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NinjaNode.swift; sourceTree = "<group>"; };
@@ -246,6 +248,7 @@
 		2A75329911F342906B2EBECB /* Rendering */ = {
 			isa = PBXGroup;
 			children = (
+				FB28D101EA16C3DB22111AF7 /* Backdrop.swift */,
 				C598AC8AA7419198A0EB58A2 /* EffectsLayer.swift */,
 				EE082CFC6FBB84C5B06E7283 /* Layer.swift */,
 				1C5E0EE735A09E6E54E1182C /* NinjaNode.swift */,
@@ -514,6 +517,7 @@
 				756FF92756D0FA5F9CF18FFB /* Wallet.swift in Sources */,
 				D6627D620CCF652ACDD6247B /* InputRouter.swift in Sources */,
 				669A097D8B5CDC9A97A57672 /* L10n.swift in Sources */,
+				F1E3C6D015A8C822B1AA3564 /* Backdrop.swift in Sources */,
 				91FF4ADCAF8ACE546F2702E1 /* EffectsLayer.swift in Sources */,
 				A5AD605191CC156788E064E1 /* Layer.swift in Sources */,
 				7FC8CAA917603E5F32D92F32 /* NinjaNode.swift in Sources */,

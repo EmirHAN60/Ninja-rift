@@ -42,7 +42,9 @@ final class TargetNode: SKNode {
 class EnemyNode: SKNode {
     private let halves = PaperArt.enemyHalves()
     private var role: EnemyRole
-    private var isTorn: Bool?
+    private var dress: PaperArt.EnemyDress?
+    /// Only in Endless mode.
+    private let hunt: HuntNode?
     /// A walking guard rocks from foot to foot like a paper puppet.
     private var stride: CGFloat = 0
     private let shade = PaperArt.groundShadow()
@@ -52,8 +54,9 @@ class EnemyNode: SKNode {
     fileprivate let arc = SKShapeNode.area(Theme.red)
     private var cutAge: CGFloat = 0
 
-    init(at spot: LevelLayout.EnemySpot) {
+    init(at spot: LevelLayout.EnemySpot, hunts: Bool = false) {
         role = spot.role
+        hunt = hunts ? HuntNode() : nil
         super.init()
         position = CGPoint(x: spot.x, y: spot.y)
         shade.zPosition = -0.5
@@ -66,6 +69,7 @@ class EnemyNode: SKNode {
         mark.zPosition = 2
         arc.zPosition = 2
         [glow, mark, arc].forEach(addChild)
+        if let hunt { addChild(hunt) }
         reset()
     }
 
@@ -80,17 +84,20 @@ class EnemyNode: SKNode {
     /// Endless mode uses its guards again, in another place and often with another weapon.
     func become(_ enemy: Enemy) {
         role = enemy.role
-        isTorn = nil
         position = pt(enemy.x, enemy.y)
         reset()
     }
 
     func update(_ enemy: Enemy, times: GameConfig.Entrance, elapsed: CGFloat) {
         let state = enemy.phase
-        show(isTorn: role == .shield && enemy.hits < 2)
         isHidden = state.rawValue < EnemyState.step.rawValue || (state == .cut && cutAge >= 0.7)
         guard !isHidden else { return }
-        position.x = CGFloat(enemy.x)
+        let plates = GameConfig.standard.plates(of: enemy)
+        wear(PaperArt.EnemyDress(
+            role: role, isTorn: role == .shield && enemy.hits < 2, plates: plates,
+            accent: hunt == nil ? nil : StageTone.rift[StageTone.riftIndex(enemy.theme)].accent
+        ))
+        position = pt(enemy.x, enemy.y)
         if state == .cut { cutAge += elapsed }
         let facing = CGFloat(enemy.facing)
         let share = state == .step ? min(1, CGFloat(enemy.time / times.step)) : 1
@@ -100,24 +107,41 @@ class EnemyNode: SKNode {
         figure.yScale = size
         figure.position = pt(-facing * 12 * (1 - share), 9 * (1 - share))
         figure.alpha = min(1, share * 3)
-        shade.isHidden = state == .cut
+        shade.isHidden = state == .cut || (hunt != nil && enemy.move == .air)
         shade.setScale(max(0.01, 1.7 * share))
         for (half, way) in zip(halves, [1, -1] as [CGFloat]) {
             half.position = pt(way * facing * cutAge * 46, way * cutAge * 34)
             half.alpha = max(0, 1 - cutAge / 0.7)
         }
         showMove(enemy, facing: facing)
+        if let hunt {
+            hunt.show(enemy, plates: share == 1 && state != .cut ? plates : nil)
+            mark.position.y = enemy.hits > 1 ? 144 : 128
+            lean(enemy, facing: facing)
+        }
         guard enemy.walk != 0 else { return }
-        stride += elapsed * 11
+        // A guard who runs takes faster steps.
+        stride += elapsed * (11 + max(0, CGFloat(abs(enemy.walk)) - 62) * 0.06)
         let step = sin(stride + CGFloat(enemy.home))
         figure.zRotation += step * 0.045
         figure.position.y += abs(step) * 3
     }
 
-    private func show(isTorn: Bool) {
-        guard self.isTorn != isTorn else { return }
-        self.isTorn = isTorn
-        for (half, texture) in zip(halves, PaperArt.enemyTextures(role, isTorn: isTorn)) { half.texture = texture }
+    /// Into the run, the charge and the leap, and low before the leap.
+    private func lean(_ enemy: Enemy, facing: CGFloat) {
+        let runs = abs(enemy.walk) > 75 && enemy.walk * enemy.facing > 0
+        switch enemy.move {
+        case .rush: figure.zRotation -= facing * 0.24
+        case .air: figure.zRotation -= facing * 0.12
+        case .crouch: figure.yScale *= 1 - 0.2 * min(1, CGFloat(enemy.moveTime) / 0.15)
+        default: if runs { figure.zRotation -= facing * 0.1 }
+        }
+    }
+
+    private func wear(_ dress: PaperArt.EnemyDress) {
+        guard self.dress != dress else { return }
+        self.dress = dress
+        for (half, texture) in zip(halves, PaperArt.enemyTextures(dress)) { half.texture = texture }
     }
 
     /// The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
@@ -152,6 +176,73 @@ class EnemyNode: SKNode {
     }
 }
 
+/// What a hunting guard is about to do: arrows on the floor along the way of a charge, and a ring where a leap will end.
+/// Diamonds over its head count the hits it still takes.
+private final class HuntNode: SKNode {
+    /// Red for the last hit, paper for a shield and steel for every plate.
+    private static let marks = [Theme.red, Theme.torn, UIColor(hex: 0xC3CCD5)].map(PaperArt.hitMark)
+
+    private let rules = GameConfig.standard.hunt
+    private let lane = SKShapeNode.area(Theme.red)
+    private let chevronRims = SKShapeNode.stroke(Theme.torn, width: 8)
+    private let chevrons = SKShapeNode.stroke(Theme.red, width: 4.5)
+    private let streaks = SKShapeNode.stroke(Theme.torn, width: 3)
+    private let ring = SKShapeNode.area(Theme.red.faded(0.4), edge: Theme.red, width: 2.5)
+    private let hits = (0..<3).map { _ in SKSpriteNode(texture: HuntNode.marks[0]) }
+
+    override init() {
+        super.init()
+        lane.alpha = 0.35
+        ring.path = CGPath(ellipseIn: CGRect(x: -34, y: -10, width: 68, height: 16), transform: nil)
+        for (order, node) in [lane, chevronRims, chevrons, streaks, ring].enumerated() {
+            node.zPosition = -0.4 + CGFloat(order) * 0.05
+            addChild(node)
+        }
+        for hit in hits {
+            hit.zPosition = 1.5
+            addChild(hit)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Created in code") }
+
+    /// `plates` is nil while the guard is not whole: before its entrance ends and after the last cut.
+    func show(_ enemy: Enemy, plates: Int?) {
+        let isAlive = plates != nil, time = CGFloat(enemy.moveTime), facing = CGFloat(enemy.facing)
+        showWay(isAlive && enemy.move == .windup && enemy.isRushing, facing: facing, share: min(1, time / 0.35))
+        streaks.isHidden = !isAlive || enemy.move != .rush
+        if !streaks.isHidden {
+            let path = CGMutablePath()
+            for (y, long) in [(18, 46), (42, 74), (66, 54)] as [(CGFloat, CGFloat)] {
+                path.addLines(between: [pt(-facing * 26, y), pt(-facing * (26 + long), y)])
+            }
+            streaks.path = path
+        }
+        ring.isHidden = !isAlive || !enemy.isLeaping
+        ring.position = pt(enemy.leapTo - enemy.x, enemy.leapToFloor - enemy.y)
+        ring.alpha = 0.8 + 0.2 * sin(time * 22)
+        for (index, hit) in hits.enumerated() {
+            hit.isHidden = !isAlive || enemy.hits < 2 || index >= enemy.hits
+            guard !hit.isHidden else { continue }
+            hit.position = pt((CGFloat(index) - CGFloat(enemy.hits - 1) / 2) * 18, 118)
+            hit.texture = Self.marks[index == 0 ? 0 : index >= enemy.hits - (plates ?? 0) ? 2 : 1]
+        }
+    }
+
+    private func showWay(_ isWarning: Bool, facing: CGFloat, share: CGFloat) {
+        [lane, chevronRims, chevrons].forEach { $0.isHidden = !isWarning }
+        guard isWarning else { return }
+        let long = CGFloat(rules.rush.speed * rules.rush.time + rules.rush.reach) * share, path = CGMutablePath()
+        lane.path = .closed([pt(0, 4), pt(facing * long, 4), pt(facing * long, -7), pt(0, -7)])
+        for far in stride(from: 40, to: long, by: 44) {
+            path.addLines(between: [pt(facing * (far - 9), 20), pt(facing * (far + 4), 11), pt(facing * (far - 9), 2)])
+        }
+        chevrons.path = path
+        chevronRims.path = path
+    }
+}
+
 /// The Oni. Every warning also shows on the floor where the attack will hit, and a golden glow shows when it can be hurt.
 final class OniNode: EnemyNode {
     private let config = GameConfig.standard
@@ -162,7 +253,7 @@ final class OniNode: EnemyNode {
     private let chevrons = SKShapeNode.stroke(Theme.red, width: 5)
     private let homeX: CGFloat
 
-    override init(at spot: LevelLayout.EnemySpot) {
+    init(at spot: LevelLayout.EnemySpot) {
         homeX = CGFloat(spot.x)
         super.init(at: spot)
         let circle = CGPath(ellipseIn: CGRect(x: -74, y: -20, width: 148, height: 152), transform: nil)

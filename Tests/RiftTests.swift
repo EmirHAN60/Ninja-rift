@@ -75,15 +75,113 @@ final class RiftTests: XCTestCase {
                 let standing = player.enemies.indices.filter { player.enemies[$0].phase == .standing }
                 for index in standing {
                     let enemy = player.enemies[index]
+                    // Endless mode: a charge and a leap are ways to move, and everything else that attacks stands still.
+                    if enemy.move == .rush || enemy.isLeaping { continue }
                     if before[index].move != .rest, before[index].move == enemy.move, before[index].x != enemy.x { wrong.append("\(tick) walks while it attacks") }
-                    let hasFloor = player.level.solids.contains { $0.top == enemy.y && enemy.x - 20 >= $0.left && enemy.x + 20 <= $0.right }
+                    let hasFloor = [-19.0, 19].allSatisfy { side in
+                        player.level.solids.contains { $0.top == enemy.y && enemy.x + side >= $0.left && enemy.x + side <= $0.right }
+                    }
                     if !hasFloor { wrong.append("\(tick) left its floor") }
-                    let isCrowded = standing.contains { $0 != index && player.enemies[$0].y == enemy.y && abs(player.enemies[$0].x - enemy.x) < 70 }
+                    let isCrowded = standing.contains {
+                        let other = player.enemies[$0]
+                        return $0 != index && other.y == enemy.y && other.move != .air && abs(other.x - enemy.x) < (level.isEndless ? 60 : 70)
+                    }
                     if isCrowded { wrong.append("\(tick) stands in another guard") }
                 }
             }
             XCTAssertEqual(wrong.prefix(3), [])
         }
+    }
+
+    // MARK: Guards who hunt, and their plates
+
+    func testPlatesTakeOneHitEachAndEveryHitNeedsItsOwnPress() {
+        let player = fight([EnemySpot(x: 150, y: 0)], moves: true) { $0.roles.sword.range = 1 }
+        player.dress(0, hits: 3)
+        XCTAssertEqual(player.config.plates(of: player.enemies[0]), 2)
+        // Every dash ends behind the guard, so the next one goes the other way.
+        func press(_ way: Double) -> [PlayerEvent.Kind] {
+            run(player, 60) { PlayerInput(steer: $0 == 0 ? way : 0, attack: $0 == 0) }.map(\.kind)
+        }
+        let first = press(1)
+        XCTAssertTrue(first.contains(.armorHit))
+        XCTAssertEqual(player.enemies[0].hits, 2, "One press, one plate")
+        XCTAssertTrue(press(-1).contains(.armorBroken))
+        XCTAssertEqual(player.enemies[0].phase, .standing)
+        XCTAssertTrue(press(1).contains(.enemyCut))
+        XCTAssertEqual(player.combo, 3)
+    }
+
+    /// Records what a scripted runner meets on its way, up to `metres`.
+    private func hunted(seed: Int, ticks: Int, each: (PlayerController, [Enemy]) -> Void) -> PlayerController {
+        let player = endless(seed), pilot = DemoPilot()
+        for tick in 0..<ticks where !player.isOver {
+            player.visible = VisibleArea(left: player.x - 300, right: player.x + 520, bottom: player.y - 160, top: player.y + 260)
+            let before = player.enemies
+            // The runner presses once a frame, and the rules run twice as often.
+            var input = pilot.runInput(for: player, tick / 2)
+            if tick % 2 == 1 { input = PlayerInput(steer: input.steer) }
+            player.step(input)
+            each(player, before)
+        }
+        return player
+    }
+
+    func testHuntersComeOverButAlwaysWarn() {
+        var rushes = 0, landings = 0, wrong: [String] = []
+        for seed in 1...6 {
+            _ = hunted(seed: seed, ticks: 14400) { player, before in
+                let rules = player.config.hunt
+                for (old, new) in zip(before, player.enemies) where old.phase == .standing && new.phase == .standing {
+                    if old.move == .rest, ![.rest, .windup, .crouch].contains(new.move) { wrong.append("\(new.move) without a warning") }
+                    if new.move == .rush, old.move != .rush {
+                        rushes += 1
+                        if old.move != .windup || old.moveTime < rules.rush.windup * 0.7 - 0.02 { wrong.append("Short warning of a charge") }
+                    }
+                    if old.move == .air, new.move != .air {
+                        landings += 1
+                        if new.y != old.leapToFloor { wrong.append("Lands beside the ring") }
+                    }
+                }
+            }
+        }
+        print("PROBE hunt: \(rushes) charges, \(landings) landings")
+        XCTAssertEqual(wrong.prefix(3), [])
+        XCTAssertGreaterThan(rushes + landings, 0)
+    }
+
+    func testPlatesAndLightsComeWithTheDistance() {
+        var lights: [Int] = [], early = 0, late = 0
+        let player = endless(3)
+        for _ in 0..<90 {
+            guard let next = player.sections.last else { return XCTFail("The way ends") }
+            player.put(at: LevelLayout.Spot(x: next.x + 60, y: next.y))
+            player.step(PlayerInput())
+            if player.events.contains(where: { $0.kind == .themeChanged }) { lights.append(player.theme) }
+            for enemy in player.enemies where enemy.section >= 0 && enemy.phase != .cut {
+                XCTAssertLessThanOrEqual(enemy.hits, player.config.armor.hitsMost)
+                let plates = player.config.plates(of: enemy)
+                let metres = enemy.home / player.config.rift.metre
+                if metres < 100 { early += plates } else if metres > 1000 { late += plates }
+            }
+        }
+        XCTAssertEqual(early, 0, "The first guards fall with one hit")
+        XCTAssertGreaterThan(late, 0)
+        XCTAssertGreaterThan(lights.count, 3)
+        XCTAssertEqual(lights, lights.sorted())
+    }
+
+    @MainActor
+    func testTheNextLightIsDrawnAheadAndOldOnesGo() {
+        let lights = RiftLights(size: CGSize(width: 800, height: 420))
+        lights.prepare(6)
+        let light = lights.light(6)
+        XCTAssertEqual(light.tone.accent, StageTone.rift[1].accent, "The lights go round")
+        XCTAssertEqual(light.parts.count, PaperArt.Part.allCases.count)
+        lights.keep([1])
+        XCTAssertTrue(lights.light(1) === light)
+        lights.keep([2])
+        XCTAssertFalse(lights.light(1) === light)
     }
 
     // MARK: The ink arc

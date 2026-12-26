@@ -46,7 +46,7 @@ enum SoundSynth {
         guard !out.isEmpty else { return }
         var random = PaperRandom(seed: seed)
         let count = Int(layer.length * rate), first = Int(layer.start * rate)
-        var turn = 0.0, low = 0.0, band = 0.0
+        var turn = 0.0, low = 0.0, band = 0.0, last = 0.0, older = 0.0
         for index in 0..<count {
             let share = Double(index) / Double(count), rest = 1 - share
             let pitch = layer.from * pow(layer.to / layer.from, share)
@@ -60,6 +60,11 @@ enum SoundSynth {
                 let high = white - low - band / layer.ring
                 band += step * high
                 value = band
+            } else if layer.kind == .edge {
+                let white = Double(random.next()) * 2 - 1
+                value = (white - 2 * last + older) / 2
+                older = last
+                last = white
             } else if layer.kind == .metal {
                 value = struck(layer, at: Double(index) / rate, share)
             } else {
@@ -69,7 +74,7 @@ enum SoundSynth {
                 switch layer.kind {
                 case .triangle: value = 4 * abs(turn - 0.5) - 1
                 case .pluck: value = wave + 0.5 * rest * sin(turn * 4 * .pi) + 0.25 * rest * rest * rest * sin(turn * 6 * .pi)
-                case .sine, .noise, .metal: value = wave
+                case .sine, .noise, .metal, .edge: value = wave
                 }
             }
             out[(first + index) % out.count] += value * min(1, Double(index) / rate / layer.attack) * fade * layer.gain

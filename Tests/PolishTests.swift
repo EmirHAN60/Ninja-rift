@@ -9,8 +9,9 @@ final class PolishTests: XCTestCase {
 
     /// The average strength of each sound in the browser version.
     private let browserStrength: [Sound: Double] = [
-        .slash1: 0.05104, .slash2: 0.07616, .slash3: 0.05164, .slash4: 0.09224, .dash: 0.04934,
-        .cut: 0.20140, .wallCut: 0.15814, .straw: 0.12496, .shield: 0.14435, .clang: 0.09036,
+        .slash1: 0.10064, .slash2: 0.09630, .slash3: 0.08092, .slash4: 0.12464, .dash: 0.10870,
+        .cut: 0.17703, .wallCut: 0.17025, .straw: 0.12496, .shield: 0.14435, .clang: 0.10189,
+        .plate: 0.15967, .plateBreak: 0.16297, .growl: 0.17691, .rush: 0.11870,
         .arrow: 0.06207, .jump: 0.05036, .wallJump: 0.09385, .land: 0.05751, .dive: 0.04576,
         .slam: 0.39824, .hurt: 0.22310, .warn: 0.11190, .strike: 0.05067, .tear: 0.05412,
         .lantern: 0.07701, .gate: 0.10188, .fall: 0.10781, .roar: 0.14838, .oniOpen: 0.10389,
@@ -47,7 +48,7 @@ final class PolishTests: XCTestCase {
     /// Dark figures need a much lighter ground: the nearest hills behind the mist, in every stage.
     func testFiguresStandOutInEveryStage() {
         XCTAssertEqual(StageTone.all.count, LevelLayout.stages.count)
-        for tone in StageTone.all {
+        for tone in StageTone.all + StageTone.rift {
             for ridge in tone.ridges {
                 let ground = zip(parts(ridge), parts(tone.mist)).map { $0 + ($1 - $0) * Double(tone.mistStrength) }
                 for figure in [Theme.ink, Theme.robe] {

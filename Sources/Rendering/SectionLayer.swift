@@ -12,7 +12,7 @@ final class SectionLayer: SKNode {
     }
 
     private static let doorTime = 0.45
-    private let textures: [PaperArt.Part: SKTexture]
+    private let lights: RiftLights
     private var sections: [Int: Section] = [:]
     /// The gold edges of the ground.
     private let grips = SKNode()
@@ -21,10 +21,10 @@ final class SectionLayer: SKNode {
     private let endEdge = SKSpriteNode(color: Theme.torn, size: CGSize(width: 5, height: 3000))
     private var shown = 0
 
-    init(tone: StageTone) {
-        textures = Dictionary(uniqueKeysWithValues: PaperArt.Part.allCases.map { ($0, PaperArt.part($0, tone)) })
+    init(lights: RiftLights) {
+        self.lights = lights
         super.init()
-        SKTexture.preload(Array(textures.values) + [PaperArt.gripTexture]) {}
+        SKTexture.preload([PaperArt.gripTexture]) {}
         grips.zPosition = 1
         addChild(grips)
         for node in [end, endEdge] {
@@ -69,8 +69,8 @@ final class SectionLayer: SKNode {
     }
 
     private func make(_ section: PlacedSection) -> Section {
-        let new = Section()
-        for solid in section.solids { add(solid, to: new.node) }
+        let new = Section(), textures = lights.light(section.theme).parts
+        for solid in section.solids { add(solid, textures, to: new.node) }
         for ink in section.ink {
             let node = InkNode(ink)
             node.zPosition = Layer.ink - Layer.solid
@@ -83,10 +83,10 @@ final class SectionLayer: SKNode {
         let pad = PaperArt.partPad, size = PaperArt.Part.door.size, wide = size.width + pad * 2
         let left = CGFloat(door.left) - pad, foot = CGFloat(door.bottom)
         new.doorTop = [
-            piece(.door, CGRect(x: 0, y: 0, width: wide, height: pad + size.height), at: pt(left, foot + size.height * 2 + pad)),
-            piece(.door, CGRect(x: 0, y: 0, width: wide, height: pad + size.height - 60), at: pt(left, foot + size.height + pad))
+            piece(.door, textures, CGRect(x: 0, y: 0, width: wide, height: pad + size.height), at: pt(left, foot + size.height * 2 + pad)),
+            piece(.door, textures, CGRect(x: 0, y: 0, width: wide, height: pad + size.height - 60), at: pt(left, foot + size.height + pad))
         ]
-        new.doorFoot = [piece(.door, CGRect(x: 0, y: pad + size.height - 60, width: wide, height: 60), at: pt(left, foot + 60))]
+        new.doorFoot = [piece(.door, textures, CGRect(x: 0, y: pad + size.height - 60, width: wide, height: 60), at: pt(left, foot + 60))]
         for node in new.doorTop + new.doorFoot {
             node.zPosition = 2
             new.node.addChild(node)
@@ -111,7 +111,7 @@ final class SectionLayer: SKNode {
 
     /// The left half comes from the left end of the picture and the right half from its right end, so both ends fit.
     /// The top always fits, and so does the torn foot of a wall.
-    private func add(_ solid: LevelLayout.Solid, to node: SKNode) {
+    private func add(_ solid: LevelLayout.Solid, _ textures: [PaperArt.Part: SKTexture], to node: SKNode) {
         let part = PaperArt.Part(solid), full = part.size, pad = PaperArt.partPad
         let width = CGFloat(solid.right - solid.left), height = CGFloat(solid.top - solid.bottom)
         let left = CGFloat(solid.left) - pad, top = CGFloat(solid.top) + pad, half = (width / 2).rounded()
@@ -122,19 +122,21 @@ final class SectionLayer: SKNode {
         let foot: CGFloat = part == .wall && height < full.height ? 30 : 0
         for (order, column) in columns.enumerated() {
             let body = foot > 0 ? pad + height - foot + 1 : height + pad * 2
-            let upper = piece(part, CGRect(x: column.from, y: 0, width: column.width, height: body), at: pt(left + column.at, top))
+            let upper = piece(part, textures, CGRect(x: column.from, y: 0, width: column.width, height: body), at: pt(left + column.at, top))
             upper.zPosition = CGFloat(order) * 0.1
             node.addChild(upper)
             guard foot > 0 else { continue }
             let cut = CGRect(x: column.from, y: full.height + pad - foot, width: column.width, height: foot + pad)
-            let lower = piece(part, cut, at: pt(left + column.at, CGFloat(solid.bottom) + foot))
+            let lower = piece(part, textures, cut, at: pt(left + column.at, CGFloat(solid.bottom) + foot))
             lower.zPosition = 0.2 + CGFloat(order) * 0.1
             node.addChild(lower)
         }
     }
 
     /// `cut` counts from the top left corner of the picture.
-    private func piece(_ part: PaperArt.Part, _ cut: CGRect, at place: CGPoint) -> SKSpriteNode {
+    private func piece(
+        _ part: PaperArt.Part, _ textures: [PaperArt.Part: SKTexture], _ cut: CGRect, at place: CGPoint
+    ) -> SKSpriteNode {
         let pad = PaperArt.partPad * 2, full = CGSize(width: part.size.width + pad, height: part.size.height + pad)
         return sprite(textures[part] ?? SKTexture(), full, cut, at: place)
     }

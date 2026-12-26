@@ -44,14 +44,17 @@ final class LevelScene: SKScene {
     /// The growing paper of Endless mode.
     private let sections: SectionLayer?
     private let tone: StageTone
+    /// Only in Endless mode: its lights, the one that is shown, and the next one while it comes up.
+    private let lights: RiftLights?
+    private var shownTheme = 0
+    private var rising: (node: BackdropNode, theme: Int, share: CGFloat)?
+    private static let lightTime: CGFloat = 3
     /// Covers the view at once at a start and after a fall, and slides away: 1 is shut.
     private var curtain: SKSpriteNode?
     private var curtainShare: CGFloat = 0
     /// Everything that is fixed to the screen. It fades in at the start and out at the gate.
     private let display = SKNode()
-    private var mist: SKSpriteNode?
-    private var sky: SKSpriteNode?
-    private var ridges: [[SKSpriteNode]] = []
+    private var backdrop: BackdropNode
     private let thumbTrack = PaperArt.thumbTrack()
     private let thumbKnob = PaperArt.thumbKnob()
     private var buttons: [SKSpriteNode] = []
@@ -109,27 +112,41 @@ final class LevelScene: SKScene {
         self.isPreview = isPreview
         router = InputRouter(config: config.input)
         player = PlayerController(config: config, level: level)
-        tone = .of(level)
+        let tone = StageTone.of(level)
+        self.tone = tone
         ninja = NinjaNode(ghosts: config.dash.trailMost, color: tone.ghost)
         effects = EffectsLayer(level: level)
         target = level.target.map(TargetNode.init)
         let spots = level.isEndless
             ? Array(repeating: LevelLayout.EnemySpot(x: 0, y: 0), count: config.rift.slots) : level.enemies
-        enemies = spots.map { $0.role == .oni ? OniNode(at: $0) : EnemyNode(at: $0) }
+        enemies = spots.map { $0.role == .oni ? OniNode(at: $0) : EnemyNode(at: $0, hunts: level.isEndless) }
         seal = level.enemies.contains { $0.role == .oni } ? PaperArt.gateSeal() : nil
         tears = spots.map(TearNode.init)
         storm = StormNode(rules: config.ultimate)
         lanterns = level.lanterns.map(LanternNode.init)
         inks = level.ink.map(InkNode.init)
-        sections = level.isEndless ? SectionLayer(tone: tone) : nil
+        let lights = level.isEndless ? RiftLights(size: LevelScene.skySize(size)) : nil
+        self.lights = lights
+        if let lights {
+            sections = SectionLayer(lights: lights)
+            backdrop = LevelScene.backdrop(lights.light(0))
+        } else {
+            sections = nil
+            backdrop = BackdropNode(
+                tone, ridges: tone.ridges.indices.map { SKTexture(image: PaperArt.ridge($0, tone)) },
+                mist: SKTexture(image: PaperArt.mist(tone, height: CGFloat(config.camera.viewHeight)))
+            )
+        }
         flying = (0..<config.arrow.most).map { _ in PaperArt.flyingArrow() }
         status = level.hasHearts
             ? StatusNode(name: level.stage.map { L10n.stageName($0.number) }, hearts: config.hearts.most) : nil
         super.init(size: size)
         // Drawn before the run, so no picture is made in the middle of a fight.
         _ = (PaperArt.countRims, PaperArt.countPlain, PaperArt.countBig)
-        if level.isEndless { for share in config.rift.roles { _ = PaperArt.enemyTextures(share.role, isTorn: false) } }
-        if level.isEndless || level.enemies.contains(where: { $0.role == .shield }) { _ = PaperArt.enemyTextures(.shield, isTorn: true) }
+        for role in Set(level.enemies.map(\.role)) { _ = PaperArt.enemyTextures(PaperArt.EnemyDress(role: role)) }
+        if level.enemies.contains(where: { $0.role == .shield }) {
+            _ = PaperArt.enemyTextures(PaperArt.EnemyDress(role: .shield, isTorn: true))
+        }
         notice.show(L10n.ultimateReady) // Hidden again by build().
         scaleMode = .resizeFill
         backgroundColor = tone.skyLow
@@ -146,16 +163,7 @@ final class LevelScene: SKScene {
         addChild(stage)
         stage.addChild(world)
         defer { if isPreview { signs.forEach { $0.isHidden = true } } }
-        ridges = (0..<3).map { index in
-            let texture = PaperArt.ridge(index, tone)
-            return (0..<2).map { _ in
-                let node = SKSpriteNode(texture: texture, size: PaperArt.stripSize)
-                node.anchorPoint = CGPoint(x: 0, y: 0)
-                node.zPosition = Layer.ridge + CGFloat(index)
-                stage.addChild(node)
-                return node
-            }
-        }
+        stage.addChild(backdrop)
         for (index, solid) in level.solids.enumerated() {
             let bordersInk = level.ink.contains { $0.left <= solid.right && solid.right < $0.right }
             place(PaperArt.solid(solid, tone, bordersInk: bordersInk, seed: UInt64(20 + index)), at: .zero, Layer.solid)
@@ -224,22 +232,12 @@ final class LevelScene: SKScene {
         stage.setScale(scale)
         viewWidth = size.width / scale
 
-        sky?.removeFromParent()
-        let newSky = PaperArt.sky(tone, size: CGSize(width: viewWidth.rounded(.up), height: CGFloat(config.camera.viewHeight)))
-        newSky.position = pt(0, CGFloat(config.camera.viewHeight))
-        newSky.zPosition = Layer.sky
-        stage.addChild(newSky)
-        sky = newSky
-
-        mist?.removeFromParent()
-        let newMist = PaperArt.mist(tone, height: CGFloat(config.camera.viewHeight))
-        newMist.size.width = viewWidth
-        // A little higher than the view, so a shake never shows its edge.
-        newMist.yScale = 1.02
-        newMist.position = pt(0, CGFloat(config.camera.viewHeight) + 4)
-        newMist.zPosition = Layer.mist
-        stage.addChild(newMist)
-        mist = newMist
+        if let lights {
+            lights.fit(Self.skySize(size))
+            showLight()
+        } else {
+            backdrop.fit(SKTexture(image: PaperArt.sky(tone, size: Self.skySize(size))), width: viewWidth)
+        }
 
         curtain?.removeFromParent()
         let newCurtain = PaperArt.curtain(size: CGSize(width: viewWidth.rounded(.up) + 60, height: CGFloat(config.camera.viewHeight)))
@@ -301,6 +299,68 @@ final class LevelScene: SKScene {
         placeCamera()
     }
 
+    /// The view in the units of the stage.
+    private static func skySize(_ size: CGSize) -> CGSize {
+        let height = CGFloat(GameConfig.standard.camera.viewHeight)
+        return CGSize(width: max(1, size.width * height / max(1, size.height)).rounded(.up), height: height)
+    }
+
+    // MARK: Light
+
+    private static func backdrop(_ light: RiftLight) -> BackdropNode {
+        BackdropNode(light.tone, ridges: light.ridges, mist: light.mist)
+    }
+
+    /// The light the ninja runs in, at once.
+    private func showLight() {
+        guard let lights else { return }
+        rising?.node.removeFromParent()
+        rising = nil
+        backdrop.removeFromParent()
+        let light = lights.light(player.theme)
+        backdrop = Self.backdrop(light)
+        backdrop.fit(light.sky, width: viewWidth)
+        stage.addChild(backdrop)
+        shownTheme = player.theme
+        ninja.setGhost(light.tone.ghost)
+    }
+
+    /// Endless mode: a new light comes up slowly over the old one, and the one after it is drawn ahead.
+    private func updateLight(_ elapsed: CGFloat) {
+        guard let lights else { return }
+        if rising == nil, player.theme != shownTheme {
+            let light = lights.light(player.theme), node = Self.backdrop(light)
+            node.fit(light.sky, width: viewWidth)
+            node.order(isAbove: true)
+            node.alpha = 0
+            stage.addChild(node)
+            rising = (node, player.theme, 0)
+        }
+        if var next = rising {
+            next.share += elapsed / Self.lightTime
+            next.node.alpha = min(1, next.share)
+            rising = next
+            if next.share >= 1 {
+                backdrop.removeFromParent()
+                backdrop = next.node
+                backdrop.order(isAbove: false)
+                shownTheme = next.theme
+                rising = nil
+                ninja.setGhost(StageTone.rift[StageTone.riftIndex(shownTheme)].ghost)
+            }
+        }
+        lights.prepare(player.theme + 1)
+        var used = [shownTheme, player.theme, player.theme + 1]
+        used += player.sections.map(\.theme)
+        for enemy in player.enemies where enemy.phase != .hidden && enemy.phase != .cut { used.append(enemy.theme) }
+        if player.isOver {
+            // The next run begins in the first light.
+            lights.prepare(0)
+            used.append(0)
+        }
+        lights.keep(used)
+    }
+
     private var hasMeter: Bool { !player.level.isReady && !isPreview }
 
     /// Puts clothes and a blade on. It changes only the picture.
@@ -355,6 +415,7 @@ final class LevelScene: SKScene {
         tears.forEach { $0.reset() }
         lanterns.forEach { $0.setLit(false) }
         sections?.reset()
+        if shownTheme != player.theme || rising != nil { showLight() }
         showSections()
         effects.reset()
         arcs.reset()
@@ -459,6 +520,7 @@ final class LevelScene: SKScene {
         }
         for ink in inks where abs(ink.position.x - camera2D.x - viewWidth / 2) < viewWidth + 900 { ink.update(clock: clock) }
         showSections()
+        updateLight(step)
         curtainShare = max(0, curtainShare - step / 0.4)
         showCurtain()
         display.alpha = max(0, min(1, display.alpha + (isPlaying ? step : -step) / 0.25))
@@ -514,7 +576,7 @@ final class LevelScene: SKScene {
         if event.combo > 0 {
             popups.add(event.combo, at: pt(CGFloat(event.x + player.facing * 24), CGFloat(event.y + (player.oni == nil ? 100 : 128))))
         }
-        let isDashHit = [.enemyCut, .shieldTorn, .oniHit, .clanged].contains(event.kind) && player.movement == .dash
+        let isDashHit = [.enemyCut, .shieldTorn, .armorHit, .armorBroken, .oniHit, .clanged].contains(event.kind) && player.movement == .dash
         if isDashHit, player.ultimate == nil, player.level.moves, !player.isWallCut { arcs.start(player) }
         let x = CGFloat(event.x), y = CGFloat(event.y), side = CGFloat(event.side), up = CGFloat.pi / 2
         switch event.kind {
@@ -549,6 +611,20 @@ final class LevelScene: SKScene {
         case .shieldTorn:
             effects.blot(at: pt(x - CGFloat(player.facing) * 20, y + 44), count: 18, speed: 220, color: Theme.torn)
             startShake(config.camera.wallShake)
+        case .armorHit:
+            effects.sparks(at: pt(x, y + 48), count: 10, speed: 260)
+            effects.cutLine(at: pt(x, y + 46), way: CGFloat(player.facing))
+            effects.blot(at: pt(x - CGFloat(player.facing) * 16, y + 48), count: 9, speed: 240, color: Theme.blade)
+            startShake(config.camera.wallShake)
+        case .armorBroken:
+            effects.sparks(at: pt(x, y + 48), count: 14, speed: 300)
+            effects.cutLine(at: pt(x, y + 46), way: CGFloat(player.facing))
+            effects.blot(at: pt(x, y + 48), count: 20, speed: 290, color: Theme.steel)
+            startShake(config.camera.wallShake * 1.4)
+        case .enemyRushed:
+            effects.blot(at: pt(x, y + 6), count: 12, speed: 170, color: Theme.torn, spread: 1.2, aim: up)
+        case .enemyLanded:
+            effects.blot(at: pt(x, y + 4), count: 12, speed: 170, color: Theme.torn, spread: 1.4, aim: up)
         case .clanged:
             effects.blot(at: pt(x + (player.x < event.x ? -34 : 34), y + 50), count: 9, speed: 210, color: Theme.blade)
         case .oniHit:
@@ -625,7 +701,7 @@ final class LevelScene: SKScene {
         case .riftEnded:
             effects.blot(at: pt(x, y + 30), count: 34, speed: 260, color: Theme.ink)
         case .wallTouched, .wallLeft, .slamStarted, .enemyStepped, .enemyReady, .fell, .dashEnded, .enemyWarned, .enemyStruck,
-             .oniOpened, .ultimateRefused, .ultimateEnded:
+             .oniOpened, .ultimateRefused, .ultimateEnded, .enemyCrouched, .themeChanged:
             break
         }
     }
@@ -657,15 +733,21 @@ final class LevelScene: SKScene {
         case .enemyStruck: sound = player.oni.map { $0.phase == .standing && $0.attack == .wave } ?? false ? .wave : .strike
         case .jumped: sound = .jump
         case .wallJumped: sound = .wallJump
-        case .landed, .dashStopped: sound = .land
+        case .landed, .dashStopped, .enemyLanded: sound = .land
         case .slamStarted: sound = .dive
         case .slamLanded, .oniLanded: sound = .slam
         case .targetCut: sound = .straw
         case .shieldTorn: sound = .shield
+        case .armorHit: sound = .plate
+        case .armorBroken: sound = .plateBreak
+        case .enemyRushed: sound = .rush
         case .arrowCut: sound = .arrow
         case .clanged: sound = .clang
         case .wasHit, .stumbled: sound = .hurt
-        case .enemyWarned: sound = .warn
+        case .enemyWarned:
+            let isCharge = player.enemies.contains { $0.move == .windup && $0.isRushing && $0.x == event.x && $0.y == event.y }
+            sound = isCharge ? .growl : .warn
+        case .enemyCrouched: sound = .warn
         case .bladeShown, .paperCurled: sound = .tear
         case .staggered: sound = .clang
         case .ultimateReady:
@@ -683,7 +765,7 @@ final class LevelScene: SKScene {
         case .oniRoared: sound = .roar
         case .oniOpened: sound = .oniOpen
         case .wallTouched, .wallLeft, .slitOpened, .enemyStepped, .enemyReady, .dashed, .dashEnded, .roundStarted, .returned,
-             .ultimateRefused, .ultimateEnded: return
+             .ultimateRefused, .ultimateEnded, .themeChanged: return
         }
         let x = CGFloat(event.x) - camera2D.x
         if x > -120, x < viewWidth + 120 { onSound(sound) }
@@ -781,13 +863,7 @@ final class LevelScene: SKScene {
             stage.position = pt((viewWidth * 0.17 - ninjaX * zoom) * scale, (height * 0.44 - ninjaY * zoom) * scale)
         }
         world.position = pt(-camera2D.x, -camera2D.y + jolt)
-        let width = PaperArt.stripSize.width
-        for (index, pair) in ridges.enumerated() {
-            let speed = [0.1, 0.22, 0.42][index] as CGFloat
-            var x = -(camera2D.x * speed).truncatingRemainder(dividingBy: width)
-            if x > 0 { x -= width }
-            let y = -60 - max(-50, (camera2D.y + CGFloat(config.camera.lift)) * speed * 0.2)
-            for (offset, node) in pair.enumerated() { node.position = pt(x + CGFloat(offset) * width, y + jolt) }
-        }
+        backdrop.move(to: camera2D, jolt: jolt)
+        rising?.node.move(to: camera2D, jolt: jolt)
     }
 }

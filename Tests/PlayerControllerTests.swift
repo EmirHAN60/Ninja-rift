@@ -25,7 +25,7 @@ final class PlayerControllerTests: XCTestCase {
         let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "recorded-runs", withExtension: "json"))
         let runs = try JSONDecoder().decode([Run].self, from: Data(contentsOf: file))
         XCTAssertEqual(runs.filter { $0.approved == true }.count, 59)
-        XCTAssertEqual(runs.count, 77)
+        XCTAssertEqual(runs.count, 78)
         var levels = ["combat": LevelLayout.combatTest, "chain": .chainTest, "rift": .rift], approved = levels
         for (level, guards) in zip(LevelLayout.stages, [9, 25, 25, 23, 1]) {
             let name = "stage\(level.stage!.number)"

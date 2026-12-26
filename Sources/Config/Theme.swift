@@ -22,6 +22,9 @@ enum Theme {
     static let lanternDark = UIColor(hex: 0x8F8696)
     static let robe = UIColor(hex: 0x2B2436)
     static let gold = UIColor(hex: 0xE0A83A)
+    /// The plates of armored guards and of veterans.
+    static let steel = UIColor(hex: 0xAEB8C2)
+    static let darkSteel = UIColor(hex: 0x3A3F4C)
     static let mane = UIColor(hex: 0xEFE6D6)
     static let paperEdge = UIColor(hex: 0xC9B48F)
     static let shadow = UIColor(hex: 0x190F1E)

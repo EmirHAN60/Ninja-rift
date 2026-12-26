@@ -20,8 +20,11 @@ enum EnemyState: Int {
 /// How a standing enemy attacks. `windup` is the warning.
 enum EnemyMove {
     case rest, windup, strike
-    /// Only the Oni: its leap, the opening after an attack, and the pause between two parts of the fight.
-    case air, open, roar
+    /// A leap. Guards of Endless mode `crouch` before it. The Oni also stands `open` after an attack, and roars
+    /// between two parts of the fight.
+    case crouch, air, open, roar
+    /// Only guards of Endless mode: the run along the floor after the warning of a charge.
+    case rush
 }
 
 enum OniAttack {
@@ -38,7 +41,7 @@ enum EnemyRole: String {
 /// One enemy of the level during a run.
 struct Enemy {
     var x: Double
-    let y: Double
+    var y: Double
     var role = EnemyRole.sword
     /// Cut at least once in this run, also when a new round has brought it back.
     var isCounted = false
@@ -55,12 +58,18 @@ struct Enemy {
     var moveTime = 0.0
     /// The rest before the next attack.
     var pause = 0.0
-    /// Only the Oni: its attack, how many it has made in this part, the hits of this opening, and its leap.
+    /// Only the Oni: its attack, how many it has made in this part, and the hits of this opening.
     var attack = OniAttack.sweep
     var turn = 0
     var taken = 0
     var leapFrom = 0.0
     var leapTo = 0.0
+    /// Guards of Endless mode also leap from one floor to another.
+    var leapFromFloor = 0.0
+    var leapToFloor = 0.0
+    /// The warning belongs to a charge, and the time until the next charge or leap.
+    var isRushing = false
+    var ready = 0.0
     /// Where a guard belongs, how fast it walks right now, and its patrol: the way it goes and the wait before it turns.
     var home = 0.0
     var walk = 0.0
@@ -69,6 +78,13 @@ struct Enemy {
     /// Endless mode: the number of its section, and whether that is a guard post.
     var section = -1
     var isPost = false
+    /// The light it steps out in, and how far it may go to either side.
+    var theme = 0
+    var left = -Double.infinity
+    var right = Double.infinity
+
+    /// Off the ground, or about to be, on its way to another floor.
+    var isLeaping: Bool { role != .oni && (move == .crouch || move == .air) }
 }
 
 /// An arrow in flight.
@@ -90,6 +106,8 @@ struct Wave {
 struct PlacedSection {
     let id: Int
     let name: String
+    /// Which light it lies in, counted up without end.
+    let theme: Int
     let x, y, width, rise: Double
     let solids: [LevelLayout.Solid]
     let ink: [LevelLayout.Ink]
@@ -117,7 +135,8 @@ struct PlayerEvent {
         case dashed, dashEnded, dashStopped, enemyWarned, enemyStruck, wasHit, roundStarted
         case clanged, oniHit, oniRoared, oniLanded, oniOpened
         case ultimateReady, ultimateRefused, ultimateStarted, ultimateCut, ultimateEnded, staggered
-        case wallCut, postOpened, riftEnded
+        case wallCut, postOpened, riftEnded, themeChanged
+        case armorHit, armorBroken, enemyRushed, enemyCrouched, enemyLanded
         case shieldTorn, arrowCut, enemyCut, stumbled, lanternLit, fell, returned, cleared
     }
 

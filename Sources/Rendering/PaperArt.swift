@@ -9,8 +9,10 @@ enum PaperArt {
 
     // MARK: Backdrop
 
-    static func sky(_ tone: StageTone, size: CGSize) -> SKSpriteNode {
-        sprite(size: size, scale: 2, opaque: true) { context in
+    // The drawings of a light only make images, so Endless mode can draw the next one beside the main thread.
+
+    static func sky(_ tone: StageTone, size: CGSize) -> UIImage {
+        image(size: size, scale: 2, opaque: true) { context in
             fillGradient(context, CGRect(origin: .zero, size: size), tone.skyTop, tone.skyLow, length: size.height * 0.75)
             let sun = tone.sun, middle = pt(size.width * sun.x, sun.y)
             let light = [sun.color.faded(sun.glow).cgColor, sun.color.faded(0).cgColor] as CFArray
@@ -25,14 +27,12 @@ enum PaperArt {
     }
 
     /// Mist between the hills and the level, so the fighters always stand in front of a lighter ground.
-    static func mist(_ tone: StageTone, height: CGFloat) -> SKSpriteNode {
-        let node = sprite(size: CGSize(width: 4, height: height), scale: 1) { context in
+    static func mist(_ tone: StageTone, height: CGFloat) -> UIImage {
+        image(size: CGSize(width: 4, height: height), scale: 1) { context in
             let colors = [tone.mist.faded(0).cgColor, tone.mist.cgColor] as CFArray
             guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.3, 0.72]) else { return }
             context.drawLinearGradient(gradient, start: .zero, end: pt(0, height), options: .drawsAfterEndLocation)
         }
-        node.alpha = tone.mistStrength
-        return node
     }
 
     /// A sheet of ink paper with a torn left edge. It hides the jump of the view at a start and after a fall.
@@ -49,7 +49,7 @@ enum PaperArt {
     }
 
     /// One layer of torn paper hills. Its left and right ends fit together.
-    static func ridge(_ index: Int, _ tone: StageTone) -> SKTexture {
+    static func ridge(_ index: Int, _ tone: StageTone) -> UIImage {
         let width = stripSize.width, height = stripSize.height
         let base: CGFloat = [265, 205, 150][index]
         let color = tone.ridges[index]
@@ -75,7 +75,7 @@ enum PaperArt {
             points.append(pt(width + 2, height + 2))
             return points
         }
-        return texture(size: stripSize, scale: 1.5) { context in
+        return image(size: stripSize, scale: 1.5) { context in
             context.saveGState()
             context.setShadow(offset: CGSize(width: 0, height: -3), blur: 10, color: Theme.shadow.faded(0.4).cgColor)
             fill(context, outline(torn: true), Theme.torn)
@@ -119,17 +119,27 @@ enum PaperArt {
     }
 
     private static func solidSlice(
+        _ solid: LevelLayout.Solid, _ tone: StageTone, from: Double, to: Double, bordersInk: Bool, seed: UInt64
+    ) -> SKSpriteNode {
+        let picture = sliceImage(solid, tone, from: from, to: to, bordersInk: bordersInk, seed: seed)
+        let node = SKSpriteNode(texture: SKTexture(image: picture), size: picture.size)
+        node.anchorPoint = CGPoint(x: 0, y: 1)
+        node.position = CGPoint(x: from - (from == solid.left ? Double(partPad) : 0), y: solid.top + Double(partPad))
+        return node
+    }
+
+    private static func sliceImage(
         _ solid: LevelLayout.Solid, _ tone: StageTone, from: Double, to: Double, bordersInk: Bool, seed: UInt64,
         drawnFrom: Double = PaperArt.drawnFrom, hangs: Bool = false
-    ) -> SKSpriteNode {
+    ) -> UIImage {
         let isFirst = from == solid.left, isLast = to == solid.right
-        let pad: CGFloat = 16
+        let pad = partPad
         let width = CGFloat(to - from), height = CGFloat(solid.top - max(solid.bottom, drawnFrom))
         let isFloating = solid.right - solid.left < 60 || solid.top - solid.bottom < 60 || hangs
         // Slices meet without a gap, so only the outer ends get room for the shadow and the slanted top.
         let padLeft = isFirst ? pad : 0, padRight = isLast ? pad : 0
         let size = CGSize(width: width + padLeft + padRight, height: height + pad * 2)
-        let node = sprite(size: size, scale: 2) { context in
+        return image(size: size, scale: 2) { context in
             context.translateBy(x: padLeft, y: pad)
             let front = CGRect(x: 0, y: 0, width: width, height: height)
             context.saveGState()
@@ -155,8 +165,6 @@ enum PaperArt {
                 fill(context, points, Theme.torn)
             }
         }
-        node.position = CGPoint(x: from - Double(padLeft), y: solid.top + Double(pad))
-        return node
     }
 
     /// The pictures from which every block of Endless mode is cut, so that nothing is drawn during the run.
@@ -178,28 +186,27 @@ enum PaperArt {
         }
     }
 
-    /// The room around a part for its shadow and its slanted top.
+    /// The room around a block for its shadow and its slanted top.
     static let partPad: CGFloat = 16
 
-    static func part(_ part: Part, _ tone: StageTone) -> SKTexture {
+    static func part(_ part: Part, _ tone: StageTone) -> UIImage {
         let size = part.size
         if part == .door { return door(size) }
         // The ground has no gold edge of its own: `SectionLayer` adds it where nothing lies against the side.
         let left = part == .ground ? 0.0 : 1.0
         let solid = LevelLayout.Solid(left: left, bottom: -Double(size.height), right: left + Double(size.width), top: 0)
-        let node = solidSlice(
+        return sliceImage(
             solid, tone, from: solid.left, to: solid.right, bordersInk: false, seed: 20 + UInt64(size.height),
             drawnFrom: solid.bottom, hangs: part == .ceiling
         )
-        return node.texture ?? SKTexture()
     }
 
     static let gripSize = CGSize(width: 6, height: 520)
     static let gripTexture = texture(size: gripSize, scale: 2) { grip($0, x: 0, height: gripSize.height) }
 
     /// The screen of a guard post: light paper in a dark frame, with red seals.
-    private static func door(_ size: CGSize) -> SKTexture {
-        texture(size: CGSize(width: size.width + partPad * 2, height: size.height + partPad * 2), scale: 2) { context in
+    private static func door(_ size: CGSize) -> UIImage {
+        image(size: CGSize(width: size.width + partPad * 2, height: size.height + partPad * 2), scale: 2) { context in
             context.translateBy(x: partPad, y: partPad)
             context.saveGState()
             context.setShadow(offset: CGSize(width: 4, height: 0), blur: 9, color: Theme.shadow.faded(0.45).cgColor)
@@ -303,7 +310,18 @@ enum PaperArt {
     }
 
     private static let enemySize = CGSize(width: 230, height: 140)
-    private static var enemyTextures: [String: [SKTexture]] = [:]
+    private static var enemyTextures: [EnemyDress: [SKTexture]] = [:]
+
+    /// What tells one picture of an enemy from another.
+    struct EnemyDress: Hashable {
+        let role: EnemyRole
+        /// The shield is only a rest.
+        var isTorn = false
+        /// 1 is steel, and from 2 on it is dark and gilded with a crest.
+        var plates = 0
+        /// Endless mode: the color of the cloth in this light, instead of the one of the role.
+        var accent: UIColor?
+    }
 
     /// The two halves of an enemy, still without a picture. (0, 0) of each node is at the feet, and it looks left.
     static func enemyHalves() -> [SKSpriteNode] {
@@ -314,20 +332,35 @@ enum PaperArt {
         }
     }
 
-    /// The pictures of both halves along the line of the cut. Every role is drawn once.
-    static func enemyTextures(_ role: EnemyRole, isTorn: Bool) -> [SKTexture] {
-        let key = role.rawValue + (isTorn ? "-torn" : "")
-        if let known = enemyTextures[key] { return known }
+    /// The pictures of both halves along the line of the cut. Every dress is drawn once.
+    static func enemyTextures(_ dress: EnemyDress) -> [SKTexture] {
+        enemyTextures[dress] ?? keepEnemy(dress, enemy(dress))
+    }
+
+    @discardableResult
+    static func keepEnemy(_ dress: EnemyDress, _ images: [UIImage]) -> [SKTexture] {
+        let textures = images.map { SKTexture(image: $0) }
+        enemyTextures[dress] = textures
+        return textures
+    }
+
+    /// The light has gone, and its guards with it.
+    static func forgetEnemies(in accent: UIColor) {
+        enemyTextures = enemyTextures.filter { $0.key.accent != accent }
+    }
+
+    static func enemy(_ dress: EnemyDress) -> [UIImage] {
+        let isOni = dress.role == .oni
         let plain = image(size: enemySize, scale: 3) { context in
             context.translateBy(x: enemySize.width / 2, y: enemySize.height - 8)
-            if role == .oni {
+            if isOni {
                 context.scaleBy(x: 1.12, y: 1.12)
                 oni(context)
             } else {
-                paperGuard(context, role, isTorn: isTorn)
+                paperGuard(context, dress)
             }
         }
-        let rim = plain.withTintColor(Theme.torn, renderingMode: .alwaysOriginal), wide: CGFloat = role == .oni ? 2.6 : 2
+        let rim = plain.withTintColor(Theme.torn, renderingMode: .alwaysOriginal), wide: CGFloat = isOni ? 2.6 : 2
         // A light paper rim, so the enemies stand out in every light.
         let rimmed = image(size: enemySize, scale: 3) { _ in
             for step in 0..<16 {
@@ -336,8 +369,8 @@ enum PaperArt {
             }
             plain.draw(at: .zero)
         }
-        let halves = [true, false].map { isUpper in
-            texture(size: enemySize, scale: 3) { context in
+        return [true, false].map { isUpper in
+            image(size: enemySize, scale: 3) { context in
                 context.translateBy(x: enemySize.width / 2, y: enemySize.height - 8)
                 let far: CGFloat = isUpper ? -160 : 160
                 context.addLines(between: [pt(-120, -17), pt(120, -73), pt(120, far), pt(-120, far)])
@@ -345,8 +378,15 @@ enum PaperArt {
                 rimmed.draw(at: pt(-enemySize.width / 2, 8 - enemySize.height))
             }
         }
-        enemyTextures[key] = halves
-        return halves
+    }
+
+    /// A diamond over the head of a guard who takes more than one hit.
+    static func hitMark(_ color: UIColor) -> SKTexture {
+        texture(size: CGSize(width: 20, height: 24), scale: 3) { context in
+            for (size, color) in [(10.5, Theme.ink), (7.5, color)] as [(CGFloat, UIColor)] {
+                fill(context, [pt(10, 12 - size), pt(10 + size * 0.8, 12), pt(10, 12 + size), pt(10 - size * 0.8, 12)], color)
+            }
+        }
     }
 
     /// Broad where the ninja is slim: spread shoulder plates, horns, a mane, and an ornate mask.
@@ -395,8 +435,8 @@ enum PaperArt {
     }
 
     /// All guards share the robe and the half mask. The hat and the weapon tell the role.
-    private static func paperGuard(_ context: CGContext, _ role: EnemyRole, isTorn: Bool) {
-        let armor = Theme.guardArmor(role)
+    private static func paperGuard(_ context: CGContext, _ dress: EnemyDress) {
+        let role = dress.role, armor = dress.accent ?? Theme.guardArmor(role)
         fill(context, [pt(-23, 0), pt(-16, -34), pt(16, -34), pt(23, 0), pt(11, -5), pt(0, 0), pt(-11, -5)], Theme.robe)
         fill(context, [pt(-17, -30), pt(-20, -56), pt(20, -56), pt(17, -30)], Theme.robe)
         fill(context, [pt(-14, -34), pt(14, -34), pt(12, -14), pt(-12, -14)], armor)
@@ -406,6 +446,7 @@ enum PaperArt {
             fill(context, [pt(way * 10, -61), pt(way * 35, -55), pt(way * 30, -40), pt(way * 15, -45)], armor)
             line(context, [pt(way * 35, -55), pt(way * 30, -40), pt(way * 15, -45)], Theme.torn, width: 1.8)
         }
+        if dress.plates > 0 { plates(context, isVeteran: dress.plates > 1) }
         fill(context, [pt(-12, -62), pt(-13, -76), pt(10, -76), pt(9, -60), pt(-2, -55)], Theme.ink)
         fill(context, [pt(-13, -68), pt(5, -68), pt(2, -58), pt(-3, -55), pt(-9, -58)], Theme.red)
         line(context, [pt(-11, -72), pt(-6, -71)], Theme.torn, width: 2.6)
@@ -413,9 +454,11 @@ enum PaperArt {
         switch role {
         case .sword:
             wideHat(context)
+            crest(context, y: -88, plates: dress.plates)
         case .shield:
             wideHat(context)
-            shield(context, isTorn: isTorn)
+            crest(context, y: -88, plates: dress.plates)
+            shield(context, isTorn: dress.isTorn)
         case .spear:
             fill(context, [pt(-22, -72), pt(-1, -108), pt(20, -72), pt(0, -77)], Theme.straw)
             line(context, [pt(-22, -72), pt(0, -77), pt(20, -72)], Theme.ink, width: 2)
@@ -424,6 +467,7 @@ enum PaperArt {
             fill(context, [pt(-80, -54), pt(-106, -48), pt(-80, -39)], Theme.ink)
             fill(context, [pt(-82, -51), pt(-101, -47.6), pt(-82, -42)], Theme.blade)
             line(context, [pt(-20, -52), pt(-27, -43), pt(-33, -42)], Theme.robe, width: 7)
+            crest(context, y: -88, plates: dress.plates)
         case .archer:
             // A hood with a red band, and the bow in front.
             fill(context, [pt(-15, -72), pt(-12, -86), pt(0, -91), pt(11, -85), pt(15, -66), pt(10, -74), pt(-8, -76)], Theme.robe)
@@ -433,9 +477,38 @@ enum PaperArt {
             line(context, bow, Theme.ink, width: 4)
             line(context, [pt(-22, -76), pt(-20, -46), pt(-22, -16)], Theme.ink, width: 1.4)
             line(context, [pt(-10, -52), pt(-26, -47), pt(-40, -46)], Theme.robe, width: 6.5)
+            crest(context, y: -86, plates: dress.plates)
         case .oni:
             break
         }
+    }
+
+    /// Steel over the chest and the shoulders. A veteran wears dark plates with gold edges.
+    private static func plates(_ context: CGContext, isVeteran: Bool) {
+        let metal = isVeteran ? Theme.darkSteel : Theme.steel, edge = isVeteran ? Theme.gold : Theme.ink
+        let chest = [pt(-19, -57), pt(19, -57), pt(16, -36), pt(0, -31), pt(-16, -36)]
+        fill(context, chest, metal)
+        line(context, chest + [chest[0]], edge, width: 2)
+        line(context, [pt(-15, -47), pt(15, -47)], edge, width: 1.6)
+        for way in [-1, 1] as [CGFloat] {
+            let plate = [pt(way * 9, -65), pt(way * 39, -58), pt(way * 35, -38), pt(way * 15, -46)]
+            fill(context, plate, metal)
+            line(context, plate + [plate[0]], edge, width: 2)
+            line(context, [pt(way * 14, -56), pt(way * 36, -49)], edge, width: 1.6)
+        }
+    }
+
+    /// A band of steel around the hat, and golden horns for a veteran.
+    private static func crest(_ context: CGContext, y: CGFloat, plates: Int) {
+        guard plates > 0 else { return }
+        let band = [pt(-15, y + 9), pt(-11, y + 1), pt(9, y + 1), pt(13, y + 9)]
+        fill(context, band, plates > 1 ? Theme.darkSteel : Theme.steel)
+        line(context, band + [band[0]], plates > 1 ? Theme.gold : Theme.ink, width: 1.6)
+        guard plates > 1 else { return }
+        fill(context, [
+            pt(-3, y + 4), pt(-17, y - 8), pt(-20, y - 24), pt(-10, y - 8), pt(-1, y - 3), pt(8, y - 8), pt(18, y - 24),
+            pt(15, y - 8), pt(1, y + 4)
+        ], Theme.gold)
     }
 
     private static func sword(_ context: CGContext) {
@@ -694,6 +767,8 @@ enum PaperArt {
     private static func image(size: CGSize, scale: CGFloat, opaque: Bool = false, draw: (CGContext) -> Void) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
+        // All colors are plain ones, so no picture needs the double memory of wide color.
+        format.preferredRange = .standard
         format.opaque = opaque
         return UIGraphicsImageRenderer(size: size, format: format).image { draw($0.cgContext) }
     }

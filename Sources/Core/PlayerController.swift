@@ -63,6 +63,8 @@ final class PlayerController {
     private(set) var sectionCount = 0
     /// How far to the right the ninja has come.
     private(set) var distance = 0.0
+    /// The light the ninja has reached, counted up without end.
+    private(set) var theme = 0
     /// Seconds in which a slash still counts as one from the wall.
     private var wallTime = 0.0
     /// The current slash came from a wall. It cuts everyone in reach once.
@@ -175,6 +177,7 @@ final class PlayerController {
         sections = []
         sectionCount = 0
         distance = 0
+        theme = 0
         wallTime = 0
         isWallCut = false
         isWallCutDone = false
@@ -465,6 +468,7 @@ final class PlayerController {
             let enemy = enemies[index]
             guard enemy.phase == .standing, enemy.move == .windup, isInReach(enemy.x, enemy.y, config.enemy.height) else { continue }
             setMove(index, .rest)
+            enemies[index].isRushing = false
             enemies[index].pause = config.arc.stagger
             emit(.staggered, x: enemy.x, y: enemy.y)
         }
@@ -480,12 +484,16 @@ final class PlayerController {
         guard level.moves, enemy.move == .rest, enemy.moveTime >= enemy.pause,
               !(movement == .dash && dashEnemy == index) else { return }
         let far = abs(x - enemy.x), toward: Double = x > enemy.x ? 1 : x < enemy.x ? -1 : 0
-        let sees = far < rules.sight && abs(y - enemy.y) < rules.height
-        var way = 0.0, speed = own.speed
-        if level.isEndless { speed *= min(config.rift.fastest, 1 + config.rift.faster * Double(wave - 1)) }
+        let hunt = config.hunt, isHunting = level.isEndless
+        let sees = far < (isHunting ? hunt.sight : rules.sight) && abs(y - enemy.y) < (isHunting ? hunt.height : rules.height)
+        let faster = isHunting ? min(config.rift.fastest, 1 + config.rift.faster * Double(wave - 1)) : 1
+        let keep = isHunting && enemy.role == .archer ? hunt.shootFrom : own.keep
+        var way = 0.0, speed = own.speed * faster
         if sees {
-            if far > own.keep, enemy.role != .archer {
+            if far > keep, isHunting || enemy.role != .archer {
                 way = toward
+                // From afar it runs. The last steps are slow, so nobody is suddenly on top of the ninja.
+                if isHunting, far > keep + hunt.slow { speed = hunt[enemy.role] * faster }
             } else if own.backs, far < own.keep - 20 {
                 way = -toward
             }
@@ -499,6 +507,7 @@ final class PlayerController {
             way = enemy.way
             speed *= rules.patrolSpeed
         }
+        if isHunting, sees, tryLeap(index, way) { return }
         guard way != 0 else { return }
         let next = enemy.x + way * speed * dt
         guard canStand(index, at: next, way, leash: level.isEndless ? .infinity : own.leash) else {
@@ -517,19 +526,143 @@ final class PlayerController {
 
     /// On its own floor, clear of the edges, of paper and of the other guards.
     private func canStand(_ index: Int, at spotX: Double, _ way: Double, leash: Double) -> Bool {
-        let rules = config.walk, enemy = enemies[index], tall = config.enemy.height
-        let left = spotX - rules.margin, right = spotX + rules.margin
-        guard (spotX - enemy.home) * way <= leash else { return false }
-        guard level.solids.contains(where: { abs(enemy.y - $0.top) < 0.001 && left >= $0.left && right <= $0.right }) else { return false }
-        let hasPaper = level.solids.contains {
-            right > $0.left && left < $0.right && enemy.y + tall > $0.bottom && enemy.y < $0.top
-        }
-        guard !hasPaper else { return false }
+        let enemy = enemies[index], tall = config.enemy.height
+        guard (spotX - enemy.home) * way <= leash, hasFloor(at: spotX, enemy.y), spotX >= enemy.left, spotX <= enemy.right else { return false }
         return !enemies.indices.contains { other in
-            let next = enemies[other]
-            guard other != index, next.phase != .cut, next.phase != .hidden, abs(next.y - enemy.y) < tall else { return false }
-            return (next.x - spotX) * way > 0 && abs(next.x - spotX) < rules.spacing
+            guard other != index, enemies[other].phase != .cut, enemies[other].phase != .hidden else { return false }
+            return places(of: enemies[other]).contains { place in
+                abs(place.y - enemy.y) < tall && (place.x - spotX) * way > 0 && abs(place.x - spotX) < config.walk.spacing
+            }
         }
+    }
+
+    /// Where a guard stands and, during a leap, where it will land.
+    private func places(of enemy: Enemy) -> [(x: Double, y: Double)] {
+        guard enemy.isLeaping else { return [(enemy.x, enemy.y)] }
+        let goal = (x: enemy.leapTo, y: enemy.leapToFloor)
+        return enemy.move == .crouch ? [(enemy.x, enemy.y), goal] : [goal]
+    }
+
+    /// Room for a guard: floor under both feet and no paper in the way. In Endless mode the floors of two sections may
+    /// meet between the feet.
+    private func hasFloor(at spotX: Double, _ floor: Double) -> Bool {
+        let left = spotX - config.walk.margin, right = spotX + config.walk.margin
+        func isUnder(_ from: Double, _ to: Double) -> Bool {
+            level.solids.contains { abs(floor - $0.top) < 0.001 && from >= $0.left && to <= $0.right }
+        }
+        guard isUnder(left, right) || (level.isEndless && isUnder(left, left) && isUnder(right, right)) else { return false }
+        return !hasPaper(at: spotX, floor)
+    }
+
+    private func hasPaper(at spotX: Double, _ floor: Double) -> Bool {
+        let left = spotX - config.walk.margin, right = spotX + config.walk.margin, head = floor + config.enemy.height
+        return level.solids.contains { right > $0.left && left < $0.right && head > $0.bottom && floor < $0.top }
+    }
+
+    // MARK: Hunting guards, only in Endless mode
+
+    /// Crouches for a jump to the ninja's floor when there is no way on foot. One guard at a time, and never onto the ninja.
+    private func tryLeap(_ index: Int, _ way: Double) -> Bool {
+        let rules = config.hunt.leap, enemy = enemies[index], spacing = config.walk.spacing
+        guard wave >= rules.from, enemy.ready <= 0, !enemy.isPost, enemy.role == .sword || enemy.role == .spear, movement == .run else { return false }
+        let isSameFloor = abs(y - enemy.y) < 1, rise = y - enemy.y
+        guard rise <= rules.up, rise >= -rules.down else { return false }
+        if isSameFloor, way == 0 || canStand(index, at: enemy.x + way * 12, way, leash: .infinity) { return false }
+        let isBusy = enemies.indices.contains { other in
+            let next = enemies[other]
+            guard next.phase == .standing else { return false }
+            return next.isLeaping || (isSameFloor && other != index && abs(next.x - enemy.x) < spacing + 14)
+        }
+        guard !isBusy else { return false }
+        let side: Double = enemy.x < x ? -1 : 1
+        for at in [side, -side] {
+            let goal = x + at * rules.near
+            guard abs(goal - enemy.x) <= rules.farthest, hasFloor(at: goal, y), isArcFree(enemy, goal, y) else { continue }
+            let isTaken = enemies.indices.contains { other in
+                let next = enemies[other]
+                return other != index && (next.phase == .step || next.phase == .standing)
+                    && abs(next.y - y) < config.enemy.height && abs(next.x - goal) < spacing
+            }
+            guard !isTaken else { continue }
+            enemies[index].leapFrom = enemy.x
+            enemies[index].leapFromFloor = enemy.y
+            enemies[index].leapTo = goal
+            enemies[index].leapToFloor = y
+            if goal != enemy.x { enemies[index].facing = goal > enemy.x ? 1 : -1 }
+            setMove(index, .crouch)
+            emit(.enemyCrouched, x: enemy.x, y: enemy.y)
+            return true
+        }
+        return false
+    }
+
+    /// The place on the way of a leap, for a share of it from 0 to 1.
+    private func leapSpot(_ enemy: Enemy, _ share: Double) -> (x: Double, y: Double) {
+        let lift = 4 * share * (1 - share) * config.hunt.leap.rise
+        return (
+            enemy.leapFrom + (enemy.leapTo - enemy.leapFrom) * share,
+            enemy.leapFromFloor + (enemy.leapToFloor - enemy.leapFromFloor) * share + lift
+        )
+    }
+
+    private func isArcFree(_ enemy: Enemy, _ goal: Double, _ floor: Double) -> Bool {
+        var path = enemy
+        (path.leapFrom, path.leapFromFloor, path.leapTo, path.leapToFloor) = (enemy.x, enemy.y, goal, floor)
+        return !(1..<30).contains { part in
+            let spot = leapSpot(path, Double(part) / 30)
+            return hasPaper(at: spot.x, spot.y)
+        }
+    }
+
+    private func updateLeap(_ index: Int, _ dt: Double) {
+        let rules = config.hunt.leap
+        enemies[index].moveTime += dt
+        let enemy = enemies[index]
+        guard enemy.move == .air else {
+            if enemy.moveTime >= rules.windup { setMove(index, .air) }
+            return
+        }
+        let share = min(1, enemy.moveTime / rules.air)
+        guard share >= 1 else {
+            (enemies[index].x, enemies[index].y) = leapSpot(enemy, share)
+            return
+        }
+        (enemies[index].x, enemies[index].y) = (enemy.leapTo, enemy.leapToFloor)
+        enemies[index].home = enemy.leapTo
+        enemies[index].pause = rules.rest
+        enemies[index].ready = rules.again
+        setMove(index, .rest)
+        // Whoever stands there by now is not run over.
+        if abs(x - enemy.leapTo) < config.walk.spacing { contactPause = max(contactPause, rules.rest) }
+        emit(.enemyLanded, x: enemy.leapTo, y: enemy.leapToFloor)
+    }
+
+    /// A charge needs a free floor, a clear view and a guard on the screen.
+    private func canRush(_ index: Int) -> Bool {
+        let rules = config.hunt.rush, enemy = enemies[index], far = abs(x - enemy.x)
+        let half = config.enemy.width / 2, middle = enemy.y + config.enemy.height / 2
+        guard level.isEndless, let from = rules.from(enemy.role), wave >= from, enemy.ready <= 0,
+              far >= rules.nearest, far <= rules.farthest, abs(y - enemy.y) < 1,
+              enemy.x - half >= visible.left, enemy.x + half <= visible.right else { return false }
+        return !isBlocked(from: (enemy.x, middle), to: (x, middle))
+            && canStand(index, at: enemy.x + enemy.facing * 60, enemy.facing, leash: .infinity)
+    }
+
+    private func updateRush(_ index: Int, _ dt: Double) {
+        let rules = config.hunt.rush, enemy = enemies[index], next = enemy.x + enemy.facing * rules.speed * dt
+        var isOver = enemy.moveTime >= rules.time || !canStand(index, at: next, enemy.facing, leash: .infinity)
+        if !isOver { enemies[index].x = next }
+        let ahead = (x - enemies[index].x) * enemy.facing
+        if contactPause == 0, movement != .dash, isAtHeight(of: enemy), ahead > -config.body.width / 2, ahead < rules.reach {
+            hurt(enemy.facing)
+            isOver = true
+        }
+        guard isOver else { return }
+        enemies[index].pause = rules.rest
+        enemies[index].ready = rules.again
+        enemies[index].isRushing = false
+        attackGap = config.enemy.attackGap
+        setMove(index, .rest)
     }
 
     // MARK: Endless mode
@@ -553,7 +686,7 @@ final class PlayerController {
         let rift = config.rift
         rules.rest *= max(rift.restLeast, 1 - rift.restLess * Double(wave - 1))
         rules.windup *= max(rift.windLeast, 1 - rift.windLess * Double(max(0, wave - rift.hasty)))
-        rules.attackers = wave >= rift.third ? 3 : wave >= rift.second ? 2 : 1
+        rules.attackers = wave >= rift.fourth ? 4 : wave >= rift.third ? 3 : wave >= rift.second ? 2 : 1
         return rules
     }
 
@@ -561,6 +694,11 @@ final class PlayerController {
         guard level.isEndless else { return }
         distance = max(distance, x - level.start.x)
         extend()
+        let reached = (sections.last { $0.x <= x } ?? sections[0]).theme
+        if reached > theme {
+            theme = reached
+            emit(.themeChanged)
+        }
         for index in sections.indices {
             let id = sections[index].id
             guard let door = sections[index].door,
@@ -581,7 +719,9 @@ final class PlayerController {
         guard sectionCount != before else { return }
         while sections.count > 2, sections[0].end < x - rules.behind {
             let id = sections.removeFirst().id
-            for index in enemies.indices where enemies[index].section == id && enemies[index].phase != .cut {
+            for index in enemies.indices where enemies[index].phase != .cut {
+                let isLeft = enemies[index].section == id && enemies[index].phase != .standing
+                guard isLeft || enemies[index].x < x - rules.behind else { continue }
                 enemies[index].phase = .cut
                 enemies[index].time = 99
             }
@@ -601,9 +741,10 @@ final class PlayerController {
         func moved(_ solid: LevelLayout.Solid) -> LevelLayout.Solid {
             LevelLayout.Solid(left: solid.left + left, bottom: solid.bottom + floor, right: solid.right + left, top: solid.top + floor)
         }
+        let light = theme(at: left)
         let isAfterPost = sections.contains { $0.door != nil }
         sections.append(PlacedSection(
-            id: id, name: plan.name, x: left, y: floor, width: plan.width, rise: plan.rise, solids: plan.solids.map(moved),
+            id: id, name: plan.name, theme: light, x: left, y: floor, width: plan.width, rise: plan.rise, solids: plan.solids.map(moved),
             ink: plan.ink.map { LevelLayout.Ink(left: $0.lowerBound + left, right: $0.upperBound + left, surface: floor - 75) },
             door: plan.door.map(moved)
         ))
@@ -617,8 +758,28 @@ final class PlayerController {
             if role == .archer { archers += 1 }
             enemies[slot] = makeEnemy(x: left + spot.x, y: floor + spot.y, role, .hidden)
             enemies[slot].section = id
+            enemies[slot].theme = light
+            enemies[slot].hits = min(config.armor.hitsMost, enemies[slot].hits + pickPlates(at: left))
             enemies[slot].isPost = isPost
+            // The guards of a post stay there, because its screen waits for them.
+            if isPost {
+                enemies[slot].left = left + 30
+                enemies[slot].right = left + plan.width - 60
+            }
         }
+    }
+
+    /// Which light a section has: one step for every so many metres or cut guards, never back.
+    private func theme(at left: Double) -> Int {
+        let rules = config.themes, share = max(left / config.rift.metre / rules.metres, Double(kills) / rules.kills)
+        return max(sections.last?.theme ?? 0, Int(share.rounded(.down)))
+    }
+
+    private func pickPlates(at left: Double) -> Int {
+        let rules = config.armor, growth = max(left / config.rift.metre / rules.metres, Double(kills) / rules.kills), pick = nextRandom()
+        let veterans = max(0, min(rules.veteranMost, (growth - rules.veteranFrom) * rules.veteranSlope))
+        let single = max(0, min(rules.most, (growth - rules.from) * rules.slope))
+        return pick < veterans ? 2 : pick < veterans + single ? 1 : 0
     }
 
     private func pickRole(_ depth: Int, mayShoot: Bool) -> EnemyRole {
@@ -651,6 +812,14 @@ final class PlayerController {
         returnToLantern(LevelLayout.Spot(x: section.x + 60, y: section.y))
         hearts = left
         contactPause = config.hearts.grace
+        // Guards that wait there let the ninja get up first.
+        for index in enemies.indices {
+            let enemy = enemies[index]
+            guard enemy.phase == .standing, enemy.move != .air, abs(enemy.x - x) <= config.hunt.rush.farthest else { continue }
+            setMove(index, .rest)
+            enemies[index].isRushing = false
+            enemies[index].pause = config.hearts.grace
+        }
     }
 
     // MARK: Ink and lanterns
@@ -1097,7 +1266,7 @@ final class PlayerController {
             if enemy.time >= entrance.slit { enter(index, .curl, .paperCurled) }
         case .curl:
             if level.isEndless {
-                guard enemy.time >= entrance.curl, abs(enemy.x - x) >= entrance.clearance else { return }
+                guard enemy.time >= entrance.curl, abs(enemy.x - x) >= entrance.clearance, !isTaken(index) else { return }
                 enemies[index].facing = x > enemy.x ? 1 : -1
                 enter(index, .step, .enemyStepped)
                 return
@@ -1111,6 +1280,17 @@ final class PlayerController {
             if enemy.time >= entrance.step { enter(index, .standing, .enemyReady) }
         case .standing, .cut:
             break
+        }
+    }
+
+    /// A hunting guard may stand in front of the tear, or be about to land there. Then the one inside waits.
+    private func isTaken(_ index: Int) -> Bool {
+        let enemy = enemies[index]
+        return enemies.indices.contains { other in
+            guard other != index, enemies[other].phase == .step || enemies[other].phase == .standing else { return false }
+            return places(of: enemies[other]).contains {
+                abs($0.x - enemy.x) < config.walk.spacing && abs($0.y - enemy.y) < config.enemy.height
+            }
         }
     }
 
@@ -1153,6 +1333,12 @@ final class PlayerController {
                 updateOni(index, dt)
                 continue
             }
+            enemies[index].ready = max(0, enemy.ready - dt)
+            if enemy.isLeaping {
+                // A dash that is on its way finds its guard where it was.
+                if !(movement == .dash && dashEnemy == index) { updateLeap(index, dt) }
+                continue
+            }
             updateEnemyAttack(index, dt)
             updateWalk(index, dt)
             if contactPause == 0, movement != .dash, action != .slashing,
@@ -1184,13 +1370,22 @@ final class PlayerController {
             if x != enemy.x { enemies[index].facing = x > enemy.x ? 1 : -1 }
             let attackers = enemies.filter { $0.phase == .standing && $0.move != .rest }.count
             guard enemy.moveTime >= enemy.pause, attackers < rules.attackers, attackGap == 0,
-                  isAtHeight(of: enemy), abs(x - enemy.x) <= rules.range, !isArcher || canShoot(enemy) else { return }
+                  isAtHeight(of: enemy) else { return }
+            let isNear = abs(x - enemy.x) <= rules.range && (!isArcher || canShoot(enemy))
+            guard isNear || canRush(index) else { return }
+            enemies[index].isRushing = !isNear
             setMove(index, .windup)
             // Where several may attack, their warnings still begin one after the other.
             if rules.attackers > 1 { attackGap = config.rift.warnGap }
             emit(.enemyWarned, x: enemy.x, y: enemy.y)
         case .windup:
-            guard enemy.moveTime >= rules.windup else { return }
+            let windup = enemy.isRushing ? config.hunt.rush.windup * rules.windup / config.enemy.windup : rules.windup
+            guard enemy.moveTime >= windup else { return }
+            if enemy.isRushing {
+                setMove(index, .rush)
+                emit(.enemyRushed, x: enemy.x, y: enemy.y)
+                return
+            }
             setMove(index, .strike)
             emit(.enemyStruck, x: enemy.x, y: enemy.y)
             if isArcher { arrows.append(Arrow(way: enemy.facing, y: enemy.y + config.arrow.height, x: enemy.x + enemy.facing * 24)) }
@@ -1204,7 +1399,10 @@ final class PlayerController {
             enemies[index].pause = rules.rest
             attackGap = rules.attackGap
             setMove(index, .rest)
-        case .air, .open, .roar:
+        case .rush:
+            // A dash that is on its way finds its guard where it was.
+            if movement == .dash, dashEnemy == index { enemies[index].moveTime -= dt } else { updateRush(index, dt) }
+        case .crouch, .air, .open, .roar:
             break
         }
     }
@@ -1296,7 +1494,7 @@ final class PlayerController {
         if !targetCut, let spot = level.target, isInReach(spot.x, spot.y) { cutTarget(at: spot) }
         for index in enemies.indices where enemies[index].phase == .standing && enemies[index].move != .air {
             guard isInReach(enemies[index].x, enemies[index].y) else { continue }
-            if enemies[index].role == .oni { strikeOni(index) } else { cutEnemy(index) }
+            if enemies[index].role == .oni { strikeOni(index) } else { slamEnemy(index) }
         }
     }
 
@@ -1447,6 +1645,10 @@ final class PlayerController {
             cutEnemy(index)
             return
         }
+        guard config.plates(of: enemies[index]) == 0 else {
+            breakPlates(index, 1)
+            return
+        }
         enemies[index].struckBy = swings
         enemies[index].hits -= 1
         countHit()
@@ -1454,6 +1656,23 @@ final class PlayerController {
         setMove(index, .rest)
         enemies[index].pause = config.shield.stagger
         emit(.shieldTorn, x: enemies[index].x, y: enemies[index].y, combo: combo)
+    }
+
+    /// Two plates take the force out of a slam: they burst, but the guard still stands. Everyone else is cut.
+    private func slamEnemy(_ index: Int) {
+        if config.plates(of: enemies[index]) >= 2 { breakPlates(index, 2) } else { cutEnemy(index) }
+    }
+
+    private func breakPlates(_ index: Int, _ count: Int) {
+        enemies[index].struckBy = swings
+        enemies[index].hits -= count
+        countHit()
+        addPoints(config.armor.score * count)
+        setMove(index, .rest)
+        enemies[index].isRushing = false
+        enemies[index].pause = config.armor.stagger
+        let enemy = enemies[index]
+        emit(config.plates(of: enemy) > 0 ? .armorHit : .armorBroken, x: enemy.x, y: enemy.y, combo: combo)
     }
 
     /// Guards cut by the ultimate do not fill the meter again.
@@ -1475,6 +1694,8 @@ final class PlayerController {
         (x, y, vx, vy) = (spot.x, spot.y, 0, 0)
         (movement, hearts) = (.run, config.hearts.most)
     }
+
+    func dress(_ index: Int, hits: Int) { enemies[index].hits = hits }
 
     func clearGuards(of section: Int) {
         for index in enemies.indices where enemies[index].section == section { enemies[index].phase = .cut }
