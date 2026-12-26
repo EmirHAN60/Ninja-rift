@@ -108,8 +108,25 @@ const CONFIG = {
     roles: [['sword', 1, 5], ['spear', 1, 1.5], ['archer', 2, 1.5], ['shield', 2, 2]],
     // The warnings keep their length up to depth `hasty` and then shrink slowly, never below `windLeast` of it.
     hasty: 6, windLess: 0.03, windLeast: 0.7,
-    restLess: 0.05, restLeast: 0.55, faster: 0.05, fastest: 1.5, second: 3, third: 6, warnGap: 0.35
+    restLess: 0.05, restLeast: 0.55, faster: 0.05, fastest: 1.5, second: 3, third: 6, fourth: 11, warnGap: 0.35
   },
+  // How guards hunt in Endless mode. They see farther, run until they are close, and then walk up as everywhere else.
+  // `rush`: from this depth on a role may charge from afar. It leans back for `windup`, runs along the floor, and then needs a long rest.
+  // `leap`: from depth `from` on, a guard that cannot walk to the ninja crouches and jumps to its floor, `near` points away from it.
+  hunt: {
+    sight: 620, height: 260, slow: 70, shootFrom: 300,
+    sword: 135, shield: 95, spear: 110, archer: 80,
+    rush: { sword: 1, shield: 3, nearest: 130, farthest: 300, windup: 0.6, speed: 420, time: 0.62, reach: 44, rest: 1.4, again: 3 },
+    leap: { from: 2, near: 120, farthest: 380, up: 200, down: 330, windup: 0.45, air: 0.5, rise: 70, rest: 0.5, again: 2.5 }
+  },
+  // Plates in Endless mode: each takes one more hit. `growth` is 1 after that many metres or cut guards, whichever is farther.
+  // One plate shows up from `from` on, two from `veteranFrom` on, each up to its share of all guards.
+  armor: {
+    metres: 1000, kills: 160, from: 0.12, slope: 0.8, most: 0.48, veteranFrom: 0.5, veteranSlope: 0.45, veteranMost: 0.4,
+    hitsMost: 3, stagger: 0.6, score: 50
+  },
+  // The light of Endless mode changes after so many metres or cut guards.
+  themes: { metres: 250, kills: 30 },
   target: { width: 30, height: 54 },
   enemy: { width: 40, height: 84, stumble: 0.5, stumbleSpeed: 0.35, contactPause: 1,
     range: 80, windup: 0.55, strike: 0.14, rest: 1.1, strikeReach: 72, push: 220, attackers: 1, attackGap: 0.35 },
@@ -467,6 +484,7 @@ class PlayerController {
     this.sections = [];
     this.sectionCount = 0;
     this.distance = 0;
+    this.theme = 0;
     this.wallTime = 0;
     this.wallCut = false;
     this.wallCutDone = false;
@@ -502,7 +520,8 @@ class PlayerController {
   makeEnemy(x, y, role, phase) {
     return {
       counted: false, x, y, role, hits: this.config.roles[role].hits, struckBy: -1, phase, time: 0, facing: -1, move: 'rest', moveTime: 0, pause: 0,
-      home: x, attack: null, turn: 0, taken: 0, from: x, goal: x, walk: 0, way: 1, wait: 0, section: -1, post: false
+      home: x, attack: null, turn: 0, taken: 0, from: x, goal: x, walk: 0, way: 1, wait: 0, section: -1, post: false,
+      ready: 0, theme: 0, fromY: y, goalY: y, left: -Infinity, right: Infinity
     };
   }
 
@@ -517,9 +536,13 @@ class PlayerController {
     if (!this.level.endless) return rules;
     rules.rest *= Math.max(r.restLeast, 1 - r.restLess * (this.wave - 1));
     rules.windup *= Math.max(r.windLeast, 1 - r.windLess * Math.max(0, this.wave - r.hasty));
-    rules.attackers = this.wave >= r.third ? 3 : this.wave >= r.second ? 2 : 1;
+    rules.attackers = this.wave >= r.fourth ? 4 : this.wave >= r.third ? 3 : this.wave >= r.second ? 2 : 1;
     return rules;
   }
+  /// How many plates are left. They break before the paper shield does.
+  platesOf(enemy) { return enemy.role === 'oni' ? 0 : Math.max(0, enemy.hits - this.config.roles[enemy.role].hits); }
+  /// Off the ground on its way to another floor.
+  isLeaping(enemy) { return enemy.role !== 'oni' && (enemy.move === 'crouch' || enemy.move === 'air'); }
   sizeOf(enemy) { return enemy.role === 'oni' ? this.config.oni : this.config.enemy; }
   get oni() { return this.enemies.find(e => e.role === 'oni'); }
   /// The part of the fight, from 0 to 2.
@@ -720,6 +743,7 @@ class PlayerController {
     for (const enemy of this.enemies) {
       if (enemy === from || enemy.role === 'oni' || enemy.phase !== 'standing' || enemy.move !== 'windup' || !reaches(enemy.x, enemy.y, c.enemy.height)) continue;
       this.enemyMove(enemy, 'rest');
+      enemy.attack = null;
       enemy.pause = c.arc.stagger;
       this.events.push({ kind: 'staggered', x: enemy.x, y: enemy.y });
     }
@@ -731,12 +755,16 @@ class PlayerController {
     const w = this.config.walk, own = w[enemy.role], r = this.config.rift, before = enemy.x;
     enemy.walk = 0;
     if (!this.level.moves || enemy.move !== 'rest' || enemy.moveTime < enemy.pause || (this.movement === 'dash' && this.dashEnemy === enemy)) return;
-    const endless = !!this.level.endless, far = Math.abs(this.x - enemy.x), toward = Math.sign(this.x - enemy.x);
-    const sees = far < w.sight && Math.abs(this.y - enemy.y) < w.height;
-    let way = 0, speed = own.speed * (endless ? Math.min(r.fastest, 1 + r.faster * (this.wave - 1)) : 1);
+    const endless = !!this.level.endless, far = Math.abs(this.x - enemy.x), toward = Math.sign(this.x - enemy.x), hunt = this.config.hunt;
+    const sees = far < (endless ? hunt.sight : w.sight) && Math.abs(this.y - enemy.y) < (endless ? hunt.height : w.height);
+    const faster = endless ? Math.min(r.fastest, 1 + r.faster * (this.wave - 1)) : 1, keep = endless && enemy.role === 'archer' ? hunt.shootFrom : own.keep;
+    let way = 0, speed = own.speed * faster;
     if (sees) {
-      if (far > own.keep && enemy.role !== 'archer') way = toward;
-      else if (own.backs && far < own.keep - 20) way = -toward;
+      if (far > keep && (endless || enemy.role !== 'archer')) {
+        way = toward;
+        // From afar it runs. The last steps are slow, so nobody is suddenly on top of the ninja.
+        if (endless && far > keep + hunt.slow) speed = hunt[enemy.role] * faster;
+      } else if (own.backs && far < own.keep - 20) way = -toward;
     } else {
       enemy.wait = Math.max(0, enemy.wait - dt);
       if (enemy.wait > 0) return;
@@ -744,6 +772,7 @@ class PlayerController {
       way = enemy.way;
       speed *= w.patrolSpeed;
     }
+    if (endless && sees && this.tryLeap(enemy, way)) return;
     if (way === 0) return;
     if (!this.canStand(enemy, enemy.x + way * speed * dt, way, endless ? Infinity : own.leash)) {
       if (!sees) { enemy.way = -enemy.way; enemy.wait = w.wait; }
@@ -758,10 +787,103 @@ class PlayerController {
   canStand(enemy, x, way, leash) {
     const w = this.config.walk, tall = this.config.enemy.height;
     if ((x - enemy.home) * way > leash) return false;
-    if (!this.level.solids.some(s => Math.abs(enemy.y - s[3]) < 0.001 && x - w.margin >= s[0] && x + w.margin <= s[2])) return false;
-    if (this.level.solids.some(s => x + w.margin > s[0] && x - w.margin < s[2] && enemy.y + tall > s[1] && enemy.y < s[3])) return false;
-    return !this.enemies.some(o => o !== enemy && o.phase !== 'cut' && o.phase !== 'hidden' && Math.abs(o.y - enemy.y) < tall &&
-      (o.x - x) * way > 0 && Math.abs(o.x - x) < w.spacing);
+    if (!this.hasFloor(x, enemy.y)) return false;
+    if (x < enemy.left || x > enemy.right) return false;
+    return !this.enemies.some(o => o !== enemy && o.phase !== 'cut' && o.phase !== 'hidden' && this.placesOf(o).some(([at, floor]) => Math.abs(floor - enemy.y) < tall && (at - x) * way > 0 && Math.abs(at - x) < w.spacing));
+  }
+
+  /// Where a guard stands and, during a jump, where it will land.
+  placesOf(enemy) {
+    if (!this.isLeaping(enemy)) return [[enemy.x, enemy.y]];
+    return enemy.move === 'crouch' ? [[enemy.x, enemy.y], [enemy.goal, enemy.goalY]] : [[enemy.goal, enemy.goalY]];
+  }
+
+  /// Room for a guard: floor under both feet and no paper in the way. In Endless mode the floors of two sections may meet between the feet.
+  hasFloor(x, y) {
+    const w = this.config.walk, tall = this.config.enemy.height, solids = this.level.solids;
+    const under = (left, right) => solids.some(s => Math.abs(y - s[3]) < 0.001 && left >= s[0] && right <= s[2]);
+    if (!(under(x - w.margin, x + w.margin) || (this.level.endless && under(x - w.margin, x - w.margin) && under(x + w.margin, x + w.margin)))) return false;
+    return !solids.some(s => x + w.margin > s[0] && x - w.margin < s[2] && y + tall > s[1] && y < s[3]);
+  }
+
+  // ---- Hunting guards, only in Endless mode ----
+  /// Crouches for a jump to the ninja's floor when there is no way on foot. One guard at a time, and never onto the ninja.
+  tryLeap(enemy, way) {
+    const l = this.config.hunt.leap;
+    if (this.wave < l.from || enemy.ready > 0 || enemy.post || enemy.role === 'archer' || enemy.role === 'shield' || this.movement !== 'run') return false;
+    const sameFloor = Math.abs(this.y - enemy.y) < 1, rise = this.y - enemy.y;
+    if (rise > l.up || rise < -l.down || (sameFloor && (way === 0 || this.canStand(enemy, enemy.x + way * 12, way, Infinity)))) return false;
+    if (this.enemies.some(o => o.phase === 'standing' && (this.isLeaping(o) || (sameFloor && o !== enemy && Math.abs(o.x - enemy.x) < this.config.walk.spacing + 14)))) return false;
+    const side = Math.sign(enemy.x - this.x) || 1;
+    for (const at of [side, -side]) {
+      const goal = this.x + at * l.near;
+      if (Math.abs(goal - enemy.x) > l.farthest || !this.hasFloor(goal, this.y) || !this.isArcFree(enemy, goal, this.y)) continue;
+      if (this.enemies.some(o => o !== enemy && (o.phase === 'step' || o.phase === 'standing') && Math.abs(o.y - this.y) < this.config.enemy.height && Math.abs(o.x - goal) < this.config.walk.spacing)) continue;
+      enemy.from = enemy.x; enemy.fromY = enemy.y; enemy.goal = goal; enemy.goalY = this.y;
+      enemy.facing = Math.sign(goal - enemy.x) || enemy.facing;
+      this.enemyMove(enemy, 'crouch');
+      this.events.push({ kind: 'enemyCrouched', x: enemy.x, y: enemy.y });
+      return true;
+    }
+    return false;
+  }
+
+  leapSpot(enemy, share) {
+    return { x: enemy.from + (enemy.goal - enemy.from) * share, y: enemy.fromY + (enemy.goalY - enemy.fromY) * share + 4 * share * (1 - share) * this.config.hunt.leap.rise };
+  }
+
+  isArcFree(enemy, goal, goalY) {
+    const path = { from: enemy.x, fromY: enemy.y, goal, goalY }, w = this.config.walk, tall = this.config.enemy.height;
+    for (let i = 1; i < 30; i++) {
+      const { x, y } = this.leapSpot(path, i / 30);
+      if (this.level.solids.some(s => x + w.margin > s[0] && x - w.margin < s[2] && y + tall > s[1] && y < s[3])) return false;
+    }
+    return true;
+  }
+
+  updateLeap(enemy, dt) {
+    const l = this.config.hunt.leap;
+    enemy.moveTime += dt;
+    if (enemy.move === 'crouch') {
+      if (enemy.moveTime >= l.windup) this.enemyMove(enemy, 'air');
+      return;
+    }
+    const share = Math.min(1, enemy.moveTime / l.air), { x, y } = this.leapSpot(enemy, share);
+    enemy.x = share < 1 ? x : enemy.goal;
+    enemy.y = share < 1 ? y : enemy.goalY;
+    if (share < 1) return;
+    enemy.home = enemy.x;
+    enemy.pause = l.rest;
+    enemy.ready = l.again;
+    this.enemyMove(enemy, 'rest');
+    // Whoever stands there by now is not run over.
+    if (Math.abs(this.x - enemy.x) < this.config.walk.spacing) this.contactPause = Math.max(this.contactPause, l.rest);
+    this.events.push({ kind: 'enemyLanded', x: enemy.x, y: enemy.y });
+  }
+
+  /// A charge needs a free floor, a clear view and a guard on the screen.
+  canRush(enemy) {
+    const h = this.config.hunt.rush, far = Math.abs(this.x - enemy.x), half = this.config.enemy.width / 2, middle = this.config.enemy.height / 2;
+    return !!this.level.endless && this.wave >= (h[enemy.role] ?? Infinity) && enemy.ready <= 0 && far >= h.nearest && far <= h.farthest &&
+      Math.abs(this.y - enemy.y) < 1 && enemy.x - half >= this.view.left && enemy.x + half <= this.view.right &&
+      !this.isBlocked(enemy.x, enemy.y + middle, this.x, enemy.y + middle) && this.canStand(enemy, enemy.x + enemy.facing * 60, enemy.facing, Infinity);
+  }
+
+  updateRush(enemy, dt) {
+    const h = this.config.hunt.rush, x = enemy.x + enemy.facing * h.speed * dt, body = this.config.body;
+    let isOver = enemy.moveTime >= h.time || !this.canStand(enemy, x, enemy.facing, Infinity);
+    if (!isOver) enemy.x = x;
+    const ahead = (this.x - enemy.x) * enemy.facing;
+    if (this.contactPause === 0 && this.movement !== 'dash' && this.y < enemy.y + this.config.enemy.height && this.y + body.height > enemy.y && ahead > -body.width / 2 && ahead < h.reach) {
+      this.hurt(enemy.facing);
+      isOver = true;
+    }
+    if (!isOver) return;
+    enemy.pause = h.rest;
+    enemy.ready = h.again;
+    enemy.attack = null;
+    this.attackGap = this.config.enemy.attackGap;
+    this.enemyMove(enemy, 'rest');
   }
 
   // ---- Endless mode ----
@@ -775,6 +897,8 @@ class PlayerController {
     if (!this.level.endless) return;
     this.distance = Math.max(this.distance, this.x - this.level.start.x);
     this.extend();
+    const theme = (this.sections.findLast(s => s.x <= this.x) || this.sections[0]).theme;
+    if (theme > this.theme) { this.theme = theme; this.events.push({ kind: 'themeChanged', x: this.x, y: this.y }); }
     for (const section of this.sections) {
       if (!section.door || this.enemies.some(e => e.section === section.id && e.phase !== 'cut')) continue;
       const [left, floor] = section.door;
@@ -794,7 +918,7 @@ class PlayerController {
     if (this.sectionCount === before) return;
     while (this.sections.length > 2 && this.sections[0].x + this.sections[0].w < this.x - r.behind) {
       const { id } = this.sections.shift();
-      for (const enemy of this.enemies) if (enemy.section === id && enemy.phase !== 'cut') { enemy.phase = 'cut'; enemy.time = 99; }
+      for (const enemy of this.enemies) if (enemy.phase !== 'cut' && (enemy.section === id && enemy.phase !== 'standing' || enemy.x < this.x - r.behind)) { enemy.phase = 'cut'; enemy.time = 99; }
     }
     this.join();
   }
@@ -807,7 +931,7 @@ class PlayerController {
     const plan = id === 0 ? SECTIONS[0] : choice[Math.floor(this.random() * choice.length)];
     const move = ([left, bottom, right, top]) => [left + x, bottom + y, right + x, top + y];
     this.sections.push({
-      id, name: plan.name, x, y, w: plan.w, rise: plan.rise, solids: plan.solids.map(move), door: plan.door ? move(plan.door) : null,
+      id, name: plan.name, theme: this.themeAt(x), x, y, w: plan.w, rise: plan.rise, solids: plan.solids.map(move), door: plan.door ? move(plan.door) : null,
       ink: plan.ink.map(([left, right]) => [left + x, right + x, y - 75])
     });
     this.sectionCount += 1;
@@ -819,8 +943,25 @@ class PlayerController {
       if (slot < 0) return;
       const role = this.pickRole(depth, archers < r.archers);
       if (role === 'archer') archers += 1;
-      this.enemies[slot] = { ...this.makeEnemy(x + left, y + floor, role, 'hidden'), section: id, post: isPost };
+      const guard = { ...this.makeEnemy(x + left, y + floor, role, 'hidden'), section: id, theme: this.sections.at(-1).theme, post: isPost };
+      guard.hits = Math.min(this.config.armor.hitsMost, guard.hits + this.pickPlates(x));
+      // The guards of a post stay there, because its screen waits for them.
+      if (isPost) { guard.left = x + 30; guard.right = x + plan.w - 60; }
+      this.enemies[slot] = guard;
     }
+  }
+
+  /// Which light a section has: one step for every so many metres or cut guards, never back.
+  themeAt(x) {
+    const t = this.config.themes;
+    return Math.max(this.sections.at(-1)?.theme ?? 0, Math.floor(Math.max(x / this.config.rift.metre / t.metres, this.kills / t.kills)));
+  }
+
+  pickPlates(x) {
+    const a = this.config.armor, growth = Math.max(x / this.config.rift.metre / a.metres, this.kills / a.kills), pick = this.random();
+    const veterans = Math.max(0, Math.min(a.veteranMost, (growth - a.veteranFrom) * a.veteranSlope));
+    const single = Math.max(0, Math.min(a.most, (growth - a.from) * a.slope));
+    return pick < veterans ? 2 : pick < veterans + single ? 1 : 0;
   }
 
   pickRole(depth, mayShoot) {
@@ -843,6 +984,13 @@ class PlayerController {
     this.returnToLantern({ x: section.x + 60, y: section.y });
     this.hearts = hearts;
     this.contactPause = this.config.hearts.grace;
+    // Guards that wait there let the ninja get up first.
+    for (const enemy of this.enemies) {
+      if (enemy.phase !== 'standing' || enemy.move === 'air' || Math.abs(enemy.x - this.x) > this.config.hunt.rush.farthest) continue;
+      this.enemyMove(enemy, 'rest');
+      enemy.attack = null;
+      enemy.pause = this.config.hearts.grace;
+    }
   }
 
   /// Passing a lantern lights it. A fall leads back to the last one.
@@ -1229,6 +1377,12 @@ class PlayerController {
         continue;
       }
       if (enemy.role === 'oni') { this.updateOni(enemy, dt); continue; }
+      enemy.ready = Math.max(0, enemy.ready - dt);
+      if (this.isLeaping(enemy)) {
+        // A dash that is on its way finds its guard where it was.
+        if (!(this.movement === 'dash' && this.dashEnemy === enemy)) this.updateLeap(enemy, dt);
+        continue;
+      }
       this.updateEnemyAttack(enemy, dt);
       this.updateWalk(enemy, dt);
       if (this.contactPause === 0 && this.movement !== 'dash' && this.action !== 'slashing' &&
@@ -1290,17 +1444,25 @@ class PlayerController {
       if (this.x !== enemy.x) enemy.facing = Math.sign(this.x - enemy.x);
       const attackers = this.enemies.filter(o => o.phase === 'standing' && o.move !== 'rest').length;
       if (enemy.moveTime < enemy.pause || attackers >= e.attackers || this.attackGap > 0 ||
-          !sameHeight || Math.abs(this.x - enemy.x) > e.range || (isArcher && !this.canShoot(enemy))) return;
+          !sameHeight) return;
+      const isNear = Math.abs(this.x - enemy.x) <= e.range && (!isArcher || this.canShoot(enemy));
+      if (!isNear && !this.canRush(enemy)) return;
+      enemy.attack = isNear ? null : 'rush';
       this.enemyMove(enemy, 'windup');
       // Where several may attack, their warnings still begin one after the other.
       if (e.attackers > 1) this.attackGap = this.config.rift.warnGap;
       this.events.push({ kind: 'enemyWarned', x: enemy.x, y: enemy.y });
     } else if (enemy.move === 'windup') {
-      if (enemy.moveTime >= e.windup) { 
+      const isRush = enemy.attack === 'rush';
+      if (enemy.moveTime >= (isRush ? this.config.hunt.rush.windup * e.windup / this.config.enemy.windup : e.windup)) {
+        if (isRush) { this.enemyMove(enemy, 'rush'); this.events.push({ kind: 'enemyRushed', x: enemy.x, y: enemy.y }); return; }
         this.enemyMove(enemy, 'strike');
         this.events.push({ kind: 'enemyStruck', x: enemy.x, y: enemy.y });
         if (isArcher) this.arrows.push({ x: enemy.x + enemy.facing * 24, y: enemy.y + this.config.arrow.height, way: enemy.facing, time: 0 });
       }
+    } else if (enemy.move === 'rush') {
+      if (this.movement === 'dash' && this.dashEnemy === enemy) { enemy.moveTime -= dt; return; }
+      this.updateRush(enemy, dt);
     } else {
       const ahead = (this.x - enemy.x) * enemy.facing;
       if (!isArcher && this.contactPause === 0 && this.movement !== 'dash' && sameHeight && ahead > -body.width / 2 && ahead < e.strikeReach) {
@@ -1365,9 +1527,15 @@ class PlayerController {
     else if (enemy.phase === 'curl') {
       // The enemy waits in the open tear while its place is behind the player, too close, or far away.
       if (this.level.endless) {
-        if (enemy.time >= e.curl && Math.abs(enemy.x - this.x) >= e.clearance) { enemy.facing = Math.sign(this.x - enemy.x); this.enter(enemy, 'step'); }
+        if (enemy.time >= e.curl && Math.abs(enemy.x - this.x) >= e.clearance && !this.isTaken(enemy)) { enemy.facing = Math.sign(this.x - enemy.x); this.enter(enemy, 'step'); }
       } else if (enemy.time >= e.curl && this.inRange(enemy)) { enemy.facing = -this.facing; this.enter(enemy, 'step'); }
     } else if (enemy.phase === 'step' && enemy.time >= e.step) this.enter(enemy, 'standing');
+  }
+
+  /// A hunting guard may stand in front of the tear, or be about to land there. Then the one inside waits.
+  isTaken(enemy) {
+    return this.enemies.some(o => o !== enemy && (o.phase === 'step' || o.phase === 'standing') &&
+      this.placesOf(o).some(([x, y]) => Math.abs(x - enemy.x) < this.config.walk.spacing && Math.abs(y - enemy.y) < this.config.enemy.height));
   }
 
   enter(enemy, phase) {
@@ -1391,7 +1559,7 @@ class PlayerController {
     const inReach = spot =>
       Math.abs(spot.x - this.x) <= this.config.slam.reach && Math.abs(spot.y - this.y) < 1;
     if (this.level.target && !this.targetCut && inReach(this.level.target)) this.cutTarget();
-    for (const enemy of this.enemies) if (enemy.phase === 'standing' && enemy.move !== 'air' && inReach(enemy)) { if (enemy.role === 'oni') this.strikeOni(enemy); else this.cutEnemy(enemy); }
+    for (const enemy of this.enemies) if (enemy.phase === 'standing' && enemy.move !== 'air' && inReach(enemy)) { if (enemy.role === 'oni') this.strikeOni(enemy); else this.slamEnemy(enemy); }
   }
 
   cutTarget() {
@@ -1523,12 +1691,30 @@ class PlayerController {
   strikeEnemy(enemy) {
     enemy.struckBy = this.swings;
     if (enemy.hits <= 1) { this.cutEnemy(enemy); return; }
+    if (this.platesOf(enemy) > 0) { this.breakPlates(enemy, 1); return; }
     enemy.hits -= 1;
     this.countHit();
     this.addPoints(this.config.shield.score);
     this.enemyMove(enemy, 'rest');
     enemy.pause = this.config.shield.stagger;
     this.events.push({ kind: 'shieldTorn', x: enemy.x, y: enemy.y, combo: this.combo });
+  }
+
+  /// Two plates take the force out of a slam: they burst, but the guard still stands. Everyone else is cut.
+  slamEnemy(enemy) {
+    if (this.platesOf(enemy) >= 2) this.breakPlates(enemy, 2); else this.cutEnemy(enemy);
+  }
+
+  breakPlates(enemy, count) {
+    const a = this.config.armor;
+    enemy.struckBy = this.swings;
+    enemy.hits -= count;
+    this.countHit();
+    this.addPoints(a.score * count);
+    this.enemyMove(enemy, 'rest');
+    enemy.attack = null;
+    enemy.pause = a.stagger;
+    this.events.push({ kind: this.platesOf(enemy) > 0 ? 'armorHit' : 'armorBroken', x: enemy.x, y: enemy.y, combo: this.combo });
   }
 
   /// Guards cut by the ultimate do not fill the meter again.
@@ -1549,18 +1735,25 @@ class PlayerController {
 // ---- Sound -------------------------------------------------------------
 // Every sound is computed from layers, no recordings. `SoundRecipe` in Swift holds the same numbers.
 // `drive` pushes the sum against a soft ceiling, which makes it denser and harder. A `metal` layer rings like struck steel.
+// An `edge` layer is the bright tick of steel: noise with everything but its highest part taken away.
 // A layer: kind, start, length, attack (s), frequency from and to (Hz), gain, resonance of the noise.
 const SOUNDS = {
-  slash1: { level: 0.42, layers: [['noise', 0, 0.025, 0.0005, 7500, 5000, 0.9, 1], ['noise', 0.004, 0.11, 0.006, 3000, 7600, 0.8, 1.7], ['metal', 0, 0.12, 0.001, 1500, 1500, 0.14, 0]] },
-  slash2: { level: 0.42, layers: [['noise', 0, 0.025, 0.0005, 8000, 5000, 0.9, 1], ['noise', 0.004, 0.11, 0.006, 7200, 2600, 0.8, 1.7], ['metal', 0, 0.12, 0.001, 1680, 1680, 0.14, 0]] },
-  slash3: { level: 0.44, layers: [['noise', 0, 0.02, 0.0005, 8500, 6000, 1, 1], ['noise', 0.003, 0.09, 0.004, 4200, 9000, 0.8, 2], ['metal', 0, 0.14, 0.001, 1880, 1880, 0.16, 0]] },
-  slash4: { level: 0.56, drive: 1.6, layers: [['noise', 0, 0.03, 0.0005, 7000, 3500, 1, 0.9], ['noise', 0.004, 0.19, 0.012, 1500, 6500, 0.9, 1.3], ['sine', 0, 0.14, 0.003, 230, 80, 0.6, 0], ['metal', 0, 0.2, 0.001, 1250, 1250, 0.16, 0]] },
-  dash: { level: 0.48, layers: [['noise', 0, 0.03, 0.0005, 6500, 4000, 0.8, 1], ['noise', 0.005, 0.18, 0.012, 1200, 6200, 1, 1.4], ['sine', 0, 0.1, 0.004, 300, 120, 0.35, 0]] },
-  cut: { level: 0.84, drive: 2.2, layers: [['noise', 0, 0.022, 0.0005, 8500, 5000, 1, 0.9], ['noise', 0.003, 0.12, 0.001, 4300, 900, 0.85, 0.7], ['triangle', 0, 0.06, 0.001, 640, 140, 0.55, 0], ['sine', 0, 0.15, 0.002, 180, 50, 0.95, 0], ['metal', 0, 0.16, 0.001, 1150, 1150, 0.16, 0]] },
-  wallCut: { level: 0.8, drive: 1.8, layers: [['noise', 0, 0.03, 0.0005, 9000, 5500, 1, 0.9], ['noise', 0.004, 0.24, 0.006, 8500, 1400, 0.9, 1.3], ['metal', 0, 0.36, 0.001, 880, 860, 0.3, 0], ['sine', 0, 0.18, 0.002, 210, 58, 0.8, 0]] },
+  slash1: { level: 0.5, drive: 1.5, layers: [['edge', 0, 0.016, 0.0003, 1, 1, 1, 0], ['edge', 0.006, 0.075, 0.01, 1, 1, 0.42, 0], ['noise', 0.002, 0.07, 0.004, 3800, 5900, 0.5, 2.2], ['metal', 0, 0.13, 0.0005, 2350, 2300, 0.26, 0]] },
+  slash2: { level: 0.5, drive: 1.5, layers: [['edge', 0, 0.016, 0.0003, 1, 1, 1, 0], ['edge', 0.004, 0.08, 0.006, 1, 1, 0.42, 0], ['noise', 0.002, 0.07, 0.004, 5900, 3400, 0.5, 2.2], ['metal', 0, 0.13, 0.0005, 2620, 2560, 0.26, 0]] },
+  slash3: { level: 0.52, drive: 1.5, layers: [['edge', 0, 0.014, 0.0003, 1, 1, 1.1, 0], ['edge', 0.004, 0.065, 0.004, 1, 1, 0.5, 0], ['noise', 0.002, 0.06, 0.003, 4600, 6200, 0.45, 2.4], ['metal', 0, 0.15, 0.0005, 2950, 2880, 0.28, 0]] },
+  slash4: { level: 0.62, drive: 1.9, layers: [['edge', 0, 0.02, 0.0003, 1, 1, 1.1, 0], ['edge', 0.008, 0.14, 0.014, 1, 1, 0.45, 0], ['noise', 0.003, 0.13, 0.008, 2200, 5800, 0.6, 1.8], ['sine', 0, 0.09, 0.002, 230, 80, 0.45, 0], ['metal', 0, 0.24, 0.0005, 1960, 1900, 0.3, 0]] },
+  dash: { level: 0.52, drive: 1.4, layers: [['edge', 0, 0.018, 0.0003, 1, 1, 0.9, 0], ['edge', 0.01, 0.13, 0.03, 1, 1, 0.4, 0], ['noise', 0.004, 0.14, 0.01, 1800, 5800, 0.8, 1.8], ['metal', 0, 0.12, 0.0005, 2100, 2350, 0.18, 0], ['sine', 0, 0.07, 0.003, 300, 120, 0.25, 0]] },
+  cut: { level: 0.88, drive: 2.6, layers: [['edge', 0, 0.014, 0.0002, 1, 1, 1.5, 0], ['edge', 0.012, 0.07, 0.002, 1, 1, 0.6, 0], ['noise', 0.002, 0.085, 0.0005, 5600, 1100, 0.8, 0.9], ['triangle', 0, 0.035, 0.0005, 760, 150, 0.5, 0], ['sine', 0, 0.09, 0.001, 190, 55, 0.7, 0], ['metal', 0, 0.2, 0.0005, 2480, 2420, 0.32, 0]] },
+  wallCut: { level: 0.84, drive: 2.1, layers: [['edge', 0, 0.02, 0.0003, 1, 1, 1.4, 0], ['edge', 0.01, 0.2, 0.012, 1, 1, 0.55, 0], ['noise', 0.003, 0.18, 0.004, 6200, 1500, 0.7, 1.6], ['metal', 0, 0.42, 0.0005, 1760, 1700, 0.36, 0], ['metal', 0.004, 0.3, 0.0005, 2637, 2570, 0.2, 0], ['sine', 0, 0.12, 0.001, 210, 58, 0.55, 0]] },
   straw: { level: 0.66, drive: 1.6, layers: [['noise', 0, 0.02, 0.0005, 6500, 4000, 0.9, 0.9], ['noise', 0.002, 0.1, 0.001, 2800, 1300, 1, 0.8], ['triangle', 0, 0.07, 0.001, 360, 170, 0.6, 0]] },
   shield: { level: 0.8, drive: 1.9, layers: [['noise', 0, 0.025, 0.0005, 5000, 2600, 1, 0.8], ['noise', 0.004, 0.2, 0.002, 2000, 500, 0.8, 0.7], ['triangle', 0, 0.12, 0.001, 300, 95, 0.8, 0], ['metal', 0, 0.3, 0.001, 430, 425, 0.35, 0]] },
-  clang: { level: 0.62, drive: 1.5, layers: [['noise', 0, 0.018, 0.0005, 7000, 4500, 1, 0.9], ['metal', 0, 0.42, 0.0005, 790, 785, 0.5, 0], ['metal', 0.002, 0.34, 0.0005, 1185, 1178, 0.35, 0], ['triangle', 0, 0.05, 0.001, 420, 160, 0.5, 0]] },
+  clang: { level: 0.68, drive: 1.8, layers: [['edge', 0, 0.012, 0.0002, 1, 1, 1.2, 0], ['metal', 0, 0.46, 0.0003, 1190, 1180, 0.5, 0], ['metal', 0.001, 0.36, 0.0003, 1683, 1672, 0.36, 0], ['triangle', 0, 0.04, 0.0005, 520, 180, 0.5, 0]] },
+  // A plate that takes the blow: a hard, short ring with a dull knock below it. The last plate bursts instead.
+  plate: { level: 0.8, drive: 2.3, layers: [['edge', 0, 0.012, 0.0002, 1, 1, 1.3, 0], ['metal', 0, 0.24, 0.0003, 905, 890, 0.55, 0], ['metal', 0.001, 0.17, 0.0003, 1427, 1405, 0.4, 0], ['triangle', 0, 0.055, 0.0005, 310, 120, 0.8, 0], ['noise', 0.001, 0.05, 0.0005, 3000, 1500, 0.6, 0.9]] },
+  plateBreak: { level: 0.84, drive: 2.4, layers: [['edge', 0, 0.016, 0.0002, 1, 1, 1.4, 0], ['metal', 0, 0.16, 0.0003, 640, 600, 0.45, 0], ['noise', 0.001, 0.15, 0.0005, 4200, 700, 0.9, 0.8], ['triangle', 0, 0.07, 0.0005, 260, 85, 0.8, 0], ['metal', 0.035, 0.22, 0.0005, 2210, 2170, 0.2, 0], ['metal', 0.075, 0.2, 0.0005, 2790, 2740, 0.14, 0]] },
+  // The warning of a charge and the charge itself.
+  growl: { level: 0.5, drive: 1.6, layers: [['sine', 0, 0.07, 0.001, 880, 820, 0.9, 0], ['sine', 0.1, 0.07, 0.001, 988, 920, 0.9, 0], ['sine', 0.2, 0.1, 0.001, 1109, 1030, 0.9, 0], ['triangle', 0, 0.34, 0.05, 90, 150, 0.5, 0]] },
+  rush: { level: 0.46, layers: [['noise', 0, 0.36, 0.05, 900, 3800, 1, 1.2], ['sine', 0, 0.09, 0.002, 130, 70, 0.7, 0], ['sine', 0.13, 0.09, 0.002, 130, 70, 0.6, 0], ['sine', 0.26, 0.09, 0.002, 130, 70, 0.5, 0]] },
   arrow: { level: 0.46, layers: [['noise', 0, 0.015, 0.0005, 6500, 4000, 1, 0.9], ['triangle', 0, 0.06, 0.0005, 1500, 700, 0.8, 0], ['noise', 0.002, 0.05, 0.001, 3600, 2000, 0.7, 1]] },
   jump: { level: 0.2, layers: [['noise', 0, 0.13, 0.02, 500, 1500, 1, 1.2], ['sine', 0, 0.1, 0.01, 260, 430, 0.5, 0]] },
   wallJump: { level: 0.34, layers: [['sine', 0, 0.12, 0.002, 150, 60, 1, 0], ['noise', 0, 0.1, 0.002, 1100, 420, 0.8, 0.9]] },
@@ -1588,7 +1781,7 @@ const SOUNDS = {
 // What happens when many sounds meet in one frame: at most `starts` new ones, `voices` at once, and none twice within `gap` seconds.
 // The most important go first. Warnings come before cuts: they can save a life.
 const SOUND_LIMITS = { starts: 4, voices: 12, gap: 0.045 };
-const SOUND_WEIGHTS = { storm: 9, warn: 8, hurt: 8, roar: 8, slam: 7, stormDraw: 7, stormReady: 6, wallCut: 6, clang: 5, shield: 5, cut: 5, oniOpen: 5, gate: 5, drum: 4, straw: 4, arrow: 4 };
+const SOUND_WEIGHTS = { storm: 9, warn: 8, growl: 8, hurt: 8, roar: 8, slam: 7, stormDraw: 7, stormReady: 6, wallCut: 6, clang: 5, plateBreak: 5, plate: 5, shield: 5, cut: 5, oniOpen: 5, gate: 5, drum: 4, straw: 4, arrow: 4 };
 const weightOf = name => SOUND_WEIGHTS[name] ?? (name.startsWith('note') ? 4 : 2);
 const SOUND_RATE = 32000, SOUND_MASTER = 0.75;
 
@@ -1605,7 +1798,7 @@ const BED_TIME = 12, BED_LEVEL = 0.13;
 /// Adds one layer to the samples. Past the end it goes on at the start, for the loops.
 function addLayer(out, [kind, start, length, attack, from, to, gain, ring], seed) {
   const r = random(seed), count = Math.floor(length * SOUND_RATE), first = Math.floor(start * SOUND_RATE);
-  let turn = 0, low = 0, band = 0;
+  let turn = 0, low = 0, band = 0, last = 0, older = 0;
   for (let i = 0; i < count; i++) {
     const t = i / SOUND_RATE, share = i / count, f = from * Math.pow(to / from, share);
     const loud = Math.min(1, t / attack) * Math.pow(1 - share, kind === 'pluck' ? 3 : 2);
@@ -1614,6 +1807,9 @@ function addLayer(out, [kind, start, length, attack, from, to, gain, ring], seed
       // Above this the filter would run away.
       const k = Math.min(2 * Math.sin(Math.PI * f / SOUND_RATE), 0.9 * (Math.sqrt(1 / ring ** 2 + 4) - 1 / ring)), white = r() * 2 - 1;
       low += k * band; const high = white - low - band / ring; band += k * high; value = band;
+    } else if (kind === 'edge') {
+      const white = r() * 2 - 1;
+      value = (white - 2 * last + older) / 2; older = last; last = white;
     } else {
       turn += f / SOUND_RATE; turn -= Math.floor(turn);
       if (kind === 'metal') {
@@ -1877,8 +2073,29 @@ const TONES = [
   { skyTop: '#3d1424', skyLow: '#efa878', sun: { color: '#c22a22', x: 0.5, y: 150, size: 104, glow: 0.5 },
     ridges: ['#bd8078', '#9c6a70', '#80596a'], rough: 1, face: '#3a2230', faceDeep: '#22131d', top: '#f3dcc4', mist: ['#f7c9a4', 0.36], ghost: '#5a1a2c' }
 ];
+// The lights of Endless mode, one after the other and then from the start again. `kind` picks what stands on the hills,
+// `accent` is the cloth and the trim of the guards who step out in this light.
+const RIFT_TONES = [
+  // Lantern night, as in stage 4
+  TONES[3],
+  // Blood moon
+  { skyTop: '#3a1230', skyLow: '#f2a074', sun: { color: '#c9331f', x: 0.7, y: 96, size: 56, glow: 0.5 }, kind: 4,
+    ridges: ['#c28c88', '#a26e7e', '#805674'], rough: 1, face: '#431a30', faceDeep: '#270e1d', top: '#ffdcb4', mist: ['#ffbd90', 0.38], ghost: '#5a1a2c', accent: '#8c2136' },
+  // Jade rain
+  { skyTop: '#0f4f52', skyLow: '#d3ecc8', sun: { color: '#f2ffe0', x: 0.28, y: 100, size: 34, glow: 0.6 }, kind: 2,
+    ridges: ['#93bcaa', '#679589', '#477472'], rough: 0.5, face: '#123f43', faceDeep: '#0a272b', top: '#e4f8d6', mist: ['#dcf4d4', 0.38], ghost: '#0f4a4c', accent: '#1f7a5c' },
+  // Violet snow
+  { skyTop: '#6a72b4', skyLow: '#f7eef7', sun: { color: '#ffffff', x: 0.62, y: 88, size: 42, glow: 0.75 }, kind: 1,
+    ridges: ['#cfcde6', '#a9a8cf', '#8081b2'], rough: 0, face: '#363063', faceDeep: '#201d40', top: '#ffffff', mist: ['#f6f3ff', 0.4], ghost: '#4a4590', accent: '#5b55a8' },
+  // Golden ash
+  { skyTop: '#1f1b20', skyLow: '#f4c75c', sun: { color: '#ffeab0', x: 0.4, y: 112, size: 64, glow: 0.45 }, kind: 0,
+    ridges: ['#b19262', '#877154', '#62554a'], rough: 0, face: '#2c2723', faceDeep: '#171412', top: '#ffe493', mist: ['#ffda80', 0.4], ghost: '#3a3128', accent: '#a06a10' }
+];
+/// How long one light takes to turn into the next.
+const THEME_FADE = 3;
 let tone = TONES[0];
-const toneOf = level => TONES[level.endless ? 3 : (level.stage || 1) - 1];
+const lookOf = theme => theme % RIFT_TONES.length;
+const toneOf = level => level.endless ? RIFT_TONES[0] : TONES[(level.stage || 1) - 1];
 const FONT = "'Barlow Condensed','Avenir Next Condensed',sans-serif";
 
 // ---- Input -------------------------------------------------------------
@@ -1958,7 +2175,7 @@ function fibres(g, x, y, width, height, seed, strength = 1) {
 const STRIP = { width: 1600, height: 520 };
 
 function ridgeSheet(index, scale) {
-  const kind = TONES.indexOf(tone);
+  const kind = tone.kind ?? TONES.indexOf(tone);
   const { width: W, height: H } = STRIP, base = [265, 205, 150][index], r = random(40 + index);
   const waves = [2, 3, 5, 9].map((n, i) => ({ n: n + index, size: [34, 24, 13, 6][i], shift: r() * 6.28 }));
   // Rough hills have sharp tops instead of round ones.
@@ -2112,11 +2329,13 @@ function solidSheet(solid, seed, scale, drawnFrom = DRAWN_FROM, hangs = false) {
 /// The sheets of Endless mode. Every block is cut from one of them, so nothing is drawn from scratch during the run.
 const PARTS = { ground: [1080, 520], ceiling: [420, 360], wall: [30, 510], shelf: [300, 13], door: [30, 510] };
 const partFor = ([left, bottom, right, top]) => right - left > 60 ? (top - bottom < 60 ? 'shelf' : top - bottom === 360 ? 'ceiling' : 'ground') : 'wall';
-function partSheets(scale) {
-  const sheets = Object.fromEntries(Object.entries(PARTS).map(([name, [w, h]], i) => [name, name === 'door' ? doorSheet(w, h, scale) : solidSheet([name === 'ground' ? 0 : 1, -h, w + (name === 'ground' ? 0 : 1), 0], 20 + i, scale, -h, name === 'ceiling')]));
+function partSheet(name, scale) {
+  if (name !== 'grip') {
+    const [w, h] = PARTS[name], i = Object.keys(PARTS).indexOf(name);
+    return name === 'door' ? doorSheet(w, h, scale) : solidSheet([name === 'ground' ? 0 : 1, -h, w + (name === 'ground' ? 0 : 1), 0], 20 + i, scale, -h, name === 'ceiling');
+  }
   // The gold edge for sides of the ground that can be gripped.
-  sheets.grip = { image: sheet(6, 520, scale, g => { g.fillStyle = THEME.grip; g.fillRect(0, 0, 6, 520); g.fillStyle = 'rgba(23,21,28,.45)'; for (let y = 26; y < 520; y += 22) g.fillRect(0, y, 6, 2); }) };
-  return sheets;
+  return { image: sheet(6, 520, scale, g => { g.fillStyle = THEME.grip; g.fillRect(0, 0, 6, 520); g.fillStyle = 'rgba(23,21,28,.45)'; for (let y = 26; y < 520; y += 22) g.fillRect(0, y, 6, 2); }) };
 }
 /// The screen of a guard post: light paper in a dark frame, with red seals.
 function doorSheet(w, h, scale) {
@@ -2131,8 +2350,8 @@ function doorSheet(w, h, scale) {
   }) };
 }
 /// Cuts a block out of its sheet: the left half from its left end, the right half from its right end. The top always fits, and so does the bottom of a wall.
-function drawPart(name, x, y, w, h) {
-  const pad = 16, { image } = art.parts[name], [fullW, fullH] = PARTS[name], s = art.scale, half = Math.round(w / 2), foot = h < fullH && name === 'wall' ? 30 : 0;
+function drawPart(parts, name, x, y, w, h) {
+  const pad = 16, { image } = parts[name], [fullW, fullH] = PARTS[name], s = art.scale, half = Math.round(w / 2), foot = h < fullH && name === 'wall' ? 30 : 0;
   const piece = (sx, sy, sw, sh, dx, dy) => g.drawImage(image, sx * s, sy * s, sw * s, sh * s, dx, dy, sw, sh);
   const columns = w === fullW ? [[0, w + pad * 2, 0]] : [[fullW - (w - half) + pad, w - half + pad, half + pad], [0, half + pad + 1, 0]];
   for (const [sx, sw, dx] of columns) {
@@ -2144,26 +2363,29 @@ function drawPart(name, x, y, w, h) {
 function drawSections() {
   const seen = ([left, , right]) => right > camera.x - 20 && left < camera.x + view.w + 20;
   for (const section of player.sections) {
+    if (section.x > camera.x + view.w + 40 || section.x + section.w < camera.x - 40) continue;
+    const parts = finished(section.theme).parts;
     for (const solid of section.solids) {
       if (!seen(solid)) continue;
       const [left, bottom, right, top] = solid, name = partFor(solid);
-      drawPart(name, X(left), Y(top), right - left, top - bottom);
+      drawPart(parts, name, X(left), Y(top), right - left, top - bottom);
       if (name !== 'ground') continue;
       // Gold wherever nothing lies against the side.
       for (const side of [0, 1]) {
         const edge = side ? right : left, near = player.level.solids.filter(o => o !== solid && partFor(o) === 'ground' && (side ? o[0] : o[2]) === edge).map(o => o[3]);
         const long = Math.min(520, top - Math.max(bottom, ...near));
-        if (long > 9) g.drawImage(art.parts.grip.image, 0, 9 * art.scale, 6 * art.scale, (long - 9) * art.scale, X(edge) - (side ? 6 : 0), Y(top) + 9, 6, long - 9);
+        if (long > 9) g.drawImage(parts.grip.image, 0, 9 * art.scale, 6 * art.scale, (long - 9) * art.scale, X(edge) - (side ? 6 : 0), Y(top) + 9, 6, long - 9);
       }
     }
-    if (section.door && seen(section.door)) for (const up of [1020, 510]) drawPart('door', X(section.door[0]), Y(section.door[1]) - up, 30, 510);
+    if (section.door && seen(section.door)) for (const up of [1020, 510]) drawPart(parts, 'door', X(section.door[0]), Y(section.door[1]) - up, 30, 510);
   }
+  const { parts } = finished(player.theme);
   for (const d of doors) {
     // The cut screen: its upper part slides up, the lower one sinks, and both fade.
     const t = d.age / DOOR_TIME, move = 240 * t * t;
     g.globalAlpha = 1 - t;
-    g.save(); g.beginPath(); g.rect(X(d.x) - 40, Y(d.y) - 700, 80, 640); g.clip(); drawPart('door', X(d.x) - 15, Y(d.y) - 510 - move, 30, 510); g.restore();
-    g.save(); g.beginPath(); g.rect(X(d.x) - 40, Y(d.y) - 60, 80, 60); g.clip(); drawPart('door', X(d.x) - 15, Y(d.y) - 510 + move * 0.3, 30, 510); g.restore();
+    g.save(); g.beginPath(); g.rect(X(d.x) - 40, Y(d.y) - 700, 80, 640); g.clip(); drawPart(parts, 'door', X(d.x) - 15, Y(d.y) - 510 - move, 30, 510); g.restore();
+    g.save(); g.beginPath(); g.rect(X(d.x) - 40, Y(d.y) - 60, 80, 60); g.clip(); drawPart(parts, 'door', X(d.x) - 15, Y(d.y) - 510 + move * 0.3, 30, 510); g.restore();
     g.globalAlpha = 1;
   }
   // Behind the last section the paper ends.
@@ -2242,6 +2464,7 @@ let curtain = 0, hud = 0;
 let tears = [];
 
 function resetEffects() {
+  if (level.endless && art?.level === level) { light.fade = 1; art = finished(player.theme); tone = art.tone; }
   flex = crease = null; cutTime = 0; resetTears(); phase = 0; ghosts = []; cuts = []; arcs = []; popups = []; doors = []; notice = null; overAge = 0;
   cloak = Array.from({ length: 5 }, () => [player.x, player.y + 42]);
 }
@@ -2332,8 +2555,8 @@ function react(e) {
   if (screen !== 'shop') hear(e);
   if (e.kind === 'attacked') sparks(e.x + player.facing * 30, e.y + 34, 6, 150);
   if (e.kind === 'enemyCut' || e.kind === 'oniHit' || e.kind === 'targetCut') sparks(e.x, e.y + 40, 15, 210);
-  if (['enemyCut', 'shieldTorn', 'oniHit', 'targetCut'].includes(e.kind)) popup(e);
-  if (['enemyCut', 'shieldTorn', 'oniHit', 'clanged'].includes(e.kind) && player.movement === 'dash' && !player.wallCut && player.ultimate < 0) inkArc();
+  if (['enemyCut', 'shieldTorn', 'armorHit', 'armorBroken', 'oniHit', 'targetCut'].includes(e.kind)) popup(e);
+  if (['enemyCut', 'shieldTorn', 'armorHit', 'armorBroken', 'oniHit', 'clanged'].includes(e.kind) && player.movement === 'dash' && !player.wallCut && player.ultimate < 0) inkArc();
   const c = CONFIG.camera;
   switch (e.kind) {
     case 'jumped': blot(e.x, e.y + 2, 5, 70, THEME.torn, 2.4, 1.57); break;
@@ -2354,6 +2577,10 @@ function react(e) {
     case 'roundStarted': resetTears(); break;
     case 'targetCut': cutTime = clock; cutLine(e.x, e.y + 38); blot(e.x, e.y + 34, 14, 200, THEME.straw); break;
     case 'shieldTorn': blot(e.x - player.facing * 20, e.y + 44, 18, 220, THEME.torn); shake = { time: c.shakeTime, size: c.wallShake }; break;
+    case 'armorHit': cutLine(e.x, e.y + 46); sparks(e.x, e.y + 48, 10, 260); blot(e.x - player.facing * 16, e.y + 48, 9, 240, THEME.steel); shake = { time: c.shakeTime, size: c.wallShake }; break;
+    case 'armorBroken': cutLine(e.x, e.y + 46); sparks(e.x, e.y + 48, 14, 300); blot(e.x, e.y + 48, 20, 290, '#aeb8c2'); shake = { time: c.shakeTime, size: c.wallShake * 1.4 }; break;
+    case 'enemyRushed': blot(e.x, e.y + 6, 12, 170, THEME.torn, 1.2, 1.57); break;
+    case 'enemyLanded': blot(e.x, e.y + 4, 12, 170, THEME.torn, 1.4, 1.57); break;
     case 'clanged': blot(e.x + (player.x < e.x ? -34 : 34), e.y + 50, 9, 210, THEME.steel); break;
     case 'oniHit': cutLine(e.x, e.y + 56); blot(e.x, e.y + 50, 16, 230, THEME.ink); break;
     case 'oniRoared': blot(e.x, e.y + 60, 30, 300, THEME.gold); shake = { time: c.shakeTime * 3, size: c.slamShake }; break;
@@ -2586,6 +2813,7 @@ function preview(dt) {
 }
 
 function update(dt) {
+  updateLight(dt);
   if (screen === 'pause' || screen === 'revive') return;
   clock += dt;
   if (screen === 'shop') preview(dt);
@@ -2646,26 +2874,35 @@ const X = x => x - camera.x, Y = y => view.h - (y - camera.y);
 const line = (points, width, color) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
 const fill = (points, color) => { g.fillStyle = color; g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill(); };
 
+/// The hills and the mist in front of them.
+function drawHills(from, strength) {
+  g.globalAlpha = strength;
+  from.ridges.forEach((image, i) => {
+    const speed = [0.1, 0.22, 0.42][i], drop = Math.max(-50, (camera.y + CONFIG.camera.lift) * speed * 0.2);
+    let x = -((camera.x * speed) % STRIP.width);
+    if (x > 0) x -= STRIP.width;
+    for (; x < view.w; x += STRIP.width) g.drawImage(image, x, view.h - STRIP.height + drop + 60, STRIP.width + 0.7, STRIP.height);
+  });
+  g.globalAlpha = strength * from.tone.mist[1]; g.drawImage(from.mist, 0, -4, view.w, view.h + 8); g.globalAlpha = 1;
+}
+
 function draw() {
   const s = view.scale;
   g.setTransform(s, 0, 0, s, 0, 0);
   // The shop shows the ninja from close up, beside the list.
   if (screen === 'shop') { const zoom = 1.9; g.translate(view.w * 0.17, view.h * 0.56); g.scale(zoom, zoom); g.translate(-X(player.x), -Y(player.y + 34)); }
   g.lineCap = g.lineJoin = 'round';
+  const next = light.fade < 1 ? finished(player.theme) : null;
   g.drawImage(art.sky, 0, 0, view.w, view.h);
+  if (next) { g.globalAlpha = light.fade; g.drawImage(next.sky, 0, 0, view.w, view.h); g.globalAlpha = 1; }
   let jolt = 0;
   if (shake.time > 0 && !still.matches) jolt = Math.sin(shake.time * 90) * shake.size * shake.time / CONFIG.camera.shakeTime;
   g.translate(0, jolt);
-  art.ridges.forEach((image, i) => {
-    const speed = [0.1, 0.22, 0.42][i], drop = Math.max(-50, (camera.y + CONFIG.camera.lift) * speed * 0.2);
-    let x = -((camera.x * speed) % STRIP.width);
-    if (x > 0) x -= STRIP.width;
-    for (; x < view.w; x += STRIP.width) g.drawImage(image, x, view.h - STRIP.height + drop + 60, STRIP.width + 0.7, STRIP.height);
-  });
-  g.globalAlpha = tone.mist[1]; g.drawImage(art.mist, 0, -4, view.w, view.h + 8); g.globalAlpha = 1;
+  drawHills(art, 1);
+  if (next) drawHills(next, light.fade);
   player.enemies.forEach((enemy, i) => { if (inView(enemy.x)) drawTear(enemy, tears[i]); });
   for (const b of art.solids) if (b.x < camera.x + view.w && b.x + b.w > camera.x) g.drawImage(b.image, X(b.x), Y(b.y), b.w, b.h);
-  if (art.parts) drawSections();
+  if (level.endless) drawSections();
   drawInk();
   drawSigns();
   level.lanterns.forEach((spot, i) => { if (inView(spot.x)) drawLantern(spot, i <= player.lantern); });
@@ -2673,7 +2910,7 @@ function draw() {
   drawCrease(); drawFlex();
   const storm = player.ultimate;
   if (storm >= 0) { g.fillStyle = THEME.ink; g.globalAlpha = 0.6 * Math.min(1, storm / 0.08, Math.max(0, CONFIG.ultimate.windup + CONFIG.ultimate.rest - storm) / 0.12); g.fillRect(0, -10, view.w, view.h + 20); g.globalAlpha = 1; }
-  drawTarget(); player.enemies.forEach(enemy => { if (enemy.role === 'oni') drawOni(enemy); else if (inView(enemy.x)) drawEnemy(enemy); }); player.waves.forEach(drawWave); player.arrows.forEach(drawArrow); drawGhosts(); drawArcs(); drawNinja(); drawStorm(); drawCuts();
+  drawTarget(); player.enemies.forEach(enemy => { if (enemy.role === 'oni') drawOni(enemy); else if (inView(enemy.x) || (player.isLeaping(enemy) && inView(enemy.goal))) drawEnemy(enemy); }); player.waves.forEach(drawWave); player.arrows.forEach(drawArrow); drawGhosts(); drawArcs(); drawNinja(); drawStorm(); drawCuts();
   for (const b of blots) { g.fillStyle = b.color; g.globalAlpha = 1 - b.age / b.life; drawBlot(b); }
   g.globalAlpha = 1;
   g.setTransform(s, 0, 0, s, 0, 0);
@@ -3077,13 +3314,13 @@ function oni(g) {
 }
 
 /// A guard, feet at (0, 0), looking left. All share the robe and half mask; the hat and the weapon tell the role.
-function guard(g, { role, hits }) {
+function guard(g, { role, hits, plates = 0, accent }) {
   const area = (points, color) => { g.fillStyle = color; g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill(); };
   const stroke = (points, width, color) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
   area([[-23, 0], [-16, -34], [16, -34], [23, 0], [11, -5], [0, 0], [-11, -5]], THEME.robe);
   area([[-17, -30], [-20, -56], [20, -56], [17, -30]], THEME.robe);
   stroke([[-17, -37], [17, -37]], 4, THEME.torn);
-  const armor = { sword: THEME.guard, spear: '#3f5a63', shield: '#6b5a2f', archer: '#5b2f45' }[role];
+  const armor = accent ?? { sword: THEME.guard, spear: '#3f5a63', shield: '#6b5a2f', archer: '#5b2f45' }[role];
   area([[-14, -34], [14, -34], [12, -14], [-12, -14]], armor);
   if (role === 'sword' || role === 'shield') {
     area([[-25, -28], [-36, -52], [-48, -72], [-66, -88], [-53, -68], [-42, -49], [-30, -26]], THEME.ink);
@@ -3094,9 +3331,23 @@ function guard(g, { role, hits }) {
     area([[way * 10, -61], [way * 35, -55], [way * 30, -40], [way * 15, -45]], armor);
     stroke([[way * 35, -55], [way * 30, -40], [way * 15, -45]], 1.8, THEME.torn);
   }
+  // Plates: steel over the chest and the shoulders. A veteran wears a second, gilded layer and a crest.
+  if (plates > 0) {
+    const metal = plates > 1 ? '#3a3f4c' : '#aeb8c2', edge = plates > 1 ? THEME.gold : THEME.ink;
+    area([[-19, -57], [19, -57], [16, -36], [0, -31], [-16, -36]], metal); stroke([[-19, -57], [19, -57], [16, -36], [0, -31], [-16, -36], [-19, -57]], 2, edge);
+    stroke([[-15, -47], [15, -47]], 1.6, edge);
+    for (const way of [-1, 1]) {
+      const plate = [[way * 9, -65], [way * 39, -58], [way * 35, -38], [way * 15, -46]];
+      area(plate, metal); stroke([...plate, plate[0]], 2, edge); stroke([[way * 14, -56], [way * 36, -49]], 1.6, edge);
+    }
+  }
   area([[-12, -62], [-13, -76], [10, -76], [9, -60], [-2, -55]], THEME.ink);
   area([[-13, -68], [5, -68], [2, -58], [-3, -55], [-9, -58]], THEME.red);
   stroke([[-11, -72], [-6, -71]], 2.6, THEME.torn); stroke([[0, -71], [4, -72]], 2.6, THEME.torn);
+  const crest = y => {
+    if (plates > 0) { const metal = plates > 1 ? '#3a3f4c' : '#aeb8c2'; area([[-15, y + 9], [-11, y + 1], [9, y + 1], [13, y + 9]], metal); stroke([[-15, y + 9], [-11, y + 1], [9, y + 1], [13, y + 9], [-15, y + 9]], 1.6, plates > 1 ? THEME.gold : THEME.ink); }
+    if (plates > 1) area([[-3, y + 4], [-17, y - 8], [-20, y - 24], [-10, y - 8], [-1, y - 3], [8, y - 8], [18, y - 24], [15, y - 8], [1, y + 4]], THEME.gold);
+  };
   if (role === 'archer') {
     // A hood with a red band, and the bow in front.
     area([[-15, -72], [-12, -86], [0, -91], [11, -85], [15, -66], [10, -74], [-8, -76]], THEME.robe);
@@ -3104,6 +3355,7 @@ function guard(g, { role, hits }) {
     stroke([[-22, -76], [-35, -64], [-41, -46], [-35, -28], [-22, -16]], 7, THEME.torn); stroke([[-22, -76], [-35, -64], [-41, -46], [-35, -28], [-22, -16]], 4, THEME.ink);
     stroke([[-22, -76], [-20, -46], [-22, -16]], 1.4, THEME.ink);
     stroke([[-10, -52], [-26, -47], [-40, -46]], 6.5, THEME.robe);
+    crest(-86);
     return;
   }
   if (role === 'spear') {
@@ -3111,10 +3363,12 @@ function guard(g, { role, hits }) {
     stroke([[34, -38], [-82, -46]], 7, THEME.torn); stroke([[34, -38], [-82, -46]], 4, '#5b3a22');
     area([[-80, -54], [-106, -48], [-80, -39]], THEME.ink); area([[-82, -51], [-101, -47.6], [-82, -42]], THEME.steel);
     stroke([[-20, -52], [-27, -43], [-33, -42]], 7, THEME.robe);
+    crest(-88);
     return;
   }
   area([[-31, -73], [-4, -93], [2, -93], [28, -73], [12, -77], [-14, -77]], THEME.straw);
   stroke([[-31, -73], [-14, -77], [12, -77], [28, -73]], 2, THEME.ink); stroke([[-1, -92], [-10, -78]], 1.2, '#8a5a2b'); stroke([[0, -92], [9, -78]], 1.2, '#8a5a2b');
+  crest(-88);
   if (role === 'shield') {
     // Whole, or only a torn rest at the bottom.
     const shield = hits > 1 ? [[-50, -66], [-36, -72], [-20, -68], [-18, -14], [-34, -6], [-50, -12]] : [[-50, -30], [-42, -24], [-36, -34], [-28, -22], [-19, -28], [-18, -14], [-34, -6], [-50, -12]];
@@ -3125,11 +3379,11 @@ function guard(g, { role, hits }) {
 
 const FIGURES = {}, FIGURE = { width: 230, height: 140, foot: 8 };
 /// The picture of a guard or the Oni with a light paper rim, so it stands out in every light. Each is drawn once.
-function figurePicture(role, hits) {
-  const isTorn = role === 'shield' && hits < 2, key = role + (isTorn ? '-torn' : '');
+function figurePicture(role, hits, plates = 0, accent) {
+  const isTorn = role === 'shield' && hits < 2, key = role + (isTorn ? '-torn' : '') + plates + (accent ?? '');
   if (FIGURES[key]) return FIGURES[key];
   const { width, height, foot } = FIGURE, scale = 3;
-  const plain = sheet(width, height, scale, g => { g.translate(width / 2, height - foot); if (role === 'oni') { g.scale(1.12, 1.12); oni(g); } else guard(g, { role, hits: isTorn ? 1 : 2 }); });
+  const plain = sheet(width, height, scale, g => { g.translate(width / 2, height - foot); if (role === 'oni') { g.scale(1.12, 1.12); oni(g); } else guard(g, { role, hits: isTorn ? 1 : 2, plates, accent }); });
   const rim = sheet(width, height, scale, g => { g.drawImage(plain, 0, 0, width, height); g.globalCompositeOperation = 'source-in'; g.fillStyle = THEME.torn; g.fillRect(0, 0, width, height); });
   return FIGURES[key] = sheet(width, height, scale, g => {
     const wide = role === 'oni' ? 2.6 : 2;
@@ -3137,29 +3391,55 @@ function figurePicture(role, hits) {
     g.drawImage(plain, 0, 0, width, height);
   });
 }
-const drawFigure = (g, role, hits) => g.drawImage(figurePicture(role, hits), -FIGURE.width / 2, FIGURE.foot - FIGURE.height, FIGURE.width, FIGURE.height);
+const drawFigure = (g, role, hits, plates, accent) => g.drawImage(figurePicture(role, hits, plates, accent), -FIGURE.width / 2, FIGURE.foot - FIGURE.height, FIGURE.width, FIGURE.height);
+
+/// How many hits a guard still takes: steel for plates, paper for a shield, red for the last one.
+function drawHits(enemy, cx, y, plates) {
+  for (let i = 0; i < enemy.hits; i++) {
+    const x = cx + (i - (enemy.hits - 1) / 2) * 18, at = r => [[x, y - r], [x + r * 0.8, y], [x, y + r], [x - r * 0.8, y]];
+    fill(at(10.5), THEME.ink); fill(at(7.5), i === 0 ? THEME.red : i >= enemy.hits - plates ? '#c3ccd5' : THEME.torn);
+  }
+}
+
+/// What a hunting guard is about to do shows on the floor: arrows along the way of a charge, a ring where a jump will end.
+function drawHunt(enemy, cx, foot, warned) {
+  const f = enemy.facing, h = CONFIG.hunt;
+  if (warned && enemy.attack === 'rush') {
+    const share = Math.min(1, enemy.moveTime / 0.35), long = (h.rush.speed * h.rush.time + h.rush.reach) * share;
+    g.globalAlpha = 0.35; fill([[cx, foot - 4], [cx + f * long, foot - 4], [cx + f * long, foot + 7], [cx, foot + 7]], THEME.red); g.globalAlpha = 1;
+    for (let d = 40; d < long; d += 44) { const mark = [[cx + f * (d - 9), foot - 20], [cx + f * (d + 4), foot - 11], [cx + f * (d - 9), foot - 2]]; line(mark, 8, THEME.torn); line(mark, 4.5, THEME.red); }
+  }
+  if (enemy.move === 'rush') for (const [dy, long] of [[18, 46], [42, 74], [66, 54]]) line([[cx - f * 26, foot - dy], [cx - f * (26 + long), foot - dy]], 3, THEME.torn);
+  if (player.isLeaping(enemy)) {
+    const beat = 0.3 + 0.2 * Math.sin(clock * 22), x = X(enemy.goal), y = Y(enemy.goalY);
+    g.fillStyle = `rgba(209,64,47,${beat})`; g.beginPath(); g.ellipse(x, y + 2, 34, 8, 0, 0, 7); g.fill(); g.strokeStyle = THEME.red; g.lineWidth = 2.5; g.stroke();
+  }
+}
 
 function drawEnemy(enemy) {
   if (!['step', 'standing', 'cut'].includes(enemy.phase)) return;
-  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, figure = g => drawFigure(g, enemy.role, enemy.hits);
+  const cx = X(enemy.x), foot = Y(enemy.y), age = enemy.phase === 'cut' ? enemy.time : 0, plates = player.platesOf(enemy);
+  const figure = g => drawFigure(g, enemy.role, enemy.hits, plates, level.endless ? RIFT_TONES[lookOf(enemy.theme)].accent : undefined);
   if (age > 0.7) return;
-  const warned = enemy.move === 'windup' ? Math.min(1, enemy.moveTime / 0.15) : 0, struck = enemy.move === 'strike', isSpear = enemy.role === 'spear';
+  const warned = enemy.move === 'windup' ? Math.min(1, enemy.moveTime / 0.15) : 0, struck = enemy.move === 'strike', rushes = enemy.move === 'rush', low = enemy.move === 'crouch' ? Math.min(1, enemy.moveTime / 0.15) : 0, isSpear = enemy.role === 'spear';
   // The warning: the enemy leans back and a red mark appears. The strike: it lunges forwards.
   // A walking guard rocks from foot to foot like a paper puppet.
-  const stride = enemy.walk ? clock * 11 + enemy.home : 0, hop = enemy.walk ? Math.abs(Math.sin(stride)) * 3 : 0, rock = enemy.walk ? Math.sin(stride) * 0.045 : 0;
+  const pace = 11 + Math.max(0, Math.abs(enemy.walk) - 62) * 0.06, stride = enemy.walk ? clock * pace + enemy.home : 0, hop = enemy.walk ? Math.abs(Math.sin(stride)) * 3 : 0, rock = enemy.walk ? Math.sin(stride) * 0.045 - (Math.abs(enemy.walk) > 75 && enemy.walk * enemy.facing > 0 ? 0.1 : 0) : rushes ? -0.24 : enemy.move === 'air' ? -0.12 : 0;
   const place = () => { g.translate(cx + enemy.facing * (struck ? (enemy.role === 'archer' ? 0 : isSpear ? 34 : 16) : -7 * warned), foot - hop); g.scale(-enemy.facing, 1); g.rotate(enemy.role === 'archer' || isSpear ? rock : struck ? -0.16 : 0.13 * warned + rock); };
   if (enemy.phase !== 'cut') {
     // Phase 4: out of the dark and forwards. The shadow lands when the step is complete.
     const step = entranceShares(enemy).step, size = 0.72 + 0.28 * step;
-    shadow(cx, foot, 34 * step);
-    g.save(); g.translate(-enemy.facing * 12 * (1 - step), -9 * (1 - step)); place(); g.scale(size, size);
+    if (enemy.move !== 'air') shadow(cx, foot, 34 * step);
+    drawHunt(enemy, cx, foot, warned);
+    g.save(); g.translate(-enemy.facing * 12 * (1 - step), -9 * (1 - step)); place(); g.scale(size, size * (1 - 0.2 * low));
     g.globalAlpha = Math.min(1, step * 3); figure(g); g.restore();
     if (warned) {
-      const beat = 0.5 + 0.5 * Math.sin(enemy.moveTime * 22), top = foot - 128;
+      const beat = 0.5 + 0.5 * Math.sin(enemy.moveTime * 22), top = foot - (enemy.hits > 1 && level.endless ? 144 : 128);
       g.fillStyle = `rgba(209,64,47,${0.16 + 0.14 * beat})`; g.beginPath(); g.ellipse(cx, foot - 44, 58, 60, 0, 0, 7); g.fill();
       fill([[cx - 13, top - 16], [cx + 13, top - 16], [cx + 11, top + 16], [cx - 11, top + 16]], THEME.torn);
       line([[cx, top - 10], [cx, top + 2]], 5, THEME.red); line([[cx, top + 9.5], [cx, top + 10]], 5.5, THEME.red);
     }
+    if (level.endless && enemy.hits > 1 && step === 1) drawHits(enemy, cx, foot - 118, plates);
     if (struck && isSpear) {
       // The thrust is one straight red wedge, as long as it reaches.
       const f = enemy.facing;
@@ -3383,6 +3663,70 @@ function drawArrows() {
   }
 }
 
+// ---- The lights of Endless mode ----------------------------------------
+// The light on screen is `art`. The next one is drawn piece by piece, one piece every few frames, long before it is needed.
+let lights = {};
+const light = { fade: 1, pause: 0 };
+
+function skySheet(scale) {
+  return sheet(view.w, view.h, scale, g => {
+    const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0, tone.skyTop); c.addColorStop(0.75, tone.skyLow);
+    g.fillStyle = c; g.fillRect(0, 0, view.w, view.h);
+    const { color, x, y, size, glow } = tone.sun, cx = view.w * x, shine = g.createRadialGradient(cx, y, size, cx, y, size * 3.4);
+    shine.addColorStop(0, color); shine.addColorStop(1, color + '00');
+    g.globalAlpha = glow; g.fillStyle = shine; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1;
+    g.fillStyle = color; g.beginPath(); g.arc(cx, y, size, 0, 7); g.fill();
+    fibres(g, 0, 0, view.w, view.h, 3, 1.5);
+  });
+}
+/// Mist between the hills and the level: the fighters always stand in front of a lighter ground.
+function mistSheet() {
+  return sheet(4, view.h, 1, g => {
+    const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0.3, tone.mist[0] + '00'); c.addColorStop(0.72, tone.mist[0]); c.addColorStop(1, tone.mist[0]);
+    g.fillStyle = c; g.fillRect(0, 0, 4, view.h);
+  });
+}
+/// What is still to be drawn for a light: sky, mist, three hills, five sheets of blocks and the guards in their colors.
+function lightJobs(look) {
+  const jobs = [() => { look.sky = skySheet(look.scale); }, () => { look.mist = mistSheet(); }];
+  for (const i of [0, 1, 2]) if (!look.ridges[i]) jobs.push(() => { look.ridges[i] = ridgeSheet(i, Math.min(1.5, look.scale)); });
+  for (const name of [...Object.keys(PARTS), 'grip']) if (!look.parts[name]) jobs.push(() => { look.parts[name] = partSheet(name, look.scale); });
+  for (const role of ['sword', 'spear', 'archer', 'shield']) for (const plates of role === 'shield' ? [0, 1] : [0, 1, 2]) jobs.push(() => { figurePicture(role, 2, plates, look.tone.accent); });
+  jobs.push(() => { figurePicture('shield', 1, 0, look.tone.accent); });
+  return jobs;
+}
+function lightFor(theme) {
+  const key = lookOf(theme);
+  if (!lights[key]) {
+    const scale = Math.min(2, Math.max(1, view.scale));
+    lights[key] = { scale, level, tone: RIFT_TONES[key], ridges: [], parts: {}, solids: [] };
+    lights[key].jobs = lightJobs(lights[key]);
+  }
+  return lights[key];
+}
+function doJob(look) { const now = tone; tone = look.tone; look.jobs.shift()(); tone = now; }
+/// A light with nothing missing.
+function finished(theme) {
+  const look = lightFor(theme);
+  while (look.jobs.length) doJob(look);
+  return look;
+}
+function updateLight(dt) {
+  if (!level.endless) return;
+  const wanted = lightFor(player.theme);
+  if (art !== wanted) {
+    if (light.fade === 1) light.fade = 0;
+    light.fade += dt / THEME_FADE;
+    if (light.fade < 1) return;
+    light.fade = 1; art = finished(player.theme); tone = art.tone;
+  }
+  const used = [player.theme, player.theme + 1, ...player.sections.map(s => s.theme)].map(lookOf);
+  for (const key of Object.keys(lights)) if (!used.includes(Number(key))) delete lights[key];
+  const next = lightFor(player.theme + 1);
+  light.pause -= 1;
+  if (next.jobs.length && light.pause <= 0 && screen === null) { doJob(next); light.pause = 12; }
+}
+
 // ---- Page --------------------------------------------------------------
 function layout() {
   const box = canvas.parentElement.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
@@ -3393,27 +3737,19 @@ function layout() {
   canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
   view = { h: CONFIG.camera.viewHeight, w: CONFIG.camera.viewHeight * shape, scale: canvas.height / CONFIG.camera.viewHeight, css: height / CONFIG.camera.viewHeight };
   const scale = Math.min(2, Math.max(1, view.scale));
-  tone = toneOf(level);
-  if (!art || art.scale !== scale || art.level !== level) art = {
-    scale, level,
-    ridges: [0, 1, 2].map(i => ridgeSheet(i, Math.min(1.5, scale))),
-    solids: level.solids.map((s, i) => solidSheet(s, 20 + i, scale)),
-    parts: level.endless ? partSheets(scale) : null
-  };
-  art.sky = sheet(view.w, view.h, scale, g => {
-    const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0, tone.skyTop); c.addColorStop(0.75, tone.skyLow);
-    g.fillStyle = c; g.fillRect(0, 0, view.w, view.h);
-    const { color, x, y, size, glow } = tone.sun, cx = view.w * x, light = g.createRadialGradient(cx, y, size, cx, y, size * 3.4);
-    light.addColorStop(0, color); light.addColorStop(1, color + '00');
-    g.globalAlpha = glow; g.fillStyle = light; g.fillRect(0, 0, view.w, view.h); g.globalAlpha = 1;
-    g.fillStyle = color; g.beginPath(); g.arc(cx, y, size, 0, 7); g.fill();
-    fibres(g, 0, 0, view.w, view.h, 3, 1.5);
-  });
-  // Mist between the hills and the level: the fighters always stand in front of a lighter ground.
-  art.mist = sheet(4, view.h, 1, g => {
-    const c = g.createLinearGradient(0, 0, 0, view.h); c.addColorStop(0.3, tone.mist[0] + '00'); c.addColorStop(0.72, tone.mist[0]); c.addColorStop(1, tone.mist[0]);
-    g.fillStyle = c; g.fillRect(0, 0, 4, view.h);
-  });
+  tone = level.endless ? RIFT_TONES[lookOf(player.theme)] : toneOf(level);
+  const old = art && art.scale === scale && art.level === level ? art : null;
+  if (level.endless) {
+    // Hills and blocks stay when only the size of the window changed.
+    for (const look of Object.values(old ? lights : {})) look.jobs = lightJobs(look);
+    if (!old) { lights = {}; light.fade = 1; }
+    art = finished(player.theme);
+    light.fade = 1;
+  } else {
+    lights = {}; light.fade = 1;
+    art = { scale, level, tone, ridges: old ? old.ridges : [0, 1, 2].map(i => ridgeSheet(i, Math.min(1.5, scale))), solids: old ? old.solids : level.solids.map((s, i) => solidSheet(s, 20 + i, scale)) };
+    art.sky = skySheet(scale); art.mist = mistSheet();
+  }
   layoutButtons(); placeCamera(); help();
 }
 
@@ -3510,14 +3846,15 @@ function hear(e) {
     case 'enemyCut': case 'oniHit': play('cut'); play('note' + Math.max(1, Math.min(8, player.combo))); break;
     case 'postOpened': play('drum'); play('tear'); break;
     case 'wallCut': play('wallCut'); break;
+    case 'enemyWarned': if (inView(e.x)) play(player.enemies.some(n => n.x === e.x && n.move === 'windup' && n.attack === 'rush') ? 'growl' : 'warn'); break;
     case 'enemyStruck': play(player.oni?.attack === 'wave' && player.oni.phase === 'standing' ? 'wave' : 'strike'); break;
     default: if (HEARD[e.kind] && inView(e.x)) play(HEARD[e.kind]);
   }
 }
 const HEARD = {
   jumped: 'jump', wallJumped: 'wallJump', landed: 'land', slamStarted: 'dive', slamLanded: 'slam', targetCut: 'straw', shieldTorn: 'shield', arrowCut: 'arrow',
-  clanged: 'clang', dashStopped: 'land', wasHit: 'hurt', stumbled: 'hurt', enemyWarned: 'warn', bladeShown: 'tear', paperCurled: 'tear', lanternLit: 'lantern',
-  staggered: 'clang', ultimateReady: 'stormReady', ultimateStarted: 'stormDraw', ultimateCut: 'storm', riftEnded: 'fall', fell: 'fall', cleared: 'gate', oniRoared: 'roar', oniLanded: 'slam', oniOpened: 'oniOpen'
+  clanged: 'clang', dashStopped: 'land', wasHit: 'hurt', stumbled: 'hurt', bladeShown: 'tear', paperCurled: 'tear', lanternLit: 'lantern',
+  armorHit: 'plate', armorBroken: 'plateBreak', enemyRushed: 'rush', enemyCrouched: 'warn', enemyLanded: 'land', staggered: 'clang', ultimateReady: 'stormReady', ultimateStarted: 'stormDraw', ultimateCut: 'storm', riftEnded: 'fall', fell: 'fall', cleared: 'gate', oniRoared: 'roar', oniLanded: 'slam', oniOpened: 'oniOpen'
 };
 for (const name of ['pointerdown', 'keydown', 'touchend']) addEventListener(name, wakeSound, { capture: true, passive: true });
 addEventListener('visibilitychange', () => { if (document.hidden) audio.context?.suspend().catch(() => {}); else wakeSound(); });
